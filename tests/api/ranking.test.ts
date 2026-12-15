@@ -42,6 +42,51 @@ describe('order', () => {
     expect(order(['a', 'b', 'c', 'd', 'e'], comparisons)[0]).toBe('a')
   })
 
+  it('keeps a circle together and every answer outside it', () => {
+    const comparisons = beats(
+      ['a', 'b'],
+      ['b', 'c'],
+      ['c', 'a'],
+      ['c', 'x'],
+      ...'defghijk'.split('').map((id): [string, string] => ['x', id]),
+    )
+    const result = order('abcxdefghijk'.split(''), comparisons)
+    expect(new Set(result.slice(0, 3))).toEqual(new Set(['a', 'b', 'c']))
+    expect(result[3]).toBe('x')
+  })
+
+  it('ignores repeated ids', () => {
+    expect(order(['a', 'a', 'b'], beats(['b', 'a']))).toEqual(['b', 'a'])
+    expect(scoresOf(['a', 'a', 'b'], beats(['b', 'a']))).toEqual({ a: 3.3, b: 6.7 })
+  })
+
+  it('keeps every answer in a long insertion-sorted list', () => {
+    // Insert 300 dishes one by one with binary search, like the app does.
+    const truth = Array.from({ length: 300 }, (_, i) => `d${String(i).padStart(3, '0')}`)
+    const shuffled = [...truth].sort(
+      (x, y) =>
+        ((x.charCodeAt(3) * 7 + x.charCodeAt(2) * 13) % 17) -
+          ((y.charCodeAt(3) * 7 + y.charCodeAt(2) * 13) % 17) || (x < y ? -1 : 1),
+    )
+    const sorted: string[] = []
+    const comparisons: Comparison[] = []
+    for (const dish of shuffled) {
+      let lo = 0
+      let hi = sorted.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        const better = dish < sorted[mid] ? dish : sorted[mid]
+        comparisons.push(...beats([better, better === dish ? sorted[mid] : dish]))
+        if (better === dish) hi = mid
+        else lo = mid + 1
+      }
+      sorted.splice(lo, 0, dish)
+    }
+    const started = performance.now()
+    expect(order(truth, comparisons)).toEqual(truth)
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+
   it('is the same whatever order the variations come in', () => {
     const comparisons = beats(['a', 'b'], ['c', 'd'])
     expect(order(['d', 'c', 'b', 'a'], comparisons)).toEqual(

@@ -13,8 +13,8 @@ export interface RankingStore {
     variationIds: string[]
     comparisons: Comparison[]
     manualScores: Map<string, number>
-    /** Variations that already have a score row (so a cleared score is written as null). */
-    scoredIds: Set<string>
+    /** Ranked scores saved now, for variations that have a score row. */
+    currentScores: Map<string, number | null>
   }>
   save(userId: string, scores: RankedScore[], rankedAt: Date): Promise<void>
 }
@@ -45,10 +45,14 @@ export async function handleRank(request: Request, store: RankingStore): Promise
     return error(400, 'Unknown category.')
   }
 
-  const { variationIds, comparisons, manualScores, scoredIds } = await store.load(userId, category)
+  const { variationIds, comparisons, manualScores, currentScores } = await store.load(
+    userId,
+    category,
+  )
   const scores = rankCategory(variationIds, comparisons, manualScores)
-  // Write placed variations, and clear the ones that were placed before but aren't now.
-  const changed = scores.filter((s) => s.rankedScore !== null || scoredIds.has(s.variationId))
+  // Write only what changed: new or moved scores, and ones that were placed
+  // before but aren't now.
+  const changed = scores.filter((s) => (currentScores.get(s.variationId) ?? null) !== s.rankedScore)
   await store.save(userId, changed, new Date())
   return Response.json({ category, scores })
 }

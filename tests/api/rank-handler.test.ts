@@ -12,7 +12,10 @@ function fakeStore(overrides: Partial<RankingStore> = {}) {
       variationIds: ['a', 'b', 'c'],
       comparisons: [{ a: 'a', b: 'b', better: 'a' }],
       manualScores: new Map(),
-      scoredIds: new Set(['c']),
+      currentScores: new Map<string, number | null>([
+        ['a', 6.7],
+        ['c', 2],
+      ]),
     }),
     save: async (userId, scores) => {
       saved.push({ userId, scores })
@@ -43,12 +46,11 @@ describe('POST /api/rank', () => {
         { variationId: 'c', rankedScore: null },
       ],
     })
-    // c had a score row before, so its ranked score is cleared.
+    // a is unchanged, b is new, and c was placed before but isn't now.
     expect(saved).toEqual([
       {
         userId: 'user-1',
         scores: [
-          { variationId: 'a', rankedScore: 6.7 },
           { variationId: 'b', rankedScore: 3.3 },
           { variationId: 'c', rankedScore: null },
         ],
@@ -62,7 +64,7 @@ describe('POST /api/rank', () => {
         variationIds: ['a', 'b'],
         comparisons: [],
         manualScores: new Map(),
-        scoredIds: new Set(),
+        currentScores: new Map(),
       }),
     })
     await handleRank(request({ category: 'mains' }), store)

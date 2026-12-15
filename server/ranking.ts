@@ -2,16 +2,21 @@
  * Builds one person's ranking within one category from their "which was
  * better?" answers, and turns it into ranked scores from 0 to 10.
  *
- * 1. Order: every answer is respected where the answers agree with each other
- *    (a topological order of winner -> loser). Where they don't (A beat B, B
- *    beat C, C beat A), or two variations were never compared, overall strength
- *    decides, from a Bradley-Terry fit with a light prior so a single answer
- *    doesn't count for too much.
+ * 1. Order: every answer is respected (a topological order of winner -> loser)
+ *    except inside a group of answers that go round in a circle (A beat B, B
+ *    beat C, C beat A). Such a group stays together, and overall strength
+ *    orders it inside, from a Bradley-Terry fit with a light prior so a single
+ *    answer doesn't count for too much. Strength also decides between
+ *    variations that nothing else orders.
  * 2. Scores: variations the cook scored by hand keep that score and act as
  *    anchors. The rest are spread evenly between their neighbours in the order:
  *    between two anchors, between the top anchor and 10, or between the bottom
  *    anchor and 0. With no anchors, n variations get 10 * k / (n + 1), so one
  *    variation gets 5.0, two get 6.7 and 3.3, nine get 9.0 down to 1.0.
+ *
+ * Manual scores that disagree with the answers (a beat b, but a is scored
+ * lower) are kept as set; variations between them are spread from one to the
+ * other, so they can score above a variation that beat them.
  *
  * A variation with no answers yet isn't placed (its ranked score is null),
  * unless it is the only variation in the category.
@@ -67,31 +72,95 @@ export function strengths(ids: string[], comparisons: Comparison[]): Map<string,
   return p
 }
 
-/** Best first. Respects every answer unless the answers contradict each other. */
+/**
+ * Best first. Every answer is respected except inside a group of answers that
+ * go round in a circle (A beat B, B beat C, C beat A); such a group stays
+ * together, placed by the answers between it and the rest, and is ordered
+ * inside by strength. Where nothing decides, the stronger variation goes first.
+ */
 export function order(ids: string[], comparisons: Comparison[]): string[] {
-  const strength = strengths(ids, comparisons)
-  const known = new Set(ids)
-  const beatenBy = new Map(ids.map((id) => [id, new Set<string>()]))
+  const unique = [...new Set(ids)]
+  const strength = strengths(unique, comparisons)
+  const byStrength = (x: string, y: string) =>
+    strength.get(y)! - strength.get(x)! || (x < y ? -1 : x > y ? 1 : 0)
+
+  // Edges from winner to loser.
+  const known = new Set(unique)
+  const beat = new Map(unique.map((id) => [id, new Set<string>()]))
   for (const { a, b, better } of comparisons) {
     if (!known.has(a) || !known.has(b) || a === b) continue
-    const worse = better === a ? b : a
-    beatenBy.get(worse)!.add(better)
+    beat.get(better)!.add(better === a ? b : a)
   }
 
-  const byStrength = [...ids].sort(
-    (x, y) => strength.get(y)! - strength.get(x)! || (x < y ? -1 : x > y ? 1 : 0),
-  )
+  // Groups of variations whose answers form circles (Tarjan's strongly
+  // connected components, iterative so long chains can't overflow the stack).
+  const group = new Map<string, number>()
+  const groups: string[][] = []
+  const index = new Map<string, number>()
+  const low = new Map<string, number>()
+  const stack: string[] = []
+  const onStack = new Set<string>()
+  let counter = 0
+  for (const root of unique) {
+    if (index.has(root)) continue
+    const work: { id: string; next: Iterator<string> }[] = []
+    const visit = (id: string) => {
+      index.set(id, counter)
+      low.set(id, counter)
+      counter++
+      stack.push(id)
+      onStack.add(id)
+      work.push({ id, next: beat.get(id)!.values() })
+    }
+    visit(root)
+    while (work.length > 0) {
+      const frame = work[work.length - 1]
+      const step = frame.next.next()
+      if (!step.done) {
+        const child = step.value
+        if (!index.has(child)) visit(child)
+        else if (onStack.has(child))
+          low.set(frame.id, Math.min(low.get(frame.id)!, index.get(child)!))
+        continue
+      }
+      work.pop()
+      if (work.length > 0) {
+        const parent = work[work.length - 1].id
+        low.set(parent, Math.min(low.get(parent)!, low.get(frame.id)!))
+      }
+      if (low.get(frame.id) === index.get(frame.id)) {
+        const members: string[] = []
+        let member: string
+        do {
+          member = stack.pop()!
+          onStack.delete(member)
+          group.set(member, groups.length)
+          members.push(member)
+        } while (member !== frame.id)
+        groups.push(members.sort(byStrength))
+      }
+    }
+  }
+
+  // Order the groups: a group goes once every group that beat it is placed;
+  // among the groups that can go, the one with the strongest member first.
+  const beatenBy = groups.map(() => new Set<number>())
+  for (const [winner, losers] of beat) {
+    for (const loser of losers) {
+      const from = group.get(winner)!
+      const to = group.get(loser)!
+      if (from !== to) beatenBy[to].add(from)
+    }
+  }
+  const groupOrder = groups.map((_, i) => i).sort((x, y) => byStrength(groups[x][0], groups[y][0]))
+  const placed = new Set<number>()
   const result: string[] = []
-  const placed = new Set<string>()
-  while (result.length < ids.length) {
-    const remaining = byStrength.filter((id) => !placed.has(id))
-    // The strongest variation that nothing left beat; if every one was beaten
-    // by something left (the answers go round in a circle), the strongest.
-    const next =
-      remaining.find((id) => [...beatenBy.get(id)!].every((winner) => placed.has(winner))) ??
-      remaining[0]
-    result.push(next)
+  while (placed.size < groups.length) {
+    const next = groupOrder.find(
+      (g) => !placed.has(g) && [...beatenBy[g]].every((winner) => placed.has(winner)),
+    )!
     placed.add(next)
+    result.push(...groups[next])
   }
   return result
 }
@@ -112,6 +181,7 @@ export function rankCategory(
   comparisons: Comparison[],
   manualScores: Map<string, number> = new Map(),
 ): RankedScore[] {
+  ids = [...new Set(ids)]
   const compared = new Set<string>()
   for (const { a, b } of comparisons) {
     if (a !== b && ids.includes(a) && ids.includes(b)) {

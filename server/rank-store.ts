@@ -1,6 +1,48 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { RankingStore } from './rank-handler.js'
 
+/** Rows per request; at or below PostgREST's max_rows (1000) so no page is cut short. */
+export const PAGE_SIZE = 1000
+
+interface Page<T> {
+  data: T[] | null
+  error: unknown
+}
+
+/**
+ * Reads every row of a query, a page at a time. `page(from, to)` must return
+ * the rows in a fixed order (order by a unique column) for the given range.
+ */
+export async function readAll<T>(
+  page: (from: number, to: number) => PromiseLike<Page<T>>,
+): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1)
+    if (error) throw error
+    rows.push(...(data ?? []))
+    if (!data || data.length < PAGE_SIZE) return rows
+  }
+}
+
+type ScoreEmbed = { manual_score: number | string | null; ranked_score: number | string | null }
+
+interface VariationRow {
+  id: string
+  // One-to-one embeds come back as an object; be ready for an array too.
+  variation_scores: ScoreEmbed | ScoreEmbed[] | null
+}
+
+interface ComparisonRow {
+  variation_a_id: string
+  variation_b_id: string
+  better_variation_id: string
+}
+
+function toNumber(value: number | string | null): number | null {
+  return value === null ? null : Number(value)
+}
+
 /**
  * The ranking store backed by Supabase, using the secret (service role) key so
  * it can write ranked scores. It only ever touches the signed-in user's rows.
@@ -8,78 +50,80 @@ import type { RankingStore } from './rank-handler.js'
  * Needs SUPABASE_SECRET_KEY (server only; never a VITE_ variable) and the
  * project URL in SUPABASE_URL or VITE_SUPABASE_URL.
  */
-export function supabaseRankingStore(env: NodeJS.ProcessEnv = process.env): RankingStore {
-  const url = env.SUPABASE_URL ?? env.VITE_SUPABASE_URL
-  const key = env.SUPABASE_SECRET_KEY
-  if (!url || !key) {
-    throw new Error('Set SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SECRET_KEY.')
+export function supabaseRankingStore(
+  env: NodeJS.ProcessEnv = process.env,
+  client?: SupabaseClient,
+): RankingStore {
+  let db = client
+  if (!db) {
+    const url = env.SUPABASE_URL || env.VITE_SUPABASE_URL
+    const key = env.SUPABASE_SECRET_KEY
+    if (!url || !key) {
+      throw new Error('Set SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SECRET_KEY.')
+    }
+    db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
   }
-  const db: SupabaseClient = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const supabase = db
 
   return {
     async userIdFromToken(token) {
-      const { data, error } = await db.auth.getUser(token)
+      const { data, error } = await supabase.auth.getUser(token)
       return error || !data.user ? null : data.user.id
     },
 
     async categoryExists(slug) {
-      const { data, error } = await db.from('categories').select('slug').eq('slug', slug)
+      const { data, error } = await supabase.from('categories').select('slug').eq('slug', slug)
       if (error) throw error
       return data.length === 1
     },
 
     async load(userId, category) {
-      const [variations, comparisons, scores] = await Promise.all([
-        db
-          .from('variations')
-          .select('id, dishes!inner(category)')
-          .eq('owner_id', userId)
-          .eq('dishes.category', category),
-        db
-          .from('comparisons')
-          .select('variation_a_id, variation_b_id, better_variation_id')
-          .eq('owner_id', userId)
-          .eq('category', category),
-        db.from('variation_scores').select('variation_id, manual_score').eq('owner_id', userId),
+      const [variations, comparisons] = await Promise.all([
+        readAll<VariationRow>((from, to) =>
+          supabase
+            .from('variations')
+            .select('id, dishes!inner(category), variation_scores(manual_score, ranked_score)')
+            .eq('owner_id', userId)
+            .eq('dishes.category', category)
+            .order('id')
+            .range(from, to),
+        ),
+        readAll<ComparisonRow>((from, to) =>
+          supabase
+            .from('comparisons')
+            .select('variation_a_id, variation_b_id, better_variation_id')
+            .eq('owner_id', userId)
+            .eq('category', category)
+            .order('id')
+            .range(from, to),
+        ),
       ])
-      for (const result of [variations, comparisons, scores]) {
-        if (result.error) throw result.error
+
+      const manualScores = new Map<string, number>()
+      const currentScores = new Map<string, number | null>()
+      for (const row of variations) {
+        const embed = row.variation_scores
+        const score = Array.isArray(embed) ? embed[0] : embed
+        if (!score) continue
+        const manual = toNumber(score.manual_score)
+        if (manual !== null) manualScores.set(row.id, manual)
+        currentScores.set(row.id, toNumber(score.ranked_score))
       }
-      const variationIds = (variations.data ?? []).map((row: { id: string }) => row.id)
-      const inCategory = new Set(variationIds)
-      const scoreRows = (scores.data ?? []) as {
-        variation_id: string
-        manual_score: number | string | null
-      }[]
       return {
-        variationIds,
-        comparisons: (
-          (comparisons.data ?? []) as {
-            variation_a_id: string
-            variation_b_id: string
-            better_variation_id: string
-          }[]
-        ).map((row) => ({
+        variationIds: variations.map((row) => row.id),
+        comparisons: comparisons.map((row) => ({
           a: row.variation_a_id,
           b: row.variation_b_id,
           better: row.better_variation_id,
         })),
-        manualScores: new Map(
-          scoreRows
-            .filter((row) => row.manual_score !== null && inCategory.has(row.variation_id))
-            .map((row) => [row.variation_id, Number(row.manual_score)]),
-        ),
-        scoredIds: new Set(
-          scoreRows.filter((row) => inCategory.has(row.variation_id)).map((r) => r.variation_id),
-        ),
+        manualScores,
+        currentScores,
       }
     },
 
     async save(userId, scores, rankedAt) {
       if (scores.length === 0) return
-      const { error } = await db.from('variation_scores').upsert(
+      const { error } = await supabase.from('variation_scores').upsert(
         scores.map((s) => ({
           variation_id: s.variationId,
           owner_id: userId,
