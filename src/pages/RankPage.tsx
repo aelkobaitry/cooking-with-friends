@@ -78,7 +78,10 @@ export function RankPage() {
   return <Ranker key={post.id} post={post} dishes={dishes} data={data} />
 }
 
-/** Your other ranked dishes in the post's category, best first, numbered as on your profile. */
+/**
+ * Your other ranked dishes in the post's category, best first, numbered as on
+ * your profile. If none has a place yet, the unplaced one cooked most recently.
+ */
 function opponentsFor(post: PostDetail, dishes: RankedDish[]): Opponent[] {
   const { ranked, unranked } = rankDishes(dishes, post.dish.category)
   const scored = ranked.flatMap((dish, i) =>
