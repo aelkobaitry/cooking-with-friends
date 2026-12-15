@@ -1,6 +1,6 @@
 # Cooking with Friends
 
-*Working name. The final name is still to be picked.*
+_Working name. The final name is still to be picked._
 
 A social app for rating dishes you cooked yourself. Think of a restaurant-ranking app, but for your own kitchen.
 
@@ -11,12 +11,36 @@ A social app for rating dishes you cooked yourself. Think of a restaurant-rankin
 - Keep variations of a recipe together so you can see which version came out best.
 - Follow friends, see what they cooked in a feed, and comment.
 
-## Planned stack
+## Stack
 
-- **Front end:** React, hosted on Vercel, deployed on every merge to `main`.
+- **Front end:** React and TypeScript, built with Vite, hosted on Vercel and deployed on every merge to `main`.
 - **Back end:** Supabase for the Postgres database, sign-in and photo storage.
 - **Server logic:** small serverless functions for things like ranking, so there's no server to run.
 
+## Run it locally
+
+You need Node 20 or newer (`.nvmrc` pins 22).
+
+```sh
+npm install
+npm run dev
+```
+
+Then open the address Vite prints, usually http://localhost:5173.
+
+## Useful commands
+
+| Command                | What it does                               |
+| ---------------------- | ------------------------------------------ |
+| `npm run dev`          | Start the app with hot reload              |
+| `npm test`             | Run the unit tests once (Vitest)           |
+| `npm run lint`         | Lint the source (oxlint)                   |
+| `npm run typecheck`    | Type-check the project (TypeScript)        |
+| `npm run format`       | Format every file (Prettier)               |
+| `npm run format:check` | Check formatting without changing files    |
+| `npm run build`        | Type-check and build the production bundle |
+| `npm run preview`      | Serve the production build locally         |
+
 ## Status
 
-Planning. The v1 spec is written; no app code yet.
+Being built task by task from the build sheet. See open pull requests for work in progress.

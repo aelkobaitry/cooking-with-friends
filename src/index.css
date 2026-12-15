@@ -1,0 +1,19 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #2b211c;
+  background: #fbf5ec;
+}
+
+body {
+  margin: 0;
+}
+
+.placeholder {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 4rem 1.25rem;
+}
+
+.placeholder h1 {
+  font-family: Fraunces, Georgia, serif;
+}

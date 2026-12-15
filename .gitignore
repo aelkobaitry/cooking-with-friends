@@ -1,0 +1,30 @@
+
+!.vscode/extensions.json
+# Editor directories and files
+# Logs
+*.local
+*.log
+*.njsproj
+*.ntvs*
+*.sln
+*.suo
+*.sw?
+.DS_Store
+.env
+.env.*.local
+.env.local
+.idea
+.vercel
+.vscode/*
+coverage
+dist
+dist-ssr
+lerna-debug.log*
+logs
+node_modules
+npm-debug.log*
+pnpm-debug.log*
+supabase/.branches
+supabase/.temp
+yarn-debug.log*
+yarn-error.log*
