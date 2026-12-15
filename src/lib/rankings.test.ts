@@ -84,7 +84,7 @@ describe('toRankedDish', () => {
     expect(dish).toMatchObject({
       score: null,
       manual: false,
-      variationId: null,
+      variationId: 'v1',
       postId: 'p1',
       thumbPath: null,
     })

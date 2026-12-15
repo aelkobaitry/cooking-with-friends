@@ -580,14 +580,18 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         if (error) return failed
       }
       // A redo that didn't ask about a dish again takes back that answer, so
-      // it can't contradict the new ones.
+      // it can't contradict the new ones. If the round being redone had
+      // replaced an answer from an earlier visit, that pair is gone now, not
+      // put back: the newer rounds are what you meant.
       if (stale.length > 0) {
         const list = stale.join(',')
         const { error } = await client
           .from('comparisons')
           .delete()
-          .or(`variation_a_id.eq.${variationId},variation_b_id.eq.${variationId}`)
-          .or(`variation_a_id.in.(${list}),variation_b_id.in.(${list})`)
+          .or(
+            `and(variation_a_id.eq.${variationId},variation_b_id.in.(${list})),` +
+              `and(variation_b_id.eq.${variationId},variation_a_id.in.(${list}))`,
+          )
         if (error) return failed
       }
       return { error: null }

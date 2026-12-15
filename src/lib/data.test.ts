@@ -592,8 +592,13 @@ describe('saving comparisons and reranking', () => {
     expect(queries.map((q) => q.table)).toEqual(['comparisons', 'comparisons'])
     expect(queries[1].calls).toEqual([
       ['delete', []],
-      ['or', [`variation_a_id.eq.${NEW},variation_b_id.eq.${NEW}`]],
-      ['or', [`variation_a_id.in.(${THIRD}),variation_b_id.in.(${THIRD})`]],
+      [
+        'or',
+        [
+          `and(variation_a_id.eq.${NEW},variation_b_id.in.(${THIRD})),` +
+            `and(variation_b_id.eq.${NEW},variation_a_id.in.(${THIRD}))`,
+        ],
+      ],
     ])
     expect(await supabaseData(client).saveComparisons(NEW, [], ['x),id.neq.(y'])).toEqual({
       error: 'Couldn’t save your answers. Try again.',

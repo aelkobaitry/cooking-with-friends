@@ -80,20 +80,40 @@ export function RankPage() {
 
 /** Your other ranked dishes in the post's category, best first, numbered as on your profile. */
 function opponentsFor(post: PostDetail, dishes: RankedDish[]): Opponent[] {
-  return rankDishes(dishes, post.dish.category).ranked.flatMap((dish, i) =>
+  const { ranked, unranked } = rankDishes(dishes, post.dish.category)
+  const scored = ranked.flatMap((dish, i) =>
     dish.id !== post.dish.id && dish.variationId !== null
       ? [
           {
             dishId: dish.id,
             variationId: dish.variationId,
             name: dish.name,
-            score: dish.score!,
+            score: dish.score,
             rank: i + 1,
             thumbPath: dish.thumbPath,
           },
         ]
       : [],
   )
+  if (scored.length > 0) return scored
+  // None of your other dishes here has a place yet: a dish only gets one once
+  // it has been compared. One answer against the one cooked most recently
+  // places both, so ask that one.
+  const latest = unranked
+    .filter((dish) => dish.id !== post.dish.id && dish.variationId !== null)
+    .sort((a, b) => (b.lastCookedAt ?? '').localeCompare(a.lastCookedAt ?? ''))[0]
+  return latest?.variationId
+    ? [
+        {
+          dishId: latest.id,
+          variationId: latest.variationId,
+          name: latest.name,
+          score: null,
+          rank: null,
+          thumbPath: latest.thumbPath,
+        },
+      ]
+    : []
 }
 
 type Saving =
@@ -199,9 +219,9 @@ function Ranker({
     )
   } else {
     body = (
-      <div className="rank-body">
+      <FocusOnShow>
         <output className="muted rank-saving">Updating your rankings…</output>
-      </div>
+      </FocusOnShow>
     )
   }
 
@@ -310,7 +330,11 @@ function Questions({
         />
         <PickButton
           name={opponent.name}
-          meta={`Your #${opponent.rank} · ${opponent.score.toFixed(1)}`}
+          meta={
+            opponent.rank === null || opponent.score === null
+              ? 'Yours · no place yet'
+              : `Your #${opponent.rank} · ${opponent.score.toFixed(1)}`
+          }
           thumbPath={opponent.thumbPath}
           data={data}
           onPick={choose('other')}

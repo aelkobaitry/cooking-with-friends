@@ -8,12 +8,13 @@
 /** A dish your new one can be compared with: another of your dishes in the category. */
 export interface Opponent {
   dishId: string
-  /** The version that is compared: the dish's best. */
+  /** The version that is compared: the dish's best, or its newest while it has no score. */
   variationId: string
   name: string
-  score: number
-  /** Its place in your list, from 1. */
-  rank: number
+  /** Null for a dish that has no place yet. */
+  score: number | null
+  /** Its place in your list, from 1, or null for a dish that has no place yet. */
+  rank: number | null
   thumbPath: string | null
 }
 
@@ -37,7 +38,11 @@ export interface Comparing {
 }
 
 export function startComparing(opponents: Opponent[]): Comparing {
-  const candidates = [...opponents].sort((a, b) => b.score - a.score || a.rank - b.rank)
+  const candidates = [...opponents].sort(
+    (a, b) =>
+      (b.score ?? -1) - (a.score ?? -1) ||
+      (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER),
+  )
   return { candidates, lo: 0, hi: candidates.length, answers: [], asked: 0 }
 }
 

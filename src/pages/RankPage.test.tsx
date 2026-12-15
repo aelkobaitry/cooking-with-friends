@@ -193,6 +193,53 @@ describe('ranking a new dish', () => {
     expect(screen.queryByText('From your rankings')).not.toBeInTheDocument()
   })
 
+  it('asks about a dish with no place yet when none of your others here has one', async () => {
+    const unranked = [
+      fakeDish({
+        id: 'stew',
+        name: 'Stew',
+        score: null,
+        variationId: 'v-stew',
+        lastCookedAt: '2026-11-01',
+      }),
+      fakeDish({
+        id: 'soup',
+        name: 'Pho',
+        score: null,
+        variationId: 'v-pho',
+        lastCookedAt: '2026-12-01',
+      }),
+      fakeDish({ id: 'shak', name: 'Shakshuka', score: null, variationId: 'v-new' }),
+    ]
+    const { data, state, user } = setup('/rank', { dishes: { [MY_ID]: unranked } })
+    // One answer places both: 6.7 and 3.3.
+    data.rerank.mockImplementation(async () => {
+      state.dishes[MY_ID] = [
+        unranked[0],
+        fakeDish({ id: 'soup', name: 'Pho', score: 3.3, variationId: 'v-pho' }),
+        fakeDish({ id: 'shak', name: 'Shakshuka', score: 6.7, variationId: 'v-new' }),
+      ]
+      state.postDetails = [{ ...shakshuka, score: 6.7, dishScore: 6.7 }]
+      return { error: null }
+    })
+
+    expect(await screen.findByText('Comparison 1 of 1')).toBeInTheDocument()
+    // The one cooked most recently.
+    expect(pick('Pho')).toHaveTextContent('Yours · no place yet')
+    expect(screen.queryByText('Stew')).not.toBeInTheDocument()
+    await user.click(pick('Shakshuka'))
+
+    expect(
+      await screen.findByRole('heading', { name: '#1 in your mains', level: 1 }),
+    ).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [{ otherVariationId: 'v-pho', newWasBetter: true }],
+      [],
+    )
+    expect(screen.getByRole('button', { name: 'Redo comparisons' })).toBeInTheDocument()
+  })
+
   it('offers to try again when the ranking can’t be updated, keeping the answers', async () => {
     const { data, user } = setup()
     const rerank = data.rerank.getMockImplementation()!

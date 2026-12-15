@@ -17,7 +17,7 @@ function place(scores: number[], truth: number) {
   let state = startComparing(opponents(scores))
   let questions = 0
   for (let next = nextOpponent(state); next; next = nextOpponent(state)) {
-    state = answer(state, truth > next.score ? 'new' : 'other')
+    state = answer(state, truth > next.score! ? 'new' : 'other')
     questions++
   }
   return { position: state.lo, questions, answers: state.answers }

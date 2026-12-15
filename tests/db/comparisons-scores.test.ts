@@ -332,11 +332,11 @@ describe('comparisons', () => {
       const [a, b] = ordered(x, y)
       await q.query(insertComparison, ['mains', a, b, x])
       // What PostgREST runs for data.ts saveComparisons with replacing [y]:
-      // or=(a.eq.mine,b.eq.mine) and or=(a.in.(y),b.in.(y)).
+      // or=(and(a.eq.mine,b.in.(y)),and(b.eq.mine,a.in.(y))).
       await q.query(
         `delete from public.comparisons
-         where (variation_a_id = $1 or variation_b_id = $1)
-           and (variation_a_id = any($2) or variation_b_id = any($2))`,
+         where (variation_a_id = $1 and variation_b_id = any($2))
+            or (variation_b_id = $1 and variation_a_id = any($2))`,
         [mine, [y]],
       )
       return (await q.query('select variation_a_id, variation_b_id from public.comparisons')).rows
