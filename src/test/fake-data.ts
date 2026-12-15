@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import type { Category, DataBackend, NewDishPost, Profile } from '../lib/data'
+import type { Category, DataBackend, NewDishPost, PostDetail, Profile } from '../lib/data'
 import type { RankedDish } from '../lib/rankings'
 import { fakeSession } from './fake-auth'
 
@@ -37,6 +37,25 @@ export function fakeDish(overrides: Partial<RankedDish> = {}): RankedDish {
   }
 }
 
+export function fakePost(overrides: Partial<PostDetail> = {}): PostDetail {
+  return {
+    id: 'post-1',
+    notes: null,
+    createdAt: '2026-12-13T19:00:00Z',
+    author: fakeProfile(),
+    dish: { id: 'dish-1', name: 'Chili', category: 'mains', categoryName: 'Mains' },
+    version: 1,
+    versions: 1,
+    photos: [{ fullPath: 'u/p/a.webp', thumbPath: 'u/p/a-thumb.webp', width: 1600, height: 1200 }],
+    ingredients: [],
+    steps: [],
+    score: null,
+    manual: false,
+    dishScore: null,
+    ...overrides,
+  }
+}
+
 /**
  * An in-memory database: `profiles`, `dishes` (by owner id) and `follows`
  * ([follower, followee], newest last) can be changed by tests.
@@ -45,12 +64,14 @@ export function fakeData({
   profiles = [fakeProfile()],
   dishes = {} as Record<string, RankedDish[]>,
   follows = [] as [string, string][],
+  postDetails = [] as PostDetail[],
 } = {}) {
   const state = {
     profiles: [...profiles],
     dishes,
     follows: [...follows],
     posts: [] as { userId: string; postId: string; post: NewDishPost }[],
+    postDetails: [...postDetails],
   }
   const byId = (id: string) => state.profiles.find((p) => p.id === id)
   const newestFirst = (ids: string[]) =>
@@ -72,6 +93,33 @@ export function fakeData({
     })),
     categories: vi.fn<DataBackend['categories']>(async () => CATEGORIES),
     dishesOf: vi.fn<DataBackend['dishesOf']>(async (id) => state.dishes[id] ?? []),
+    post: vi.fn<DataBackend['post']>(async (id) => {
+      const found = state.postDetails.find((p) => p.id === id)
+      if (found) return found
+      // A post made with createDishPost, as the page would read it back.
+      const made = state.posts.find((p) => p.postId === id)
+      const author = made && byId(made.userId)
+      if (!made || !author) return null
+      return fakePost({
+        id,
+        author,
+        dish: {
+          id: `dish-${id}`,
+          name: made.post.name,
+          category: made.post.category,
+          categoryName: CATEGORIES.find((c) => c.slug === made.post.category)?.name ?? '',
+        },
+        notes: made.post.notes || null,
+        ingredients: made.post.ingredients,
+        steps: made.post.steps,
+        photos: made.post.photos.map((_, i) => ({
+          fullPath: `${made.userId}/${id}/${i}.webp`,
+          thumbPath: `${made.userId}/${id}/${i}-thumb.webp`,
+          width: 1600,
+          height: 1200,
+        })),
+      })
+    }),
     isUsernameTaken: vi.fn<DataBackend['isUsernameTaken']>(async (username, exceptId) =>
       state.profiles.some((p) => p.username === username && p.id !== exceptId),
     ),

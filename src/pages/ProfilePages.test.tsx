@@ -169,7 +169,7 @@ describe("someone's profile", () => {
 
   it('says profiles can’t load when Supabase isn’t set up', async () => {
     renderApp('/u/jess', fakeAuth().backend, null)
-    expect(await screen.findByText(/Profiles can’t load yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nothing can load yet/)).toBeInTheDocument()
   })
 })
 

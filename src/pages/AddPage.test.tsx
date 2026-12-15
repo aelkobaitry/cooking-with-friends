@@ -86,7 +86,7 @@ describe('adding a dish', () => {
         },
       },
     ])
-    expect(await screen.findByRole('heading', { name: 'Dish', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Shakshuka', level: 1 })).toBeInTheDocument()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview-1')
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview-2')
   })

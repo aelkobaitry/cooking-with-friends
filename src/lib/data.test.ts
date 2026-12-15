@@ -278,6 +278,130 @@ describe('supabaseData', () => {
     expect(data.photoUrl('a/b.webp')).toBe('https://cdn.test/post-photos/a/b.webp')
   })
 
+  describe('post', () => {
+    const POST_ID = '00000000-0000-0000-0000-0000000000aa'
+    const postRow = {
+      id: POST_ID,
+      notes: 'Smoky',
+      created_at: '2026-12-13T19:00:00Z',
+      author: row,
+      post_photos: [
+        { full_path: 'b.webp', thumb_path: 'b-t.webp', width: 800, height: 600, position: 1 },
+        { full_path: 'a.webp', thumb_path: 'a-t.webp', width: null, height: null, position: 0 },
+      ],
+      variation: {
+        version: 2,
+        recipes: [{ ingredients: ['beans'], steps: ['Simmer.'] }],
+        variation_scores: [{ score: '7.9', manual_score: null }],
+        dish: {
+          id: 'dish-1',
+          name: 'Chili',
+          category: 'mains',
+          categories: { name: 'Mains' },
+          variations: [
+            { id: 'v1', version: 1, variation_scores: [{ score: '6.0' }] },
+            { id: 'v2', version: 2, variation_scores: [{ score: '7.9' }] },
+            { id: 'v3', version: 4, variation_scores: [] },
+          ],
+        },
+      },
+    }
+
+    it('reads one post with its dish, recipe, photos and scores', async () => {
+      const { client, queries } = fakeClient({ posts: [{ data: postRow }] })
+      expect(await supabaseData(client).post(POST_ID)).toEqual({
+        id: POST_ID,
+        notes: 'Smoky',
+        createdAt: '2026-12-13T19:00:00Z',
+        author: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
+        dish: { id: 'dish-1', name: 'Chili', category: 'mains', categoryName: 'Mains' },
+        version: 2,
+        versions: 3,
+        photos: [
+          { fullPath: 'a.webp', thumbPath: 'a-t.webp', width: null, height: null },
+          { fullPath: 'b.webp', thumbPath: 'b-t.webp', width: 800, height: 600 },
+        ],
+        ingredients: ['beans'],
+        steps: ['Simmer.'],
+        score: 7.9,
+        manual: false,
+        dishScore: 7.9,
+      })
+      const [select] = queries[0].calls.find(([method]) => method === 'select')![1] as string[]
+      expect(select).toContain('author:profiles!posts_author_id_fkey(')
+      expect(select).toContain('variation:variations!posts_variation_fkey(')
+      expect(select).toContain('dish:dishes!variations_dish_fkey(')
+      expect(queries[0].calls).toContainEqual(['eq', ['id', POST_ID]])
+    })
+
+    it('copes with a missing recipe and score, and a manual score', async () => {
+      const bare = {
+        ...postRow,
+        post_photos: null,
+        variation: {
+          ...postRow.variation,
+          recipes: [],
+          variation_scores: { score: '9.0', manual_score: '9' },
+          dish: {
+            ...postRow.variation.dish,
+            categories: null,
+            variations: { id: 'v2', version: 2 },
+          },
+        },
+      }
+      const { client } = fakeClient({ posts: [{ data: bare }] })
+      expect(await supabaseData(client).post(POST_ID)).toMatchObject({
+        dish: { categoryName: 'mains' },
+        versions: 1,
+        photos: [],
+        ingredients: [],
+        steps: [],
+        score: 9,
+        manual: true,
+        dishScore: null,
+      })
+    })
+
+    it('counts the version among those left after one was deleted', async () => {
+      const gap = {
+        ...postRow,
+        variation: {
+          ...postRow.variation,
+          version: 3,
+          dish: {
+            ...postRow.variation.dish,
+            variations: [
+              { id: 'v1', version: 1, variation_scores: [] },
+              { id: 'v3', version: 3, variation_scores: [] },
+            ],
+          },
+        },
+      }
+      const { client } = fakeClient({ posts: [{ data: gap }] })
+      expect(await supabaseData(client).post(POST_ID)).toMatchObject({ version: 2, versions: 2 })
+    })
+
+    it('returns null for a missing post or one whose parts can’t be read', async () => {
+      const { client } = fakeClient({
+        posts: [{ data: null }, { data: { ...postRow, author: null } }],
+      })
+      const data = supabaseData(client)
+      expect(await data.post(POST_ID)).toBeNull()
+      expect(await data.post(POST_ID)).toBeNull()
+    })
+
+    it('doesn’t ask the database about something that isn’t an id', async () => {
+      const { client, queries } = fakeClient({})
+      expect(await supabaseData(client).post('123')).toBeNull()
+      expect(queries).toHaveLength(0)
+    })
+
+    it('throws when the read fails', async () => {
+      const { client } = fakeClient({ posts: [{ error: { message: 'boom' } }] })
+      await expect(supabaseData(client).post(POST_ID)).rejects.toThrow(/boom/)
+    })
+  })
+
   describe('createDishPost', () => {
     const version = (ext: 'webp' | 'jpg', w: number) => ({
       blob: new Blob([String(w)]),

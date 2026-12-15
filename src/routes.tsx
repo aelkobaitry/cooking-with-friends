@@ -4,7 +4,8 @@ import { RequireAuth, Root } from './components/Root'
 import { SignInPage, SignUpPage } from './pages/AuthPages'
 import { FollowersPage, FollowingPage } from './pages/FollowPages'
 import { AddPage } from './pages/AddPage'
-import { FeedPage, NotFoundPage, PostPage } from './pages/Placeholder'
+import { FeedPage, NotFoundPage } from './pages/Placeholder'
+import { PostPage } from './pages/PostPage'
 import { EditProfilePage, MyProfilePage, ProfilePage } from './pages/ProfilePages'
 
 /**

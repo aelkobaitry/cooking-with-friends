@@ -39,6 +39,35 @@ export interface NewDishPost {
   photos: { full: ResizedPhoto; thumb: ResizedPhoto }[]
 }
 
+/** One photo on a post, as stored: paths in the post-photos bucket and the full size. */
+export interface PostPhoto {
+  fullPath: string
+  thumbPath: string
+  width: number | null
+  height: number | null
+}
+
+/** Everything the post page shows about one post. */
+export interface PostDetail {
+  id: string
+  notes: string | null
+  createdAt: string
+  author: Profile
+  dish: { id: string; name: string; category: string; categoryName: string }
+  /** Which version of the dish this post is (1 for the first), and how many versions there are. */
+  version: number
+  versions: number
+  /** In display order. */
+  photos: PostPhoto[]
+  ingredients: string[]
+  steps: string[]
+  /** This version's score, and whether the cook set it by hand. Null until ranked. */
+  score: number | null
+  manual: boolean
+  /** The dish's score: its best version's. Null until any version is ranked. */
+  dishScore: number | null
+}
+
 export interface ProfileChanges {
   displayName: string
   username: string
@@ -57,6 +86,8 @@ export interface DataBackend {
   categories(): Promise<Category[]>
   /** All of someone's dishes with their scores, in no particular order. */
   dishesOf(ownerId: string): Promise<RankedDish[]>
+  /** One post with its dish, recipe, photos and score, or null if there's no such post. */
+  post(id: string): Promise<PostDetail | null>
   /** Whether someone other than `exceptId` uses this username. Errors count as "not taken". */
   isUsernameTaken(username: string, exceptId: string): Promise<boolean>
   /** Saves your own profile, creating it if the sign-up didn't. */
@@ -109,6 +140,113 @@ function toProfile(row: ProfileRow): Profile {
     displayName: row.display_name,
     bio: row.bio,
     avatarPath: row.avatar_path,
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type OneOrMany<T> = T | T[] | null | undefined
+
+function one<T>(value: OneOrMany<T>): T | null {
+  if (Array.isArray(value)) return value[0] ?? null
+  return value ?? null
+}
+
+function toNumber(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined) return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+/** The shape PostgREST returns for the post query. Embeds may be objects or arrays. */
+interface PostDetailRow {
+  id: string
+  notes: string | null
+  created_at: string
+  author: OneOrMany<ProfileRow>
+  post_photos: OneOrMany<{
+    full_path: string
+    thumb_path: string
+    width: number | null
+    height: number | null
+    position: number
+  }>
+  variation: OneOrMany<{
+    version: number
+    recipes: OneOrMany<{ ingredients: string[] | null; steps: string[] | null }>
+    variation_scores: OneOrMany<{
+      score: number | string | null
+      manual_score: number | string | null
+    }>
+    dish: OneOrMany<{
+      id: string
+      name: string
+      category: string
+      categories: OneOrMany<{ name: string }>
+      variations: OneOrMany<{
+        id: string
+        version: number
+        variation_scores: OneOrMany<{ score: number | string | null }>
+      }>
+    }>
+  }>
+}
+
+const POST_COLUMNS = `id, notes, created_at,
+  author:profiles!posts_author_id_fkey(${PROFILE_COLUMNS}),
+  post_photos(full_path, thumb_path, width, height, position),
+  variation:variations!posts_variation_fkey(
+    version,
+    recipes(ingredients, steps),
+    variation_scores(score, manual_score),
+    dish:dishes!variations_dish_fkey(
+      id, name, category, categories(name), variations(id, version, variation_scores(score))
+    )
+  )`.replace(/\s+/g, ' ')
+
+function toPostDetail(row: PostDetailRow): PostDetail | null {
+  const author = one(row.author)
+  const variation = one(row.variation)
+  const dish = one(variation?.dish)
+  // Hidden or missing parts mean the post can't be shown.
+  if (!author || !variation || !dish) return null
+  const photos = (Array.isArray(row.post_photos) ? row.post_photos : [row.post_photos])
+    .filter((photo) => photo != null)
+    .sort((a, b) => a.position - b.position)
+  const recipe = one(variation.recipes)
+  const scores = one(variation.variation_scores)
+  const versions = (Array.isArray(dish.variations) ? dish.variations : [dish.variations]).filter(
+    (version) => version != null,
+  )
+  // Same rule as the dish_scores view: the best version's score.
+  const versionScores = versions
+    .map((version) => toNumber(one(version.variation_scores)?.score))
+    .filter((score) => score !== null)
+  return {
+    id: row.id,
+    notes: row.notes,
+    createdAt: row.created_at,
+    author: toProfile(author),
+    dish: {
+      id: dish.id,
+      name: dish.name,
+      category: dish.category,
+      categoryName: one(dish.categories)?.name ?? dish.category,
+    },
+    // Version numbers aren't reused after a delete, so count this one's place among those left.
+    version: versions.filter((other) => other.version <= variation.version).length || 1,
+    versions: Math.max(versions.length, 1),
+    photos: photos.map((photo) => ({
+      fullPath: photo.full_path,
+      thumbPath: photo.thumb_path,
+      width: photo.width,
+      height: photo.height,
+    })),
+    ingredients: recipe?.ingredients ?? [],
+    steps: recipe?.steps ?? [],
+    score: toNumber(scores?.score),
+    manual: toNumber(scores?.manual_score) !== null,
+    dishScore: versionScores.length > 0 ? Math.max(...versionScores) : null,
   }
 }
 
@@ -207,6 +345,18 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         dishes.push(...rows.map(toRankedDish))
         if (rows.length === 0) return dishes
       }
+    },
+
+    async post(id) {
+      // Not an id at all: there's no such post (and the database would reject it).
+      if (!UUID.test(id)) return null
+      const { data, error } = await client
+        .from('posts')
+        .select(POST_COLUMNS)
+        .eq('id', id)
+        .maybeSingle<PostDetailRow>()
+      if (error) fail('the dish', error)
+      return data ? toPostDetail(data) : null
     },
 
     async isUsernameTaken(username, exceptId) {
