@@ -135,6 +135,13 @@ describe('profiles', () => {
         ]),
       ),
     ).rejects.toThrow(/profiles_avatar_in_own_folder/)
+    for (const bad of [`${ada}/../${ben}/a.png`, `${ada}/`]) {
+      await expect(
+        db.as('authenticated', ada, (q) =>
+          q.query('update public.profiles set avatar_path = $1 where id = $2', [bad, ada]),
+        ),
+      ).rejects.toThrow(/profiles_avatar_in_own_folder/)
+    }
     const res = await db.as('authenticated', ada, (q) =>
       q.query('update public.profiles set avatar_path = $1 where id = $2 returning avatar_path', [
         `${ada}/avatar.png`,

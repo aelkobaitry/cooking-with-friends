@@ -32,7 +32,7 @@ create table public.profiles (
   -- Path of the avatar image in storage, if any. Must sit in the owner's
   -- own folder (<user id>/...), so nobody can point at someone else's file.
   avatar_path text
-    constraint profiles_avatar_in_own_folder check (avatar_path like id::text || '/%'),
+    constraint profiles_avatar_in_own_folder check (avatar_path ~ ('^' || id::text || '/[^/]+$') and avatar_path not like '%..%'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -50,7 +50,9 @@ alter table public.profiles enable row level security;
 revoke all on public.profiles from anon, authenticated;
 grant select on public.profiles to anon, authenticated;
 grant insert (id, username, display_name, bio, avatar_path) on public.profiles to authenticated;
-grant update (username, display_name, bio, avatar_path) on public.profiles to authenticated;
+-- id is in the update grant only so supabase-js upsert works; the policy pins it to the caller.
+grant update (id, username, display_name, bio, avatar_path) on public.profiles to authenticated;
+grant all on public.profiles to service_role;
 
 create policy "Profiles are public"
   on public.profiles for select
@@ -90,6 +92,7 @@ alter table public.follows enable row level security;
 revoke all on public.follows from anon, authenticated;
 grant select on public.follows to anon, authenticated;
 grant insert (follower_id, followee_id), delete on public.follows to authenticated;
+grant all on public.follows to service_role;
 
 create policy "Follows are public"
   on public.follows for select
