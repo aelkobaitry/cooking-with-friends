@@ -1,13 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-const env = import.meta.env
-
 // VITE_* for local .env files; NEXT_PUBLIC_* as Vercel's Supabase integration sets them.
-const url = env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL
+// Read each name from import.meta.env directly: using the object as a whole would
+// make Vite bundle every exposed variable, not just these.
+const url = import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL
 const key =
-  env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-  env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 /** True once the Supabase URL and publishable key are set (see .env.example). */
 export const isSupabaseConfigured = Boolean(url && key)

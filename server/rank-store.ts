@@ -50,8 +50,9 @@ function toNumber(value: number | string | null): number | null {
  * The ranking store backed by Supabase, using the secret (service role) key so
  * it can write ranked scores. It only ever touches the signed-in user's rows.
  *
- * Needs SUPABASE_SECRET_KEY (server only; never a VITE_ variable) and the
- * project URL in SUPABASE_URL or VITE_SUPABASE_URL.
+ * Needs SUPABASE_SECRET_KEY (or the older SUPABASE_SERVICE_ROLE_KEY; server only,
+ * never a VITE_ or NEXT_PUBLIC_ variable) and the project URL in SUPABASE_URL or
+ * VITE_SUPABASE_URL.
  */
 export function supabaseRankingStore(
   env: NodeJS.ProcessEnv = process.env,
@@ -60,7 +61,7 @@ export function supabaseRankingStore(
   let db = client
   if (!db) {
     const url = env.SUPABASE_URL || env.VITE_SUPABASE_URL
-    const key = env.SUPABASE_SECRET_KEY
+    const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY
     if (!url || !key) {
       throw new Error('Set SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SECRET_KEY.')
     }
