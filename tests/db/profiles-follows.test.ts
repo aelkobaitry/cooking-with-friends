@@ -6,11 +6,16 @@ let ada: string
 let ben: string
 let cy: string
 
-async function addProfile(id: string, username: string) {
+// Signing up creates a profile (see the sign-up migration); give it a known username.
+async function setUsername(id: string, username: string) {
   await db.client.query(
-    'insert into public.profiles (id, username, display_name) values ($1, $2, $3)',
-    [id, username, username],
+    'update public.profiles set username = $2, display_name = $2 where id = $1',
+    [id, username],
   )
+}
+
+async function removeProfile(id: string) {
+  await db.client.query('delete from public.profiles where id = $1', [id])
 }
 
 beforeAll(async () => {
@@ -18,9 +23,9 @@ beforeAll(async () => {
   ada = await db.createUser('ada@example.com')
   ben = await db.createUser('ben@example.com')
   cy = await db.createUser('cy@example.com')
-  await addProfile(ada, 'ada')
-  await addProfile(ben, 'ben')
-  await addProfile(cy, 'cy_1')
+  await setUsername(ada, 'ada')
+  await setUsername(ben, 'ben')
+  await setUsername(cy, 'cy_1')
 })
 
 afterAll(async () => {
@@ -35,6 +40,7 @@ describe('profiles', () => {
 
   it('can be created by a signed-in user for themselves', async () => {
     const dee = await db.createUser('dee@example.com')
+    await removeProfile(dee)
     const res = await db.as('authenticated', dee, (q) =>
       q.query(
         "insert into public.profiles (id, username, display_name) values ($1, 'dee', 'Dee') returning username",
@@ -69,6 +75,7 @@ describe('profiles', () => {
 
   it("can't be created for someone else", async () => {
     const carl = await db.createUser('carl@example.com')
+    await removeProfile(carl)
     await expect(
       db.as('authenticated', ada, (q) =>
         q.query(
@@ -81,6 +88,7 @@ describe('profiles', () => {
 
   it("can't be created or edited when signed out", async () => {
     const eve = await db.createUser('eve@example.com')
+    await removeProfile(eve)
     await expect(
       db.as('anon', null, (q) =>
         q.query(

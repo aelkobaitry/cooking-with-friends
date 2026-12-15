@@ -72,6 +72,12 @@ The database lives in Supabase. Everything about its shape is kept in the repo:
 
 `.github/workflows/deploy-database.yml` pushes new migrations to the live project after they merge to `main`, using the Supabase CLI version pinned in `package-lock.json`. It stays idle until the repo has the variable `SUPABASE_PROJECT_ID` and the secret `SUPABASE_ACCESS_TOKEN` (GitHub > Settings > Secrets and variables > Actions). After adding them, run the workflow once by hand (Actions > Deploy database migrations > Run workflow) so the migrations already on `main` are applied, and check that run's log.
 
+### Sign-in
+
+People sign up and sign in with an email address and password (Supabase Auth). Signing up creates their public profile automatically (`supabase/migrations/*_create_profile_on_sign_up.sql`): the sign-up form sends `username` and `display_name` as user metadata, and anything missing, malformed or already taken falls back to a generated `user_…` handle and the name "New cook", which people can change later. The username is never taken from the email address.
+
+`supabase/config.jsonc` only configures the local CLI stack. On the live project, set these in the Supabase dashboard under Authentication: Site URL and Redirect URLs (the Vercel address), "Confirm email" on, and minimum password length 8 with letters and digits.
+
 ## Status
 
 Being built task by task from the build sheet. See open pull requests for work in progress.
