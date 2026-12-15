@@ -1327,3 +1327,235 @@ a.rank-row:hover {
   align-items: flex-start;
   gap: 16px;
 }
+
+/* Rank it: "which was better?" after posting a dish */
+
+.rank {
+  display: flex;
+  flex-direction: column;
+}
+
+.rank-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.rank-context {
+  flex: 1;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.post-rank-link {
+  flex: none;
+}
+
+.rank-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 8px 4px 20px;
+}
+
+.rank-progress-text {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rank-bar {
+  margin-top: 8px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.rank-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tomato);
+  transition: width 200ms ease;
+}
+
+.rank-question,
+.rank-result-title {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.rank-question {
+  font-size: 32px;
+}
+
+.rank-picks {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.rank-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rank-pick:hover {
+  border-color: var(--tomato);
+}
+
+.rank-pick:active {
+  background: var(--tomato-tint);
+}
+
+.rank-pick-photo,
+.rank-result-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--tomato-tint);
+}
+
+.rank-pick-photo {
+  height: 140px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+}
+
+.rank-pick-photo img,
+.rank-result-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rank-pick-initial {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--tomato-dark);
+}
+
+.rank-pick-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rank-pick-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rank-pick-new {
+  color: var(--tomato);
+  font-weight: 600;
+}
+
+.rank-tie {
+  align-self: center;
+}
+
+.rank-footnote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
+}
+
+.rank-saving {
+  display: block;
+  text-align: center;
+}
+
+.rank-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.rank-result-photo {
+  width: 132px;
+  height: 132px;
+  border-radius: 66px;
+}
+
+.rank-result-title {
+  font-size: 28px;
+}
+
+.rank-result-line {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.rank-score {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.rank-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rank-score-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rank-score-source,
+.rank-score-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rank-score-note {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.rank-score .score-ring {
+  width: 58px;
+  height: 58px;
+  font-size: 22px;
+}
+
+.rank-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Focus moved here by the page, not by the reader: no ring on these. */
+.rank-question:focus,
+.rank-result-title:focus,
+.rank-focus:focus {
+  outline: none;
+}

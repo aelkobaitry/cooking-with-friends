@@ -54,6 +54,8 @@ export interface PostDetail {
   createdAt: string
   author: Profile
   dish: { id: string; name: string; category: string; categoryName: string }
+  /** The version of the dish this post is about. */
+  variationId: string
   /** Which version of the dish this post is (1 for the first), and how many versions there are. */
   version: number
   versions: number
@@ -136,6 +138,19 @@ export interface DataBackend {
     userId: string,
     post: NewDishPost,
   ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
+  /**
+   * Saves your "which was better?" answers for one version of a dish. A pair
+   * answered before gets the new answer; other earlier answers stay, except
+   * those listed in `replacing` (a redo) that weren't answered again.
+   */
+  saveComparisons(
+    variationId: string,
+    answers: { otherVariationId: string; newWasBetter: boolean }[],
+    /** Versions it was compared with earlier in this round of asking; answers against those that weren't asked again are removed. */
+    replacing?: string[],
+  ): Promise<{ error: string | null }>
+  /** Rebuilds your ranked scores in a category from your answers (POST /api/rank). */
+  rerank(category: string): Promise<{ error: string | null }>
   avatarUrl(path: string): string
   photoUrl(path: string): string
 }
@@ -192,6 +207,7 @@ interface PostDetailRow {
     position: number
   }>
   variation: OneOrMany<{
+    id: string
     version: number
     recipes: OneOrMany<{ ingredients: string[] | null; steps: string[] | null }>
     variation_scores: OneOrMany<{
@@ -218,7 +234,7 @@ const POST_COLUMNS = `id, notes, created_at,
   author:profiles!posts_author_id_fkey(${PROFILE_COLUMNS}),
   post_photos(full_path, thumb_path, width, height, position),
   variation:variations!posts_variation_fkey(
-    version,
+    id, version,
     recipes(ingredients, steps),
     variation_scores(score, manual_score),
     dish:dishes!variations_dish_fkey(
@@ -258,6 +274,7 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
       category: dish.category,
       categoryName: one(dish.categories)?.name ?? dish.category,
     },
+    variationId: variation.id,
     // Version numbers aren't reused after a delete, so count this one's place among those left.
     version: versions.filter((other) => other.version <= variation.version).length || 1,
     versions: Math.max(versions.length, 1),
@@ -539,6 +556,62 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         return { error: 'Couldn’t save your dish. Try again.' }
       }
       return { error: null, postId }
+    },
+
+    async saveComparisons(variationId, answers, replacing = []) {
+      const failed = { error: 'Couldn’t save your answers. Try again.' }
+      const answered = new Set(answers.map((a) => a.otherVariationId))
+      const stale = replacing.filter((id) => !answered.has(id))
+      // The ids go into a filter below, so only real ids get that far.
+      if (![variationId, ...stale].every((id) => UUID.test(id))) return failed
+      // owner_id and category are filled in by the database; it also puts each
+      // pair in a fixed order, so answering the same pair again replaces the
+      // old answer. Answers from earlier visits stay: other dishes may have
+      // been placed by them.
+      if (answers.length > 0) {
+        const { error } = await client.from('comparisons').upsert(
+          answers.map(({ otherVariationId, newWasBetter }) => ({
+            variation_a_id: variationId,
+            variation_b_id: otherVariationId,
+            better_variation_id: newWasBetter ? variationId : otherVariationId,
+          })),
+          { onConflict: 'owner_id,variation_a_id,variation_b_id' },
+        )
+        if (error) return failed
+      }
+      // A redo that didn't ask about a dish again takes back that answer, so
+      // it can't contradict the new ones. If the round being redone had
+      // replaced an answer from an earlier visit, that pair is gone now, not
+      // put back: the newer rounds are what you meant.
+      if (stale.length > 0) {
+        const list = stale.join(',')
+        const { error } = await client
+          .from('comparisons')
+          .delete()
+          .or(
+            `and(variation_a_id.eq.${variationId},variation_b_id.in.(${list})),` +
+              `and(variation_b_id.eq.${variationId},variation_a_id.in.(${list}))`,
+          )
+        if (error) return failed
+      }
+      return { error: null }
+    },
+
+    async rerank(category) {
+      const failed = { error: 'Couldn’t update your rankings. Try again.' }
+      const { data } = await client.auth.getSession()
+      const token = data.session?.access_token
+      if (!token) return { error: 'Sign in again to update your rankings.' }
+      try {
+        const response = await fetch('/api/rank', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category }),
+        })
+        return response.ok ? { error: null } : failed
+      } catch {
+        return failed
+      }
     },
 
     avatarUrl: (path) => client.storage.from(AVATARS_BUCKET).getPublicUrl(path).data.publicUrl,

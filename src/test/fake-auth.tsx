@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
+import { StrictMode } from 'react'
 import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
@@ -55,20 +56,23 @@ export function fakeAuth(saved: Session | null = null) {
 
 /**
  * Renders the whole app at `path`, with `backend` (or no Supabase at all)
- * behind sign-in, and `data` (or none) as the database.
+ * behind sign-in, and `data` (or none) as the database. `strict` wraps it in StrictMode.
  */
 export function renderApp(
   path: string,
   backend: AuthBackend | null,
   data: DataBackend | null = null,
+  { strict = false } = {},
 ) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
-  const result = render(
+  const app = (
     <AuthProvider backend={backend}>
       <DataProvider data={data}>
         <RouterProvider router={router} />
       </DataProvider>
-    </AuthProvider>,
+    </AuthProvider>
   )
+  // StrictMode, as in main.tsx, runs effects twice: for checking nothing is done twice.
+  const result = render(strict ? <StrictMode>{app}</StrictMode> : app)
   return { ...result, router }
 }

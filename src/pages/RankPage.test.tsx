@@ -1,0 +1,331 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
+import { fakeData, fakeDish, fakePost, fakeProfile, MY_ID } from '../test/fake-data'
+import userEvent from '@testing-library/user-event'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const OTHER_ID = '00000000-0000-0000-0000-000000000002'
+const jess = fakeProfile({ id: OTHER_ID, username: 'jess', displayName: 'Jess Rivera' })
+
+const shakshuka = fakePost({
+  id: 'p-new',
+  dish: { id: 'shak', name: 'Shakshuka', category: 'mains', categoryName: 'Mains' },
+  variationId: 'v-new',
+  photos: [{ fullPath: 'me/p/a.webp', thumbPath: 'me/p/a-t.webp', width: 1600, height: 1200 }],
+})
+
+const myDishes = [
+  fakeDish({ id: 'rib', name: 'Short rib ragù', score: 9.4, variationId: 'v-rib' }),
+  fakeDish({ id: 'risotto', name: 'Mushroom risotto', score: 8.1, variationId: 'v-ris' }),
+  fakeDish({ id: 'tacos', name: 'Fish tacos', score: 6, variationId: 'v-taco' }),
+  fakeDish({
+    id: 'pie',
+    name: 'Apple pie',
+    category: 'desserts',
+    score: 9.9,
+    variationId: 'v-pie',
+  }),
+  fakeDish({ id: 'stew', name: 'Stew', score: null }),
+]
+
+function setup(
+  path = '/rank',
+  { strict = false, ...options }: Parameters<typeof fakeData>[0] & { strict?: boolean } = {},
+) {
+  const { data, state } = fakeData({
+    profiles: [fakeProfile(), jess],
+    postDetails: [shakshuka],
+    dishes: { [MY_ID]: [...myDishes] },
+    ...options,
+  })
+  // The ranking puts Shakshuka at 8.8, second in mains.
+  data.rerank.mockImplementation(async (category) => {
+    state.reranked.push(category)
+    state.dishes[MY_ID] = [
+      ...myDishes,
+      fakeDish({ id: 'shak', name: 'Shakshuka', score: 8.8, variationId: 'v-new' }),
+    ]
+    state.postDetails = [{ ...shakshuka, score: 8.8, dishScore: 8.8 }]
+    return { error: null }
+  })
+  const auth = fakeAuth(fakeSession())
+  const result = renderApp(path === '/rank' ? '/p/p-new/rank' : path, auth.backend, data, {
+    strict,
+  })
+  return { ...result, data, state, user: userEvent.setup() }
+}
+
+function pick(name: string) {
+  return screen.getByRole('button', { name: new RegExp(`^${name}`) })
+}
+
+describe('ranking a new dish', () => {
+  it('asks which was better, saves the answers and shows where it landed', async () => {
+    const { data, state, user } = setup()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Which was better?', level: 1 }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Rank Shakshuka · Cooking with Friends'))
+    expect(screen.getByText('Ranking in Mains')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to the dish' })).toHaveAttribute(
+      'href',
+      '/p/p-new',
+    )
+    // Three ranked mains: the middle one first, then at most one more question.
+    expect(screen.getByText('Comparison 1 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Mains only')).toBeInTheDocument()
+    expect(pick('Shakshuka')).toHaveTextContent('New')
+    expect(pick('Mushroom risotto')).toHaveTextContent('Your #2 · 8.1')
+    expect(within(pick('Shakshuka')).getByRole('presentation')).toHaveAttribute(
+      'src',
+      'https://cdn.test/photos/me/p/a-t.webp',
+    )
+    // Desserts and unranked dishes are never asked about.
+    expect(screen.queryByText('Apple pie')).not.toBeInTheDocument()
+
+    await user.click(pick('Shakshuka'))
+    expect(screen.getByText('Comparison 2 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Comparison 2 of 2: Shakshuka or Short rib ragù')).toHaveAttribute(
+      'aria-live',
+      'polite',
+    )
+    expect(pick('Short rib ragù')).toHaveTextContent('Your #1 · 9.4')
+    await user.click(pick('Short rib ragù'))
+
+    expect(
+      await screen.findByRole('heading', { name: '#2 in your mains', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '#2 in your mains' })).toHaveFocus()
+    expect(screen.getByText('It’s just below Short rib ragù.')).toBeInTheDocument()
+    expect(screen.getByText('8.8')).toBeInTheDocument()
+    expect(screen.getByText('From your rankings')).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-ris', newWasBetter: true },
+        { otherVariationId: 'v-rib', newWasBetter: false },
+      ],
+      [],
+    )
+    expect(state.reranked).toEqual(['mains'])
+    expect(screen.getByRole('link', { name: 'See your dish' })).toHaveAttribute('href', '/p/p-new')
+  })
+
+  it('moves on to another dish when it’s too close to call', async () => {
+    const { data, user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+
+    await user.click(screen.getByRole('button', { name: 'Too close to call' }))
+    expect(screen.getByText('Comparison 2 of 3')).toBeInTheDocument()
+    expect(pick('Fish tacos')).toBeInTheDocument()
+    await user.click(pick('Shakshuka'))
+    expect(pick('Short rib ragù')).toBeInTheDocument()
+    await user.click(pick('Shakshuka'))
+
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-taco', newWasBetter: true },
+        { otherVariationId: 'v-rib', newWasBetter: true },
+      ],
+      [],
+    )
+  })
+
+  it('starts over on Redo comparisons', async () => {
+    const { data, user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Shakshuka'))
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+
+    await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
+    expect(screen.getByText('Comparison 1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Which was better?' })).toHaveFocus()
+    // Asked with the scores as they are now, after the first ranking.
+    expect(pick('Mushroom risotto')).toHaveTextContent('Your #3 · 8.1')
+    await user.click(pick('Mushroom risotto'))
+    await user.click(pick('Shakshuka'))
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+    // The first round's answers are replaced: rib, not asked again, is taken back.
+    expect(data.saveComparisons).toHaveBeenLastCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-ris', newWasBetter: false },
+        { otherVariationId: 'v-taco', newWasBetter: true },
+      ],
+      ['v-ris', 'v-rib'],
+    )
+  })
+
+  it('goes straight to the result when there’s nothing to compare with', async () => {
+    const { data, state } = setup('/rank', { dishes: {} })
+    // Alone in its category, it scores 5.0.
+    data.rerank.mockImplementation(async () => {
+      state.dishes[MY_ID] = [fakeDish({ id: 'shak', score: 5, variationId: 'v-new' })]
+      state.postDetails = [{ ...shakshuka, score: 5, dishScore: 5 }]
+      return { error: null }
+    })
+    expect(
+      await screen.findByRole('heading', { name: '#1 in your mains', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('It’s the first dish in your mains.')).toBeInTheDocument()
+    expect(screen.queryByText('Which was better?')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Redo comparisons' })).not.toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [], [])
+  })
+
+  it('says when the dish has no place yet', async () => {
+    const { data } = setup('/rank', { dishes: {} })
+    data.rerank.mockResolvedValue({ error: null })
+    expect(
+      await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('It gets a place once you’ve picked between it and another of your dishes.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('From your rankings')).not.toBeInTheDocument()
+  })
+
+  it('asks about a dish with no place yet when none of your others here has one', async () => {
+    const unranked = [
+      fakeDish({
+        id: 'stew',
+        name: 'Stew',
+        score: null,
+        variationId: 'v-stew',
+        lastCookedAt: '2026-11-01',
+      }),
+      fakeDish({
+        id: 'soup',
+        name: 'Pho',
+        score: null,
+        variationId: 'v-pho',
+        lastCookedAt: '2026-12-01',
+      }),
+      fakeDish({ id: 'shak', name: 'Shakshuka', score: null, variationId: 'v-new' }),
+    ]
+    const { data, state, user } = setup('/rank', { dishes: { [MY_ID]: unranked } })
+    // One answer places both: 6.7 and 3.3.
+    data.rerank.mockImplementation(async () => {
+      state.dishes[MY_ID] = [
+        unranked[0],
+        fakeDish({ id: 'soup', name: 'Pho', score: 3.3, variationId: 'v-pho' }),
+        fakeDish({ id: 'shak', name: 'Shakshuka', score: 6.7, variationId: 'v-new' }),
+      ]
+      state.postDetails = [{ ...shakshuka, score: 6.7, dishScore: 6.7 }]
+      return { error: null }
+    })
+
+    expect(await screen.findByText('Comparison 1 of 1')).toBeInTheDocument()
+    // The one cooked most recently.
+    expect(pick('Pho')).toHaveTextContent('Yours · no place yet')
+    expect(screen.queryByText('Stew')).not.toBeInTheDocument()
+    await user.click(pick('Shakshuka'))
+
+    expect(
+      await screen.findByRole('heading', { name: '#1 in your mains', level: 1 }),
+    ).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [{ otherVariationId: 'v-pho', newWasBetter: true }],
+      [],
+    )
+    expect(screen.getByRole('button', { name: 'Redo comparisons' })).toBeInTheDocument()
+  })
+
+  it('offers to try again when the ranking can’t be updated, keeping the answers', async () => {
+    const { data, user } = setup()
+    const rerank = data.rerank.getMockImplementation()!
+    data.rerank.mockResolvedValueOnce({ error: 'Couldn’t update your rankings. Try again.' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Shakshuka'))
+
+    expect(await screen.findByText('Couldn’t update your rankings.')).toBeInTheDocument()
+    data.rerank.mockImplementation(rerank)
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: '#2 in your mains' })).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledTimes(2)
+    // The first try saved the answers, so the retry replaces those same ones.
+    expect(data.saveComparisons).toHaveBeenLastCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-ris', newWasBetter: true },
+        { otherVariationId: 'v-rib', newWasBetter: true },
+      ],
+      ['v-ris', 'v-rib'],
+    )
+  })
+
+  it('is only for the cook', async () => {
+    const { data } = setup('/p/p-jess/rank', {
+      postDetails: [fakePost({ id: 'p-jess', author: jess })],
+    })
+    expect(await screen.findByText(/Only the cook can rank this dish\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to the dish' })).toHaveAttribute(
+      'href',
+      '/p/p-jess',
+    )
+    expect(data.saveComparisons).not.toHaveBeenCalled()
+  })
+
+  it('says when the dish isn’t there', async () => {
+    setup('/p/missing/rank')
+    expect(await screen.findByRole('heading', { name: 'Dish not found' })).toBeInTheDocument()
+  })
+  it('saves once, even when effects run twice', async () => {
+    const { data } = setup('/rank', { strict: true, dishes: {} })
+    await waitFor(() => expect(data.rerank).toHaveBeenCalled())
+    await screen.findByRole('link', { name: 'See your dish' })
+    expect(data.saveComparisons).toHaveBeenCalledTimes(1)
+    expect(data.rerank).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no place for the dish when every answer is too close to call', async () => {
+    const { data, user } = setup()
+    data.rerank.mockResolvedValue({ error: null })
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    for (let i = 0; i < 3; i++) {
+      await user.click(screen.getByRole('button', { name: 'Too close to call' }))
+    }
+    expect(await screen.findByRole('heading', { name: 'Not ranked yet' })).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [], [])
+  })
+
+  it('offers to try again when the answers can’t be saved', async () => {
+    const { data, user } = setup()
+    data.saveComparisons.mockResolvedValueOnce({ error: 'Couldn’t save your answers. Try again.' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Shakshuka'))
+    expect(await screen.findByText('Couldn’t update your rankings.')).toBeInTheDocument()
+    expect(screen.getByText('Couldn’t update your rankings.').closest('.rank-focus')).toHaveFocus()
+    expect(data.rerank).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: '#2 in your mains' })).toBeInTheDocument()
+  })
+
+  it('ignores the second tap of a double tap', async () => {
+    const { user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.dblClick(pick('Shakshuka'))
+    expect(screen.getByText('Comparison 2 of 2')).toBeInTheDocument()
+  })
+  it('says so when the dish is deleted while it’s being ranked', async () => {
+    const { data, state } = setup('/rank', { dishes: {} })
+    data.rerank.mockImplementation(async () => {
+      state.postDetails = []
+      return { error: null }
+    })
+    expect(await screen.findByText(/This dish isn’t here any more\./)).toBeInTheDocument()
+  })
+})

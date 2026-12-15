@@ -12,6 +12,11 @@ export interface RankedDish {
   score: number | null
   /** True when that score was set by hand rather than by comparisons. */
   manual: boolean
+  /**
+   * The version a new dish is compared with: the one the score belongs to, or
+   * the newest version while the dish has no score. Null only with no versions.
+   */
+  variationId: string | null
   /** How many versions of the dish there are. */
   versions: number
   /** When it was last cooked: the newest post, or when the newest version was added. */
@@ -93,6 +98,7 @@ export function toRankedDish(row: DishRow): RankedDish {
     category: row.category,
     score: best?.score ?? null,
     manual: best?.manual ?? false,
+    variationId: shownVariation?.id ?? null,
     versions: variations.length,
     lastCookedAt: lastCooked,
     postId: shownPost?.id ?? null,

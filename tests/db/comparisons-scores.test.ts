@@ -290,6 +290,63 @@ describe('comparisons', () => {
     })
     expect(deleted).toBe(1)
   })
+
+  it("takes the app's save: a pair in either order, no category, a new answer replacing the old", async () => {
+    const [low, high] = ordered(await addVariation(ada), await addVariation(ada))
+    // What the app sends (data.ts saveComparisons): the new version first, which
+    // may not be the stored order, and no owner or category.
+    const save = `insert into public.comparisons (variation_a_id, variation_b_id, better_variation_id)
+      values ($1, $2, $3)
+      on conflict (owner_id, variation_a_id, variation_b_id) do update
+      set variation_a_id = excluded.variation_a_id, variation_b_id = excluded.variation_b_id,
+          better_variation_id = excluded.better_variation_id`
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query(save, [high, low, high])
+      await q.query(save, [high, low, low])
+      return (
+        await q.query(
+          'select owner_id, category, variation_a_id, variation_b_id, better_variation_id from public.comparisons where $1 in (variation_a_id, variation_b_id)',
+          [high],
+        )
+      ).rows
+    })
+    expect(rows).toEqual([
+      {
+        owner_id: ada,
+        category: 'mains',
+        variation_a_id: low,
+        variation_b_id: high,
+        better_variation_id: low,
+      },
+    ])
+  })
+  it("takes back a redone round's answer with the app's filter, leaving others", async () => {
+    const mine = await addVariation(ada)
+    const [x, y, z] = [await addVariation(ada), await addVariation(ada), await addVariation(ada)]
+    const remaining = await db.as('authenticated', ada, async (q) => {
+      for (const other of [x, y, z]) {
+        const [a, b] = ordered(mine, other)
+        await q.query(insertComparison, ['mains', a, b, mine])
+      }
+      // Another pair, not involving this version, that must stay.
+      const [a, b] = ordered(x, y)
+      await q.query(insertComparison, ['mains', a, b, x])
+      // What PostgREST runs for data.ts saveComparisons with replacing [y]:
+      // or=(and(a.eq.mine,b.in.(y)),and(b.eq.mine,a.in.(y))).
+      await q.query(
+        `delete from public.comparisons
+         where (variation_a_id = $1 and variation_b_id = any($2))
+            or (variation_b_id = $1 and variation_a_id = any($2))`,
+        [mine, [y]],
+      )
+      return (await q.query('select variation_a_id, variation_b_id from public.comparisons')).rows
+        .map((r) => [r.variation_a_id, r.variation_b_id].sort().join('/'))
+        .sort()
+    })
+    expect(remaining).toEqual(
+      [ordered(mine, x), ordered(mine, z), ordered(x, y)].map((p) => p.join('/')).sort(),
+    )
+  })
 })
 
 describe('variation scores', () => {

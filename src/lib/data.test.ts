@@ -289,6 +289,7 @@ describe('supabaseData', () => {
         { full_path: 'a.webp', thumb_path: 'a-t.webp', width: null, height: null, position: 0 },
       ],
       variation: {
+        id: 'v2',
         version: 2,
         recipes: [{ ingredients: ['beans'], steps: ['Simmer.'] }],
         variation_scores: [{ score: '7.9', manual_score: null }],
@@ -314,6 +315,7 @@ describe('supabaseData', () => {
         createdAt: '2026-12-13T19:00:00Z',
         author: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
         dish: { id: 'dish-1', name: 'Chili', category: 'mains', categoryName: 'Mains' },
+        variationId: 'v2',
         version: 2,
         versions: 3,
         photos: [
@@ -543,5 +545,109 @@ describe('supabaseData', () => {
       const { upload, remove } = bucket('post-photos')
       expect(remove).toHaveBeenCalledWith(upload.mock.calls.map(([path]) => path))
     })
+  })
+})
+
+describe('saving comparisons and reranking', () => {
+  const NEW = '00000000-0000-0000-0000-00000000000a'
+  const OLD = '00000000-0000-0000-0000-00000000000b'
+
+  it('saves each pair with the better one, replacing an earlier answer for the pair', async () => {
+    const { client, queries } = fakeClient({})
+    const result = await supabaseData(client).saveComparisons(NEW, [
+      { otherVariationId: OLD, newWasBetter: false },
+    ])
+    expect(result).toEqual({ error: null })
+    expect(queries.map((q) => q.table)).toEqual(['comparisons'])
+    expect(queries[0].calls).toEqual([
+      [
+        'upsert',
+        [
+          [{ variation_a_id: NEW, variation_b_id: OLD, better_variation_id: OLD }],
+          { onConflict: 'owner_id,variation_a_id,variation_b_id' },
+        ],
+      ],
+    ])
+  })
+
+  it('saves nothing when there are no answers, and says when saving fails', async () => {
+    const { client, queries } = fakeClient({ comparisons: [{ error: { message: 'no' } }] })
+    const data = supabaseData(client)
+    expect(await data.saveComparisons(NEW, [])).toEqual({ error: null })
+    expect(queries).toHaveLength(0)
+    expect(
+      await data.saveComparisons(NEW, [{ otherVariationId: OLD, newWasBetter: true }]),
+    ).toEqual({ error: 'Couldn’t save your answers. Try again.' })
+  })
+
+  it('takes back answers from the round being redone that weren’t given again', async () => {
+    const THIRD = '00000000-0000-0000-0000-00000000000c'
+    const { client, queries } = fakeClient({})
+    const result = await supabaseData(client).saveComparisons(
+      NEW,
+      [{ otherVariationId: OLD, newWasBetter: true }],
+      [OLD, THIRD],
+    )
+    expect(result).toEqual({ error: null })
+    expect(queries.map((q) => q.table)).toEqual(['comparisons', 'comparisons'])
+    expect(queries[1].calls).toEqual([
+      ['delete', []],
+      [
+        'or',
+        [
+          `and(variation_a_id.eq.${NEW},variation_b_id.in.(${THIRD})),` +
+            `and(variation_b_id.eq.${NEW},variation_a_id.in.(${THIRD}))`,
+        ],
+      ],
+    ])
+    expect(await supabaseData(client).saveComparisons(NEW, [], ['x),id.neq.(y'])).toEqual({
+      error: 'Couldn’t save your answers. Try again.',
+    })
+    expect(queries).toHaveLength(2)
+  })
+
+  function withSession(client: SupabaseClient, token: string | null) {
+    Object.assign(client, {
+      auth: {
+        getSession: async () => ({
+          data: { session: token ? { access_token: token } : null },
+          error: null,
+        }),
+      },
+    })
+  }
+
+  it('asks the server to rank the category with your access token', async () => {
+    const { client } = fakeClient({})
+    withSession(client, 'token-1')
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ category: 'mains', scores: [] }))
+    expect(await supabaseData(client).rerank('mains')).toEqual({ error: null })
+    expect(fetch).toHaveBeenCalledWith('/api/rank', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer token-1', 'Content-Type': 'application/json' },
+      body: '{"category":"mains"}',
+    })
+    fetch.mockRestore()
+  })
+
+  it('says so when the ranking fails or you aren’t signed in', async () => {
+    const { client } = fakeClient({})
+    const data = supabaseData(client)
+    const failed = { error: 'Couldn’t update your rankings. Try again.' }
+    withSession(client, 'token-1')
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ error: 'Sign in first.' }, { status: 401 }))
+      .mockRejectedValueOnce(new TypeError('offline'))
+    expect(await data.rerank('mains')).toEqual(failed)
+    expect(await data.rerank('mains')).toEqual(failed)
+    withSession(client, null)
+    expect(await data.rerank('mains')).toEqual({
+      error: 'Sign in again to update your rankings.',
+    })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    fetch.mockRestore()
   })
 })

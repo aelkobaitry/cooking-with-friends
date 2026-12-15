@@ -75,6 +75,11 @@ function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
               <ScoreNote post={post} data={data} />
             </div>
           )}
+          {post.score === null && isMine && (
+            <Link className="button button-quiet post-rank-link" to={`/p/${post.id}/rank`}>
+              Rank it
+            </Link>
+          )}
         </div>
 
         {post.notes && <p className="post-notes">{post.notes}</p>}
