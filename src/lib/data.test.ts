@@ -119,7 +119,8 @@ describe('supabaseData', () => {
         {
           id: `v-${id}`,
           created_at: '2026-12-01',
-          variation_scores: { score: 8, manual_score: null },
+          // PostgREST returns this embed as a list.
+          variation_scores: [{ score: 8, manual_score: null }],
         },
       ],
     })
@@ -132,11 +133,13 @@ describe('supabaseData', () => {
       ['b', 8],
       ['c', 8],
     ])
+    // A short page doesn't skip rows: the next page starts after the last row read.
     expect(queries.map((q) => q.calls.find(([m]) => m === 'range')?.[1])).toEqual([
       [0, 999],
-      [1000, 1999],
-      [2000, 2999],
+      [2, 1001],
+      [3, 1002],
     ])
+    expect(String(queries[0].calls[0][1][0])).toContain('variation_scores(score, manual_score)')
   })
 
   it('checks whether someone else has a username', async () => {

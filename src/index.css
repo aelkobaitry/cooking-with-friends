@@ -451,12 +451,9 @@ button {
 .profile-bio {
   margin: 4px 0 0;
   font-size: 13px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.profile-bio {
   color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .stats {

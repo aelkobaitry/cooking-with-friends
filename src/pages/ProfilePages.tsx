@@ -548,6 +548,19 @@ function EditProfileForm({
     setErrors({})
     setBusy(true)
     try {
+      // Read the picture first, so a picture that can't be opened stops the whole
+      // save rather than leaving the details saved without it.
+      let photo = null
+      if (avatar) {
+        try {
+          photo = await makeAvatar(avatar)
+        } catch (error) {
+          const message =
+            error instanceof PhotoError ? error.message : 'Couldn’t open that picture. Try another.'
+          showErrors({ avatar: message })
+          return
+        }
+      }
       if (username !== profile?.username && (await data.isUsernameTaken(username, userId))) {
         showErrors({ username: 'That username is taken. Try another.' })
         return
@@ -562,16 +575,7 @@ function EditProfileForm({
         else setFormError(saved.error)
         return
       }
-      if (avatar) {
-        let photo
-        try {
-          photo = await makeAvatar(avatar)
-        } catch (error) {
-          const message =
-            error instanceof PhotoError ? error.message : 'Couldn’t open that picture. Try another.'
-          showErrors({ avatar: message })
-          return
-        }
+      if (photo) {
         const uploaded = await data.saveAvatar(userId, photo, profile?.avatarPath ?? null)
         if (uploaded.error) {
           setFormError(`Your details are saved, but the picture isn’t. ${uploaded.error}`)

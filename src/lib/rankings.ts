@@ -16,7 +16,7 @@ export interface RankedDish {
   versions: number
   /** When it was last cooked: the newest post, or when the newest version was added. */
   lastCookedAt: string | null
-  /** The post to open, and its first photo: the newest post of the best version. */
+  /** The post to open, and its first photo: the newest post of the best version, or of the dish if that version has none. */
   postId: string | null
   thumbPath: string | null
 }

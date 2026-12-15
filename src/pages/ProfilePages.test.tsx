@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
 import { fakeData, fakeDish, fakeProfile, MY_ID } from '../test/fake-data'
 
@@ -12,8 +12,25 @@ vi.mock('../lib/photos', async (importOriginal) => ({
   makeAvatar,
 }))
 
+// jsdom has no object URLs, so the picture preview gets stand-ins. A subclass keeps
+// the real URL untouched.
+const createObjectURL = vi.fn<(file: Blob) => string>(() => 'blob:preview')
+const revokeObjectURL = vi.fn<(url: string) => void>()
+class TestURL extends URL {
+  static createObjectURL = createObjectURL
+  static revokeObjectURL = revokeObjectURL
+}
+
 beforeEach(() => {
   makeAvatar.mockReset()
+  createObjectURL.mockClear()
+  revokeObjectURL.mockClear()
+  vi.stubGlobal('URL', TestURL)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const OTHER_ID = '00000000-0000-0000-0000-000000000002'
@@ -243,9 +260,6 @@ describe('editing your profile', () => {
     const user = userEvent.setup()
     const resized = { blob: new Blob(['x']), width: 400, height: 400, ext: 'webp' as const }
     makeAvatar.mockResolvedValueOnce(resized)
-    const createObjectURL = vi.fn<(file: Blob) => string>(() => 'blob:preview')
-    const revokeObjectURL = vi.fn<(url: string) => void>()
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }))
     const { data } = setup('/profile/edit', {
       profiles: [fakeProfile({ avatarPath: `${MY_ID}/old.webp` }), jess],
     })
@@ -256,7 +270,19 @@ describe('editing your profile', () => {
     expect(makeAvatar).toHaveBeenCalledWith(file)
     expect(data.saveAvatar).toHaveBeenCalledWith(MY_ID, resized, `${MY_ID}/old.webp`)
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview')
-    vi.unstubAllGlobals()
+  })
+
+  it('saves nothing when the picture can’t be opened', async () => {
+    const user = userEvent.setup()
+    makeAvatar.mockRejectedValueOnce(new Error('decode failed'))
+    const { data } = setup('/profile/edit')
+    const input = await screen.findByLabelText('Profile picture')
+    await user.upload(input, new File(['photo'], 'me.heic', { type: 'image/heic' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(input).toHaveAccessibleDescription(/Couldn’t open that picture/)
+    expect(data.saveProfile).not.toHaveBeenCalled()
+    expect(data.saveAvatar).not.toHaveBeenCalled()
   })
 
   it('refuses a file that isn’t a photo', async () => {

@@ -125,8 +125,10 @@ export function supabaseData(client: SupabaseClient): DataBackend {
 
     async dishesOf(ownerId) {
       const dishes: RankedDish[] = []
-      // The API returns at most 1000 rows at a time, so read page by page.
-      for (let from = 0; ; from += PAGE_SIZE) {
+      // The API caps how many rows one request returns (1000 by default, maybe
+      // fewer), so read page by page and start each page where the last one ended.
+      for (;;) {
+        const from = dishes.length
         const { data, error } = await client
           .from('dishes')
           .select(
