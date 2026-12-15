@@ -14,9 +14,6 @@ export function FeedPage() {
 
   return (
     <Screen title="Feed" hideTitle>
-      <p className="feed-brand" aria-hidden="true">
-        Cooking with Friends
-      </p>
       {data ? (
         <>
           <CategoryFilter category={category} data={data} />
@@ -46,6 +43,8 @@ function CategoryFilter({ category, data }: { category: string | null; data: Dat
               className="filter-chip"
               to={option.slug ? `/?category=${encodeURIComponent(option.slug)}` : '/'}
               aria-current={option.slug === category ? 'page' : undefined}
+              // Switching the filter isn't a new page to go back through.
+              replace
             >
               {option.name}
             </Link>
@@ -120,7 +119,11 @@ function FeedList({ category, data }: { category: string | null; data: DataBacke
             ? 'Nothing in this category from the people you follow yet.'
             : 'Nothing here yet. When people you follow post a dish, it shows up here.'}
         </p>
-        {!category && (
+        {category ? (
+          <Link className="button button-quiet" to="/" replace>
+            Show all dishes
+          </Link>
+        ) : (
           <Link className="button" to="/add">
             Post a dish
           </Link>
@@ -182,7 +185,7 @@ function FeedCard({ post, data }: { post: FeedPost; data: DataBackend }) {
           <img
             src={data.photoUrl(cover.thumbPath)}
             srcSet={`${data.photoUrl(cover.thumbPath)} 600w, ${data.photoUrl(cover.fullPath)} 1600w`}
-            sizes="(max-width: 640px) 100vw, 600px"
+            sizes="(max-width: 480px) calc(100vw - 32px), 448px"
             alt=""
             loading="lazy"
           />

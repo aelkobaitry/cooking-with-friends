@@ -92,7 +92,34 @@ describe('feed_posts', () => {
       }
       return seen
     })
+    expect(pages).toHaveLength(3)
     expect(new Set(pages).size).toBe(3)
+  })
+
+  it('with a time and no id, returns posts strictly older', async () => {
+    const { rows } = await db.as('authenticated', ada, (q) =>
+      feed(q, null, '2026-12-11T10:00:00Z', null),
+    )
+    expect(names(rows)).toEqual(['Chili'])
+  })
+
+  it('pages with a cursor sent as text with microseconds, as the app does', async () => {
+    const pages = await db.as('authenticated', ada, async (q) => {
+      await q.query('reset role')
+      await q.query(
+        `update public.posts set created_at = created_at + interval '123456 microseconds'
+         where id = any($1)`,
+        [[posts.Chili, posts.Brownies, posts.Ragu]],
+      )
+      await q.query('set local role authenticated')
+      const first = await q.query<{ id: string; at: string }>(
+        `select id, to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') as at
+         from public.feed_posts(null, null, null, 1)`,
+      )
+      const second = await feed(q, null, first.rows[0].at, first.rows[0].id, 5)
+      return [first.rows, second.rows]
+    })
+    expect(pages.map(names)).toEqual([['Ragu'], ['Brownies', 'Chili']])
   })
 
   it('can keep to one category', async () => {

@@ -1121,14 +1121,6 @@ a.rank-row:hover {
 
 /* Feed */
 
-.feed-brand {
-  margin: 12px 4px 8px;
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
 .filter-chips {
   display: flex;
   gap: 8px;
@@ -1197,6 +1189,11 @@ a.rank-row:hover {
   padding: 12px 14px;
   color: var(--ink);
   text-decoration: none;
+}
+
+.feed-author:focus-visible {
+  /* Inside the card, which clips anything outside it. */
+  outline-offset: -2px;
 }
 
 .feed-author-text {

@@ -7,7 +7,11 @@
 --
 -- Paging is by position, not by offset: pass the created_at and id of the last
 -- post you have, and you get the ones after it. A post written while you scroll
--- doesn't shift the pages.
+-- doesn't shift the pages. With a time and no id, you get posts strictly older.
+--
+-- Each page reads the followed people's posts older than the cursor and keeps
+-- the newest few (posts_author_id_created_at_idx per author). Fine at friends
+-- scale; a much larger follow graph would want a fan-out table.
 --
 -- It runs as the caller (security invoker), so row-level security applies, and
 -- "you" is auth.uid(). Signed out, it returns nothing.
@@ -33,7 +37,8 @@ as $$
   where (p_category is null or d.category = p_category)
     and (
       p_before_created_at is null
-      or (p.created_at, p.id) < (p_before_created_at, coalesce(p_before_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+      or (p_before_id is null and p.created_at < p_before_created_at)
+      or (p.created_at, p.id) < (p_before_created_at, p_before_id)
     )
   order by p.created_at desc, p.id desc
   limit least(greatest(coalesce(p_limit, 20), 1), 50);

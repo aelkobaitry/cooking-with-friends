@@ -166,6 +166,7 @@ describe('the feed', () => {
     expect(
       await screen.findByText('Nothing in this category from the people you follow yet.'),
     ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Show all dishes' })).toHaveAttribute('href', '/')
   })
 
   it('offers to try again when the feed can’t load', async () => {
