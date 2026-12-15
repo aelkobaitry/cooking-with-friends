@@ -142,6 +142,68 @@ describe('supabaseData', () => {
     expect(String(queries[0].calls[0][1][0])).toContain('variation_scores(score, manual_score)')
   })
 
+  it('follows and unfollows, treating a repeat follow as done', async () => {
+    const { client, queries } = fakeClient({
+      follows: [
+        { data: { follower_id: ID } },
+        { data: null },
+        { error: null },
+        { error: { code: '23505', message: 'duplicate' } },
+        { error: { code: '42501', message: 'denied' } },
+        { error: null },
+        { error: { code: 'x', message: 'x' } },
+      ],
+    })
+    const data = supabaseData(client)
+    expect(await data.isFollowing(ID, 'jess')).toBe(true)
+    expect(await data.isFollowing(ID, 'cy')).toBe(false)
+    expect(queries[0].calls).toContainEqual(['eq', ['follower_id', ID]])
+    expect(queries[0].calls).toContainEqual(['eq', ['followee_id', 'jess']])
+    expect(await data.follow(ID, 'jess')).toEqual({ error: null })
+    expect(queries[2].calls).toContainEqual(['insert', [{ follower_id: ID, followee_id: 'jess' }]])
+    expect(await data.follow(ID, 'jess')).toEqual({ error: null })
+    expect(await data.follow(ID, 'jess')).toEqual({ error: 'Couldn’t follow them. Try again.' })
+    expect(await data.unfollow(ID, 'jess')).toEqual({ error: null })
+    expect(queries[5].calls.map(([m]) => m)).toEqual(['delete', 'eq', 'eq'])
+    expect(await data.unfollow(ID, 'jess')).toEqual({
+      error: 'Couldn’t unfollow them. Try again.',
+    })
+  })
+
+  it('throws when it can’t tell whether you follow someone', async () => {
+    const { client } = fakeClient({ follows: [{ error: { message: 'down' } }] })
+    await expect(supabaseData(client).isFollowing(ID, 'jess')).rejects.toThrow('down')
+  })
+
+  it('lists followers and following page by page, newest first', async () => {
+    const followRow = (id: string) => ({
+      profile: { id, username: id, display_name: id, bio: null, avatar_path: null },
+    })
+    const { client, queries } = fakeClient({
+      follows: [
+        { data: [followRow('ben'), { profile: null }] },
+        { data: [followRow('cy')] },
+        { data: [] },
+        { data: [{ profile: [followRow('dee').profile] }] },
+        { data: [] },
+      ],
+    })
+    const data = supabaseData(client)
+    expect((await data.followersOf(ID)).map((p) => p.username)).toEqual(['ben', 'cy'])
+    expect(queries.slice(0, 3).map((q) => q.calls.find(([m]) => m === 'range')?.[1])).toEqual([
+      [0, 999],
+      [2, 1001],
+      [3, 1002],
+    ])
+    expect(queries[0].calls).toContainEqual(['eq', ['followee_id', ID]])
+    expect(String(queries[0].calls[0][1][0])).toContain('profiles!follows_follower_id_fkey')
+    expect(queries[0].calls).toContainEqual(['order', ['created_at', { ascending: false }]])
+
+    expect((await data.followingOf(ID)).map((p) => p.username)).toEqual(['dee'])
+    expect(queries[3].calls).toContainEqual(['eq', ['follower_id', ID]])
+    expect(String(queries[3].calls[0][1][0])).toContain('profiles!follows_followee_id_fkey')
+  })
+
   it('checks whether someone else has a username', async () => {
     const { client, queries } = fakeClient({ profiles: [{ data: { id: 'x' } }, { data: null }] })
     const data = supabaseData(client)

@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 import { Layout } from './components/Layout'
 import { RequireAuth, Root } from './components/Root'
 import { SignInPage, SignUpPage } from './pages/AuthPages'
+import { FollowersPage, FollowingPage } from './pages/FollowPages'
 import { AddPage, FeedPage, NotFoundPage, PostPage } from './pages/Placeholder'
 import { EditProfilePage, MyProfilePage, ProfilePage } from './pages/ProfilePages'
 
@@ -28,6 +29,8 @@ export const routes: RouteObject[] = [
             ],
           },
           { path: 'u/:username', element: <ProfilePage /> },
+          { path: 'u/:username/followers', element: <FollowersPage /> },
+          { path: 'u/:username/following', element: <FollowingPage /> },
           { path: 'p/:postId', element: <PostPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

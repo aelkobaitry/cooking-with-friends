@@ -265,3 +265,17 @@ describe('follows', () => {
     ).rejects.toThrow(/permission denied/)
   })
 })
+
+describe('follows foreign keys', () => {
+  // The app's followers and following lists name these keys in their embeds.
+  it('keep the names the app relies on', async () => {
+    const { rows } = await db.client.query(
+      `select conname from pg_constraint
+       where conrelid = 'public.follows'::regclass and contype = 'f' order by conname`,
+    )
+    expect(rows.map((r) => r.conname)).toEqual([
+      'follows_followee_id_fkey',
+      'follows_follower_id_fkey',
+    ])
+  })
+})

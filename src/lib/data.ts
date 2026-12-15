@@ -50,6 +50,16 @@ export interface DataBackend {
     photo: ResizedPhoto,
     oldPath: string | null,
   ): Promise<{ error: string | null }>
+  /** Whether `followerId` follows `followeeId`. */
+  isFollowing(followerId: string, followeeId: string): Promise<boolean>
+  /** `followerId` (you) starts following `followeeId`. Already following counts as done. */
+  follow(followerId: string, followeeId: string): Promise<{ error: string | null }>
+  /** `followerId` (you) stops following `followeeId`. Not following counts as done. */
+  unfollow(followerId: string, followeeId: string): Promise<{ error: string | null }>
+  /** The people who follow someone, newest first. */
+  followersOf(id: string): Promise<Profile[]>
+  /** The people someone follows, newest first. */
+  followingOf(id: string): Promise<Profile[]>
   avatarUrl(path: string): string
   photoUrl(path: string): string
 }
@@ -99,6 +109,34 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       .eq(column, id)
     if (error) fail('the profile', error)
     return count ?? 0
+  }
+
+  // follows has two foreign keys to profiles, so each embed names the one it uses
+  // (Postgres' default names for the columns' `references`).
+  async function people(side: 'followers' | 'following', id: string) {
+    const [match, other, fkey] =
+      side === 'followers'
+        ? ['followee_id', 'follower_id', 'follows_follower_id_fkey']
+        : ['follower_id', 'followee_id', 'follows_followee_id_fkey']
+    const found: Profile[] = []
+    // Read page by page, starting each page where the last one ended.
+    for (let read = 0; ;) {
+      const { data, error } = await client
+        .from('follows')
+        .select(`created_at, profile:profiles!${fkey}(${PROFILE_COLUMNS})`)
+        .eq(match, id)
+        .order('created_at', { ascending: false })
+        .order(other)
+        .range(read, read + PAGE_SIZE - 1)
+      if (error) fail('the list', error)
+      const rows = (data ?? []) as unknown as { profile: ProfileRow | ProfileRow[] | null }[]
+      if (rows.length === 0) return found
+      read += rows.length
+      for (const row of rows) {
+        const profile = Array.isArray(row.profile) ? row.profile[0] : row.profile
+        if (profile) found.push(toProfile(profile))
+      }
+    }
   }
 
   return {
@@ -180,6 +218,38 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       if (oldPath && oldPath !== path) await bucket.remove([oldPath])
       return { error: null }
     },
+
+    async isFollowing(followerId, followeeId) {
+      const { data, error } = await client
+        .from('follows')
+        .select('follower_id')
+        .eq('follower_id', followerId)
+        .eq('followee_id', followeeId)
+        .maybeSingle()
+      if (error) fail('whether you follow them', error)
+      return data !== null
+    },
+
+    async follow(followerId, followeeId) {
+      const { error } = await client
+        .from('follows')
+        .insert({ follower_id: followerId, followee_id: followeeId })
+      // 23505: already following, perhaps from another tab. That's what was asked for.
+      if (!error || error.code === '23505') return { error: null }
+      return { error: 'Couldn’t follow them. Try again.' }
+    },
+
+    async unfollow(followerId, followeeId) {
+      const { error } = await client
+        .from('follows')
+        .delete()
+        .eq('follower_id', followerId)
+        .eq('followee_id', followeeId)
+      return { error: error ? 'Couldn’t unfollow them. Try again.' : null }
+    },
+
+    followersOf: (id) => people('followers', id),
+    followingOf: (id) => people('following', id),
 
     avatarUrl: (path) => client.storage.from(AVATARS_BUCKET).getPublicUrl(path).data.publicUrl,
     photoUrl: (path) => client.storage.from(POST_PHOTOS_BUCKET).getPublicUrl(path).data.publicUrl,

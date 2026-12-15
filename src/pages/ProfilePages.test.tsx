@@ -173,6 +173,75 @@ describe("someone's profile", () => {
   })
 })
 
+describe('following someone', () => {
+  it('follows and unfollows, updating the follower count', async () => {
+    const user = userEvent.setup()
+    const { data, state } = setup('/u/jess')
+    const follow = await screen.findByRole('button', { name: 'Follow' })
+    expect(await screen.findByRole('link', { name: '0 followers' })).toHaveAttribute(
+      'href',
+      '/u/jess/followers',
+    )
+    await user.click(follow)
+    expect(data.follow).toHaveBeenCalledWith(MY_ID, OTHER_ID)
+    expect(state.follows).toEqual([[MY_ID, OTHER_ID]])
+    expect(await screen.findByText('You’re following Jess Rivera.')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '1 follower' })).toBeInTheDocument()
+    // The same button, now to unfollow, keeps focus.
+    const unfollow = screen.getByRole('button', { name: 'Unfollow' })
+    expect(unfollow).toHaveFocus()
+    await user.click(unfollow)
+    expect(data.unfollow).toHaveBeenCalledWith(MY_ID, OTHER_ID)
+    expect(await screen.findByText('You unfollowed Jess Rivera.')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '0 followers' })).toBeInTheDocument()
+  })
+
+  it('shows Unfollow when you already follow them', async () => {
+    setup('/u/jess', { follows: [[MY_ID, OTHER_ID]] })
+    expect(await screen.findByRole('button', { name: 'Unfollow' })).toBeInTheDocument()
+  })
+
+  it('says so when following fails, and stays as it was', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/u/jess')
+    data.follow.mockResolvedValueOnce({ error: 'Couldn’t follow them. Try again.' })
+    await user.click(await screen.findByRole('button', { name: 'Follow' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t follow them. Try again.')
+    expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument()
+  })
+
+  it('offers a retry when it can’t tell whether you follow them', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { data } = setup('/u/jess')
+    data.isFollowing.mockRejectedValueOnce(new Error('down'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t check whether you follow Jess Rivera.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument()
+  })
+
+  it('asks people who aren’t signed in to sign in, then brings them back', async () => {
+    const user = userEvent.setup()
+    setup('/u/jess', { signedIn: false })
+    await user.click(await screen.findByRole('link', { name: 'Sign in to follow' }))
+    expect(await screen.findByRole('heading', { name: /sign in/i, level: 1 })).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password1')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Jess Rivera', level: 1 }),
+    ).toBeInTheDocument()
+  })
+
+  it('has no follow button on your own profile', async () => {
+    setup('/u/ada')
+    expect(await screen.findByRole('link', { name: 'Edit profile' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument()
+  })
+})
+
 describe('your own profile', () => {
   it('shows My rankings, Edit profile, an add link for an empty category, and Sign out', async () => {
     setup('/profile')

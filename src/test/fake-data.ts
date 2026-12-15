@@ -37,12 +37,22 @@ export function fakeDish(overrides: Partial<RankedDish> = {}): RankedDish {
   }
 }
 
-/** An in-memory database: `profiles` and `dishes` (by owner id) can be changed by tests. */
+/**
+ * An in-memory database: `profiles`, `dishes` (by owner id) and `follows`
+ * ([follower, followee], newest last) can be changed by tests.
+ */
 export function fakeData({
   profiles = [fakeProfile()],
   dishes = {} as Record<string, RankedDish[]>,
+  follows = [] as [string, string][],
 } = {}) {
-  const state = { profiles: [...profiles], dishes }
+  const state = { profiles: [...profiles], dishes, follows: [...follows] }
+  const byId = (id: string) => state.profiles.find((p) => p.id === id)
+  const newestFirst = (ids: string[]) =>
+    ids
+      .reverse()
+      .map(byId)
+      .filter((p) => p !== undefined)
   const data = {
     profileByUsername: vi.fn<DataBackend['profileByUsername']>(
       async (username) => state.profiles.find((p) => p.username === username) ?? null,
@@ -52,8 +62,8 @@ export function fakeData({
     ),
     profileStats: vi.fn<DataBackend['profileStats']>(async (id) => ({
       dishes: state.dishes[id]?.length ?? 0,
-      followers: 58,
-      following: 1,
+      followers: state.follows.filter(([, b]) => b === id).length,
+      following: state.follows.filter(([a]) => a === id).length,
     })),
     categories: vi.fn<DataBackend['categories']>(async () => CATEGORIES),
     dishesOf: vi.fn<DataBackend['dishesOf']>(async (id) => state.dishes[id] ?? []),
@@ -76,6 +86,23 @@ export function fakeData({
       return { error: null }
     }),
     saveAvatar: vi.fn<DataBackend['saveAvatar']>(async () => ({ error: null })),
+    isFollowing: vi.fn<DataBackend['isFollowing']>(async (a, b) =>
+      state.follows.some(([x, y]) => x === a && y === b),
+    ),
+    follow: vi.fn<DataBackend['follow']>(async (a, b) => {
+      if (!state.follows.some(([x, y]) => x === a && y === b)) state.follows.push([a, b])
+      return { error: null }
+    }),
+    unfollow: vi.fn<DataBackend['unfollow']>(async (a, b) => {
+      state.follows = state.follows.filter(([x, y]) => !(x === a && y === b))
+      return { error: null }
+    }),
+    followersOf: vi.fn<DataBackend['followersOf']>(async (id) =>
+      newestFirst(state.follows.filter(([, b]) => b === id).map(([a]) => a)),
+    ),
+    followingOf: vi.fn<DataBackend['followingOf']>(async (id) =>
+      newestFirst(state.follows.filter(([a]) => a === id).map(([, b]) => b)),
+    ),
     avatarUrl: vi.fn<DataBackend['avatarUrl']>((path) => `https://cdn.test/avatars/${path}`),
     photoUrl: vi.fn<DataBackend['photoUrl']>((path) => `https://cdn.test/photos/${path}`),
   } satisfies DataBackend
