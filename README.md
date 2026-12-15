@@ -56,6 +56,22 @@ Keep only endpoint files in `api/`: Vercel turns every file there into its own f
 
 To try the functions locally once the Vercel project exists, install the Vercel CLI, run `vercel login` and `vercel link` once, then use `vercel dev` instead of `npm run dev`.
 
+## Database (Supabase)
+
+The database lives in Supabase. Everything about its shape is kept in the repo:
+
+- `supabase/migrations/`: SQL migrations, applied in filename order. Create one with `npm run db:new -- <name>`.
+- `supabase/config.jsonc`: settings for the Supabase CLI.
+- `.env.example`: the two values the front end needs. Copy it to `.env.local` and fill in the project URL and publishable key from Supabase (Project Settings > API Keys). Never put the secret or service role key in a `VITE_` variable: those are bundled into the browser.
+
+### Testing migrations
+
+`npm run test:db` creates a throwaway Postgres database, applies small stand-ins for Supabase's `auth` and `storage` schemas (`scripts/db/supabase-stubs.sql`), applies every migration, and runs the tests in `tests/db/`, including row-level security checks done as a signed-in user. It needs a Postgres server; set `DATABASE_URL` if yours isn't `postgres://postgres:postgres@localhost:5432/postgres`. CI runs it against Postgres 17 on every pull request.
+
+### Deploying migrations
+
+`.github/workflows/deploy-database.yml` pushes new migrations to the live project after they merge to `main`. It stays idle until the repo has the variable `SUPABASE_PROJECT_ID` and the secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` (GitHub > Settings > Secrets and variables > Actions).
+
 ## Status
 
 Being built task by task from the build sheet. See open pull requests for work in progress.

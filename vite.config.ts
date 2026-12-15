@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Database tests need Postgres and run with `npm run test:db`.
+    exclude: ['**/node_modules/**', 'tests/db/**'],
   },
 })
