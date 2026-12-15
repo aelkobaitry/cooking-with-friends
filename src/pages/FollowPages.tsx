@@ -87,7 +87,7 @@ function FollowListPage({ side }: { side: Side }) {
         </Link>
       </p>
       {people.length === 0 ? (
-        <p className="empty">{emptyText(side, profile, isMe)}</p>
+        <p className="muted empty">{emptyText(side, profile, isMe)}</p>
       ) : (
         <ul className="people-list">
           {people.map((person) => (

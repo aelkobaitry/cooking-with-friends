@@ -127,23 +127,26 @@ function FollowButton({
   data: DataBackend
   onChange: () => void
 }) {
-  const { user } = useAuth()
-  const { pathname } = useLocation()
+  const { user, status } = useAuth()
+  const { pathname, search } = useLocation()
   const userId = user?.id ?? null
   const load = useCallback(
     () => (userId ? data.isFollowing(userId, profile.id) : Promise.resolve(false)),
     [data, userId, profile.id],
   )
   const loaded = useLoad(userId ? load : null)
-  // What you changed it to here, until the profile changes.
-  const [changed, setChanged] = useState<{ id: string; following: boolean } | null>(null)
+  // What you changed it to here, for this person and this signed-in account.
+  const key = `${userId}:${profile.id}`
+  const [changed, setChanged] = useState<{ key: string; following: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [said, setSaid] = useState('')
 
+  // Until we know who's signed in, show nothing rather than a sign-in link that may be wrong.
+  if (status === 'loading') return null
   if (!userId) {
     return (
-      <Link className="button" to="/sign-in" state={{ from: pathname }}>
+      <Link className="button" to="/sign-in" state={{ from: pathname + search }}>
         Sign in to follow
       </Link>
     )
@@ -157,7 +160,7 @@ function FollowButton({
       />
     )
   }
-  const following = changed?.id === profile.id ? changed.following : loaded.value
+  const following = changed?.key === key ? changed.following : loaded.value
 
   async function toggle() {
     if (busy || !userId) return
@@ -172,7 +175,7 @@ function FollowButton({
       setError(result.error)
       return
     }
-    setChanged({ id: profile.id, following: !following })
+    setChanged({ key, following: !following })
     setSaid(
       following
         ? `You unfollowed ${profile.displayName}.`

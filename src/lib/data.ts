@@ -118,23 +118,25 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       side === 'followers'
         ? ['followee_id', 'follower_id', 'follows_follower_id_fkey']
         : ['follower_id', 'followee_id', 'follows_followee_id_fkey']
-    const found: Profile[] = []
+    // Keyed by id: if someone follows while a long list is read, a row can shift
+    // onto the next page and come back twice.
+    const found = new Map<string, Profile>()
     // Read page by page, starting each page where the last one ended.
     for (let read = 0; ;) {
       const { data, error } = await client
         .from('follows')
-        .select(`created_at, profile:profiles!${fkey}(${PROFILE_COLUMNS})`)
+        .select(`profile:profiles!${fkey}(${PROFILE_COLUMNS})`)
         .eq(match, id)
         .order('created_at', { ascending: false })
         .order(other)
         .range(read, read + PAGE_SIZE - 1)
       if (error) fail('the list', error)
       const rows = (data ?? []) as unknown as { profile: ProfileRow | ProfileRow[] | null }[]
-      if (rows.length === 0) return found
+      if (rows.length === 0) return [...found.values()]
       read += rows.length
       for (const row of rows) {
         const profile = Array.isArray(row.profile) ? row.profile[0] : row.profile
-        if (profile) found.push(toProfile(profile))
+        if (profile && !found.has(profile.id)) found.set(profile.id, toProfile(profile))
       }
     }
   }

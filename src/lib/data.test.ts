@@ -182,7 +182,7 @@ describe('supabaseData', () => {
     const { client, queries } = fakeClient({
       follows: [
         { data: [followRow('ben'), { profile: null }] },
-        { data: [followRow('cy')] },
+        { data: [followRow('cy'), followRow('ben')] },
         { data: [] },
         { data: [{ profile: [followRow('dee').profile] }] },
         { data: [] },
@@ -193,7 +193,7 @@ describe('supabaseData', () => {
     expect(queries.slice(0, 3).map((q) => q.calls.find(([m]) => m === 'range')?.[1])).toEqual([
       [0, 999],
       [2, 1001],
-      [3, 1002],
+      [4, 1003],
     ])
     expect(queries[0].calls).toContainEqual(['eq', ['followee_id', ID]])
     expect(String(queries[0].calls[0][1][0])).toContain('profiles!follows_follower_id_fkey')
