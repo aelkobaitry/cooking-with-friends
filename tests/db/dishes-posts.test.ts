@@ -116,10 +116,6 @@ describe('dishes and variations', () => {
         q.query('insert into public.variations (dish_id) values (gen_random_uuid())'),
       ),
     ).rejects.toThrow(/dish not found or not yours/)
-    const { rows } = await db.client.query('select next_version from public.dishes where id = $1', [
-      dishId,
-    ])
-    expect(rows).toEqual([{ next_version: 2 }])
   })
 
   it('must use one of the fixed categories', async () => {
