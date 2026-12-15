@@ -19,7 +19,7 @@ A social app for rating dishes you cooked yourself. Think of a restaurant-rankin
 
 ## Run it locally
 
-You need Node 22.22.2 or newer (`.nvmrc` pins 22; `nvm use` picks it up).
+You need Node 22.22.2+ (22.x), 24.15+ (24.x) or 26+. `.nvmrc` pins 22.22, so `nvm install && nvm use` picks a version that works.
 
 ```sh
 npm install
@@ -34,7 +34,8 @@ Then open the address Vite prints, usually http://localhost:5173.
 | ---------------------- | ------------------------------------------ |
 | `npm run dev`          | Start the app with hot reload              |
 | `npm test`             | Run the unit tests once (Vitest)           |
-| `npm run lint`         | Lint the source (oxlint)                   |
+| `npm run test:watch`   | Re-run tests as you edit                   |
+| `npm run lint`         | Lint the whole repo (oxlint)               |
 | `npm run typecheck`    | Type-check the project (TypeScript)        |
 | `npm run format`       | Format every file (Prettier)               |
 | `npm run format:check` | Check formatting without changing files    |
