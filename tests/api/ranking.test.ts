@@ -1,0 +1,106 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { order, rankCategory, type Comparison } from '../../server/ranking.js'
+
+/** "x beat y" answers, stored the way the table stores them. */
+function beats(...pairs: [string, string][]): Comparison[] {
+  return pairs.map(([winner, loser]) => {
+    const [a, b] = winner < loser ? [winner, loser] : [loser, winner]
+    return { a, b, better: winner }
+  })
+}
+
+function scoresOf(ids: string[], comparisons: Comparison[], manual?: Map<string, number>) {
+  return Object.fromEntries(
+    rankCategory(ids, comparisons, manual).map((s) => [s.variationId, s.rankedScore]),
+  )
+}
+
+describe('order', () => {
+  it('follows a chain of answers', () => {
+    expect(order(['c', 'a', 'b'], beats(['a', 'b'], ['b', 'c']))).toEqual(['a', 'b', 'c'])
+  })
+
+  it('respects a direct answer even when the loser looks stronger overall', () => {
+    const comparisons = beats(['a', 'b'], ['b', 'c'], ['b', 'd'], ['b', 'e'], ['b', 'f'])
+    expect(order(['a', 'b', 'c', 'd', 'e', 'f'], comparisons).slice(0, 2)).toEqual(['a', 'b'])
+  })
+
+  it('places a new dish where the binary search put it', () => {
+    // Existing order a > b > c > d; e is better than c but worse than b.
+    const comparisons = beats(['a', 'b'], ['b', 'c'], ['c', 'd'], ['e', 'c'], ['b', 'e'])
+    expect(order(['a', 'b', 'c', 'd', 'e'], comparisons)).toEqual(['a', 'b', 'e', 'c', 'd'])
+  })
+
+  it('still gives an order when answers go round in a circle', () => {
+    const result = order(['a', 'b', 'c'], beats(['a', 'b'], ['b', 'c'], ['c', 'a']))
+    expect([...result].sort()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('breaks a circle in favour of the variation with more wins', () => {
+    const comparisons = beats(['a', 'b'], ['b', 'c'], ['c', 'a'], ['a', 'd'], ['a', 'e'])
+    expect(order(['a', 'b', 'c', 'd', 'e'], comparisons)[0]).toBe('a')
+  })
+
+  it('is the same whatever order the variations come in', () => {
+    const comparisons = beats(['a', 'b'], ['c', 'd'])
+    expect(order(['d', 'c', 'b', 'a'], comparisons)).toEqual(
+      order(['a', 'b', 'c', 'd'], comparisons),
+    )
+  })
+})
+
+describe('rankCategory', () => {
+  it('gives a lone variation 5.0', () => {
+    expect(scoresOf(['a'], [])).toEqual({ a: 5 })
+  })
+
+  it('spreads scores evenly between 10 and 0', () => {
+    expect(scoresOf(['a', 'b'], beats(['a', 'b']))).toEqual({ a: 6.7, b: 3.3 })
+    const nine = 'abcdefghi'.split('')
+    const chain = beats(...nine.slice(1).map((id, i): [string, string] => [nine[i], id]))
+    expect(Object.values(scoresOf(nine, chain))).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1])
+  })
+
+  it("doesn't place variations with no answers yet", () => {
+    expect(scoresOf(['a', 'b', 'c'], beats(['a', 'b']))).toEqual({ a: 6.7, b: 3.3, c: null })
+    expect(scoresOf(['a', 'b'], [])).toEqual({ a: null, b: null })
+  })
+
+  it('uses manual scores as anchors for the rest', () => {
+    const comparisons = beats(['a', 'b'], ['b', 'c'], ['c', 'd'], ['d', 'e'])
+    const manual = new Map([['c', 6]])
+    expect(scoresOf(['a', 'b', 'c', 'd', 'e'], comparisons, manual)).toEqual({
+      a: 8.7,
+      b: 7.3,
+      c: 6,
+      d: 4,
+      e: 2,
+    })
+  })
+
+  it('puts a new dish between its two neighbours', () => {
+    const comparisons = beats(['a', 'b'], ['b', 'c'], ['b', 'x'], ['x', 'c'])
+    const manual = new Map([
+      ['b', 8],
+      ['c', 7],
+    ])
+    expect(scoresOf(['a', 'b', 'c', 'x'], comparisons, manual).x).toBe(7.5)
+  })
+
+  it('ignores answers about variations outside the list', () => {
+    const comparisons = [...beats(['a', 'b']), ...beats(['z', 'a'])]
+    expect(scoresOf(['a', 'b'], comparisons)).toEqual({ a: 6.7, b: 3.3 })
+  })
+
+  it('keeps every score between 0 and 10 with one decimal place', () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `v${String(i).padStart(2, '0')}`)
+    const chain = beats(...ids.slice(1).map((id, i): [string, string] => [ids[i], id]))
+    for (const score of Object.values(scoresOf(ids, chain))) {
+      expect(score).not.toBeNull()
+      expect(score!).toBeGreaterThanOrEqual(0)
+      expect(score!).toBeLessThanOrEqual(10)
+      expect(Math.round(score! * 10) / 10).toBe(score)
+    }
+  })
+})

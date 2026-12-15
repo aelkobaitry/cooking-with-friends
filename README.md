@@ -82,6 +82,12 @@ People sign up and sign in with an email address and password (Supabase Auth). S
 
 `supabase/config.jsonc` only configures the local CLI stack. Locally, email confirmation is off so you can sign in straight away. On the live project, set these in the Supabase dashboard under Authentication: Site URL and Redirect URLs (the Vercel address), "Confirm email" on, and minimum password length 8 with letters and digits.
 
+### Ranking
+
+When someone answers "which was better?" (a row in `comparisons`) or changes a manual score, the app calls `POST /api/rank` with their access token and the category. The function (`server/ranking.ts`) orders their variations in that category, keeping every answer where the answers agree and using overall strength (a Bradley-Terry fit) where they don't or where two were never compared. Hand-set scores stay as they are and act as anchors; the rest are spread evenly between their neighbours, 10 at the top and 0 at the bottom, so one variation scores 5.0 and two score 6.7 and 3.3. A variation with no answers yet isn't placed until it has one, unless it's alone in its category. The function writes `variation_scores.ranked_score`; the score shown is the manual score if set, else the ranked one, and a dish shows its best version's score (`dish_scores`).
+
+The function needs the server-only environment variable `SUPABASE_SECRET_KEY` (Supabase: Project Settings > API Keys, a secret key) in Vercel, plus the project URL in `SUPABASE_URL` or `VITE_SUPABASE_URL`. Never give the secret key a `VITE_` name.
+
 ## Status
 
 Being built task by task from the build sheet. See open pull requests for work in progress.
