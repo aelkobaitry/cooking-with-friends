@@ -65,6 +65,7 @@ export function fakeData({
   dishes = {} as Record<string, RankedDish[]>,
   follows = [] as [string, string][],
   postDetails = [] as PostDetail[],
+  feedPageSize = 20,
 } = {}) {
   const state = {
     profiles: [...profiles],
@@ -119,6 +120,25 @@ export function fakeData({
           height: 1200,
         })),
       })
+    }),
+    // Your feed: posts in postDetails by people you (MY_ID) follow, newest first.
+    feed: vi.fn<DataBackend['feed']>(async ({ category, after }) => {
+      const followed = new Set(state.follows.filter(([a]) => a === MY_ID).map(([, b]) => b))
+      const newest = (a: PostDetail, b: PostDetail) =>
+        b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+      const all = state.postDetails
+        .filter((p) => followed.has(p.author.id) && (!category || p.dish.category === category))
+        .sort(newest)
+      const start = after ? all.findIndex((p) => p.id === after.id) + 1 : 0
+      const page = all.slice(start, start + feedPageSize)
+      const last = page.at(-1)
+      return {
+        posts: page.map(({ ingredients: _i, steps: _s, ...rest }) => rest),
+        next:
+          start + feedPageSize < all.length && last
+            ? { createdAt: last.createdAt, id: last.id }
+            : null,
+      }
     }),
     isUsernameTaken: vi.fn<DataBackend['isUsernameTaken']>(async (username, exceptId) =>
       state.profiles.some((p) => p.username === username && p.id !== exceptId),

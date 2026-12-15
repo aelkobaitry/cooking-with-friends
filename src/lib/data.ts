@@ -68,6 +68,21 @@ export interface PostDetail {
   dishScore: number | null
 }
 
+/** A post in the feed: the post page's details, without the recipe. */
+export type FeedPost = Omit<PostDetail, 'ingredients' | 'steps'>
+
+/** Where the next page of the feed starts: the last post you have. */
+export interface FeedCursor {
+  createdAt: string
+  id: string
+}
+
+export interface FeedPage {
+  posts: FeedPost[]
+  /** Pass this back for the next page; null when there are no more. */
+  next: FeedCursor | null
+}
+
 export interface ProfileChanges {
   displayName: string
   username: string
@@ -88,6 +103,11 @@ export interface DataBackend {
   dishesOf(ownerId: string): Promise<RankedDish[]>
   /** One post with its dish, recipe, photos and score, or null if there's no such post. */
   post(id: string): Promise<PostDetail | null>
+  /**
+   * A page of your feed: posts by the people you follow, newest first,
+   * optionally in one category. Start with `after` null.
+   */
+  feed(options: { category: string | null; after: FeedCursor | null }): Promise<FeedPage>
   /** Whether someone other than `exceptId` uses this username. Errors count as "not taken". */
   isUsernameTaken(username: string, exceptId: string): Promise<boolean>
   /** Saves your own profile, creating it if the sign-up didn't. */
@@ -192,6 +212,8 @@ interface PostDetailRow {
   }>
 }
 
+const FEED_PAGE_SIZE = 20
+
 const POST_COLUMNS = `id, notes, created_at,
   author:profiles!posts_author_id_fkey(${PROFILE_COLUMNS}),
   post_photos(full_path, thumb_path, width, height, position),
@@ -203,6 +225,9 @@ const POST_COLUMNS = `id, notes, created_at,
       id, name, category, categories(name), variations(id, version, variation_scores(score))
     )
   )`.replace(/\s+/g, ' ')
+
+/** The feed needs everything the post page does except the recipe, which can be long. */
+const FEED_COLUMNS = POST_COLUMNS.replace('recipes(ingredients, steps),', '')
 
 function toPostDetail(row: PostDetailRow): PostDetail | null {
   const author = one(row.author)
@@ -357,6 +382,36 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         .maybeSingle<PostDetailRow>()
       if (error) fail('the dish', error)
       return data ? toPostDetail(data) : null
+    },
+
+    async feed({ category, after }) {
+      // Ask for one more than a page, to know whether there's another page.
+      const { data, error } = await client
+        .rpc('feed_posts', {
+          p_category: category,
+          p_before_created_at: after?.createdAt ?? null,
+          p_before_id: after?.id ?? null,
+          p_limit: FEED_PAGE_SIZE + 1,
+        })
+        .select(FEED_COLUMNS)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+      if (error) fail('your feed', error)
+      const rows = (data ?? []) as unknown as PostDetailRow[]
+      const page = rows.slice(0, FEED_PAGE_SIZE)
+      const last = page.at(-1)
+      const posts: FeedPost[] = []
+      for (const row of page) {
+        const post = toPostDetail(row)
+        if (!post) continue
+        const { ingredients: _ingredients, steps: _steps, ...rest } = post
+        posts.push(rest)
+      }
+      return {
+        posts,
+        next:
+          rows.length > FEED_PAGE_SIZE && last ? { createdAt: last.created_at, id: last.id } : null,
+      }
     },
 
     async isUsernameTaken(username, exceptId) {
