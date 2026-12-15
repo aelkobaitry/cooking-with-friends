@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import type { Category, DataBackend, Profile } from '../lib/data'
+import type { Category, DataBackend, NewDishPost, Profile } from '../lib/data'
 import type { RankedDish } from '../lib/rankings'
 import { fakeSession } from './fake-auth'
 
@@ -46,7 +46,12 @@ export function fakeData({
   dishes = {} as Record<string, RankedDish[]>,
   follows = [] as [string, string][],
 } = {}) {
-  const state = { profiles: [...profiles], dishes, follows: [...follows] }
+  const state = {
+    profiles: [...profiles],
+    dishes,
+    follows: [...follows],
+    posts: [] as { userId: string; postId: string; post: NewDishPost }[],
+  }
   const byId = (id: string) => state.profiles.find((p) => p.id === id)
   const newestFirst = (ids: string[]) =>
     ids
@@ -103,6 +108,11 @@ export function fakeData({
     followingOf: vi.fn<DataBackend['followingOf']>(async (id) =>
       newestFirst(state.follows.filter(([a]) => a === id).map(([, b]) => b)),
     ),
+    createDishPost: vi.fn<DataBackend['createDishPost']>(async (userId, post) => {
+      const postId = `post-${state.posts.length + 1}`
+      state.posts.push({ userId, postId, post })
+      return { error: null, postId }
+    }),
     avatarUrl: vi.fn<DataBackend['avatarUrl']>((path) => `https://cdn.test/avatars/${path}`),
     photoUrl: vi.fn<DataBackend['photoUrl']>((path) => `https://cdn.test/photos/${path}`),
   } satisfies DataBackend

@@ -61,12 +61,16 @@ function fakeClient(results: Record<string, Result[]>) {
       }
     },
   }
-  const client = { from, storage } as unknown as SupabaseClient
+  const rpc = vi.fn<(name: string, args: object) => Promise<Result>>(async (name) => ({
+    error: null,
+    ...results[`rpc:${name}`]?.shift(),
+  }))
+  const client = { from, storage, rpc } as unknown as SupabaseClient
   const bucket = (name: string) => {
     storage.from(name)
     return buckets.get(name)!
   }
-  return { client, queries, bucket }
+  return { client, queries, bucket, rpc }
 }
 
 const ID = '00000000-0000-0000-0000-000000000001'
@@ -272,5 +276,87 @@ describe('supabaseData', () => {
     const data = supabaseData(client)
     expect(data.avatarUrl('a/b.webp')).toBe('https://cdn.test/avatars/a/b.webp')
     expect(data.photoUrl('a/b.webp')).toBe('https://cdn.test/post-photos/a/b.webp')
+  })
+
+  describe('createDishPost', () => {
+    const version = (ext: 'webp' | 'jpg', w: number) => ({
+      blob: new Blob([String(w)]),
+      width: w,
+      height: w / 2,
+      ext,
+    })
+    const post = {
+      name: 'Shakshuka',
+      category: 'mains',
+      ingredients: ['6 eggs'],
+      steps: ['Crack the eggs.'],
+      notes: '',
+      photos: [
+        { full: version('webp', 1600), thumb: version('webp', 600) },
+        { full: version('jpg', 1200), thumb: version('jpg', 600) },
+      ],
+    }
+
+    it('uploads both versions of each photo, then saves everything in one call', async () => {
+      const { client, bucket, rpc } = fakeClient({})
+      const result = await supabaseData(client).createDishPost(ID, post)
+      expect(result.error).toBeNull()
+      const { upload, remove } = bucket('post-photos')
+      const paths = upload.mock.calls.map(([path]) => path)
+      expect(paths).toHaveLength(4)
+      for (const path of paths) expect(path.startsWith(`${ID}/${result.postId}/`)).toBe(true)
+      expect(paths[0]).toMatch(/-full\.webp$/)
+      expect(paths[1]).toMatch(/-thumb\.webp$/)
+      expect(paths[2]).toMatch(/-full\.jpg$/)
+      expect(upload.mock.calls[2][2]).toEqual({ contentType: 'image/jpeg', upsert: false })
+      expect(rpc).toHaveBeenCalledTimes(1)
+      const [name, args] = rpc.mock.calls[0]
+      expect(name).toBe('create_dish_post')
+      expect(args).toMatchObject({
+        p_post_id: result.postId,
+        p_category: 'mains',
+        p_name: 'Shakshuka',
+        p_ingredients: ['6 eggs'],
+        p_steps: ['Crack the eggs.'],
+        p_notes: null,
+        p_photos: [
+          { full_path: paths[0], thumb_path: paths[1], width: 1600, height: 800 },
+          { full_path: paths[2], thumb_path: paths[3], width: 1200, height: 600 },
+        ],
+      })
+      expect(remove).not.toHaveBeenCalled()
+    })
+
+    it('removes the uploaded files when an upload fails', async () => {
+      const { client, bucket, rpc } = fakeClient({})
+      const { upload, remove } = bucket('post-photos')
+      upload
+        .mockResolvedValueOnce({ data: {}, error: null })
+        .mockResolvedValueOnce({ data: {}, error: null })
+        .mockResolvedValueOnce({ data: null, error: { message: 'offline' } })
+      const result = await supabaseData(client).createDishPost(ID, post)
+      expect(result.error).toMatch(/upload your photos/)
+      expect(remove).toHaveBeenCalledWith(upload.mock.calls.slice(0, 2).map(([path]) => path))
+      expect(rpc).not.toHaveBeenCalled()
+    })
+
+    it('keeps the files when it can’t tell whether the save went through', async () => {
+      const { client, bucket } = fakeClient({
+        'rpc:create_dish_post': [{ error: { code: '', message: 'TypeError: Failed to fetch' } }],
+      })
+      const result = await supabaseData(client).createDishPost(ID, post)
+      expect(result.error).toMatch(/Couldn’t tell whether your dish was saved/)
+      expect(bucket('post-photos').remove).not.toHaveBeenCalled()
+    })
+
+    it('removes the uploaded files when saving fails', async () => {
+      const { client, bucket } = fakeClient({
+        'rpc:create_dish_post': [{ error: { code: '23514', message: 'check' } }],
+      })
+      const result = await supabaseData(client).createDishPost(ID, post)
+      expect(result).toEqual({ error: 'Couldn’t save your dish. Try again.' })
+      const { upload, remove } = bucket('post-photos')
+      expect(remove).toHaveBeenCalledWith(upload.mock.calls.map(([path]) => path))
+    })
   })
 })

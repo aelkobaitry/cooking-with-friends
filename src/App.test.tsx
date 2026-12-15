@@ -58,7 +58,7 @@ describe('App', () => {
     await screen.findByRole('heading', { name: 'Feed', level: 1 })
     expect(screen.getByRole('main')).not.toHaveFocus()
     await user.click(screen.getByRole('link', { name: 'Add a dish' }))
-    expect(screen.getByRole('heading', { name: 'Add a dish', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveFocus()
     await user.click(screen.getByRole('link', { name: 'Feed' }))
     expect(screen.getByRole('heading', { name: 'Feed', level: 1 })).toBeInTheDocument()
@@ -74,7 +74,7 @@ describe('App', () => {
   })
 
   it.each([
-    ['/add', 'Add a dish'],
+    ['/add', 'New dish'],
     ['/profile', 'Your profile'],
     ['/u/ada', '@ada'],
     ['/p/123', 'Dish'],
