@@ -290,6 +290,42 @@ describe('comparisons', () => {
     })
     expect(deleted).toBe(1)
   })
+
+  it("takes the app's save: old answers cleared, then a pair in either order, no category", async () => {
+    const [low, high] = ordered(await addVariation(ada), await addVariation(ada))
+    const third = await addVariation(ada)
+    // What the app sends (data.ts saveComparisons): the new version first, which
+    // may not be the stored order, and no owner or category.
+    const save = `insert into public.comparisons (variation_a_id, variation_b_id, better_variation_id)
+      values ($1, $2, $3)
+      on conflict (owner_id, variation_a_id, variation_b_id) do update
+      set variation_a_id = excluded.variation_a_id, variation_b_id = excluded.variation_b_id,
+          better_variation_id = excluded.better_variation_id`
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query(save, [high, third, third])
+      await q.query(
+        'delete from public.comparisons where variation_a_id = $1 or variation_b_id = $1',
+        [high],
+      )
+      await q.query(save, [high, low, high])
+      await q.query(save, [high, low, low])
+      return (
+        await q.query(
+          'select owner_id, category, variation_a_id, variation_b_id, better_variation_id from public.comparisons where $1 in (variation_a_id, variation_b_id)',
+          [high],
+        )
+      ).rows
+    })
+    expect(rows).toEqual([
+      {
+        owner_id: ada,
+        category: 'mains',
+        variation_a_id: low,
+        variation_b_id: high,
+        better_variation_id: low,
+      },
+    ])
+  })
 })
 
 describe('variation scores', () => {

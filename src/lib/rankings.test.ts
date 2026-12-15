@@ -45,6 +45,7 @@ describe('toRankedDish', () => {
       category: 'mains',
       score: 9.1,
       manual: false,
+      variationId: 'v2',
       versions: 3,
       lastCookedAt: '2026-11-12',
       postId: 'p2',
@@ -80,7 +81,13 @@ describe('toRankedDish', () => {
         ]),
       ],
     })
-    expect(dish).toMatchObject({ score: null, manual: false, postId: 'p1', thumbPath: null })
+    expect(dish).toMatchObject({
+      score: null,
+      manual: false,
+      variationId: null,
+      postId: 'p1',
+      thumbPath: null,
+    })
   })
 
   it('copes with a dish that has no versions', () => {

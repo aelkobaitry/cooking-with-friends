@@ -7,11 +7,12 @@ import { AddPage } from './pages/AddPage'
 import { FeedPage } from './pages/FeedPage'
 import { NotFoundPage } from './pages/Placeholder'
 import { PostPage } from './pages/PostPage'
+import { RankPage } from './pages/RankPage'
 import { EditProfilePage, MyProfilePage, ProfilePage } from './pages/ProfilePages'
 
 /**
  * Every screen in the app. Profiles and dish pages are public; the feed, adding
- * a dish and your own profile need you to be signed in.
+ * a dish, ranking it and your own profile need you to be signed in.
  */
 export const routes: RouteObject[] = [
   {
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
               { path: 'add', element: <AddPage /> },
               { path: 'profile', element: <MyProfilePage /> },
               { path: 'profile/edit', element: <EditProfilePage /> },
+              { path: 'p/:postId/rank', element: <RankPage /> },
             ],
           },
           { path: 'u/:username', element: <ProfilePage /> },

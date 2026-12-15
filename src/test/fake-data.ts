@@ -29,6 +29,7 @@ export function fakeDish(overrides: Partial<RankedDish> = {}): RankedDish {
     category: 'mains',
     score: 9.4,
     manual: false,
+    variationId: null,
     versions: 1,
     lastCookedAt: null,
     postId: null,
@@ -44,6 +45,7 @@ export function fakePost(overrides: Partial<PostDetail> = {}): PostDetail {
     createdAt: '2026-12-13T19:00:00Z',
     author: fakeProfile(),
     dish: { id: 'dish-1', name: 'Chili', category: 'mains', categoryName: 'Mains' },
+    variationId: 'variation-1',
     version: 1,
     versions: 1,
     photos: [{ fullPath: 'u/p/a.webp', thumbPath: 'u/p/a-thumb.webp', width: 1600, height: 1200 }],
@@ -73,6 +75,9 @@ export function fakeData({
     follows: [...follows],
     posts: [] as { userId: string; postId: string; post: NewDishPost }[],
     postDetails: [...postDetails],
+    /** Saved answers, by the version they were saved for. */
+    comparisons: {} as Record<string, { otherVariationId: string; newWasBetter: boolean }[]>,
+    reranked: [] as string[],
   }
   const byId = (id: string) => state.profiles.find((p) => p.id === id)
   const newestFirst = (ids: string[]) =>
@@ -104,6 +109,7 @@ export function fakeData({
       return fakePost({
         id,
         author,
+        variationId: `variation-${id}`,
         dish: {
           id: `dish-${id}`,
           name: made.post.name,
@@ -180,6 +186,14 @@ export function fakeData({
       const postId = `post-${state.posts.length + 1}`
       state.posts.push({ userId, postId, post })
       return { error: null, postId }
+    }),
+    saveComparisons: vi.fn<DataBackend['saveComparisons']>(async (variationId, answers) => {
+      state.comparisons[variationId] = answers
+      return { error: null }
+    }),
+    rerank: vi.fn<DataBackend['rerank']>(async (category) => {
+      state.reranked.push(category)
+      return { error: null }
     }),
     avatarUrl: vi.fn<DataBackend['avatarUrl']>((path) => `https://cdn.test/avatars/${path}`),
     photoUrl: vi.fn<DataBackend['photoUrl']>((path) => `https://cdn.test/photos/${path}`),

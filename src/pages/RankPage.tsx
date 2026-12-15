@@ -1,0 +1,366 @@
+import { useCallback, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { Screen } from '../components/Screen'
+import { useAuth } from '../lib/auth'
+import {
+  answer,
+  nextOpponent,
+  questionsLeft,
+  startComparing,
+  type Answer,
+  type Choice,
+  type Opponent,
+} from '../lib/compare'
+import { useData, useLoad } from '../lib/data-context'
+import type { DataBackend, PostDetail } from '../lib/data'
+import { rankDishes, type RankedDish } from '../lib/rankings'
+import { Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
+
+interface Loaded {
+  post: PostDetail
+  dishes: RankedDish[]
+}
+
+async function loadPostAndDishes(data: DataBackend, postId: string): Promise<Loaded | null> {
+  const post = await data.post(postId)
+  if (!post) return null
+  return { post, dishes: await data.dishesOf(post.author.id) }
+}
+
+/**
+ * Ranking a dish you posted, at /p/:postId/rank: "which was better?" against
+ * your other dishes in the same category, then where it landed.
+ */
+export function RankPage() {
+  const { postId = '' } = useParams()
+  const data = useData()
+  const { user } = useAuth()
+  const load = useCallback(
+    () => (data ? loadPostAndDishes(data, postId) : Promise.resolve(null)),
+    [data, postId],
+  )
+  const loaded = useLoad(data ? load : null)
+
+  if (!data) {
+    return (
+      <Screen title="Rank it">
+        <NoData />
+      </Screen>
+    )
+  }
+  if (loaded.status === 'loading') return <Loading />
+  if (loaded.status === 'error') {
+    return (
+      <Screen title="Rank it">
+        <Retry message="Couldn’t load this dish." retry={loaded.retry} />
+      </Screen>
+    )
+  }
+  if (!loaded.value) {
+    return (
+      <Screen title="Dish not found">
+        <p className="muted">
+          This dish isn’t here. It may have been deleted. <Link to="/">Go to your feed</Link>
+        </p>
+      </Screen>
+    )
+  }
+  const { post, dishes } = loaded.value
+  if (post.author.id !== user?.id) {
+    return (
+      <Screen title="Rank it">
+        <p className="muted">
+          Only the cook can rank this dish. <Link to={`/p/${post.id}`}>Back to the dish</Link>
+        </p>
+      </Screen>
+    )
+  }
+  return <Ranker key={post.id} post={post} dishes={dishes} data={data} />
+}
+
+/** Your other ranked dishes in the post's category, best first, numbered as on your profile. */
+function opponentsFor(post: PostDetail, dishes: RankedDish[]): Opponent[] {
+  return rankDishes(dishes, post.dish.category)
+    .ranked.filter((dish) => dish.id !== post.dish.id && dish.variationId !== null)
+    .map((dish, i) => ({
+      dishId: dish.id,
+      variationId: dish.variationId!,
+      name: dish.name,
+      score: dish.score!,
+      rank: i + 1,
+      thumbPath: dish.thumbPath,
+    }))
+}
+
+function Ranker({
+  post,
+  dishes,
+  data,
+}: {
+  post: PostDetail
+  dishes: RankedDish[]
+  data: DataBackend
+}) {
+  const [opponents] = useState(() => opponentsFor(post, dishes))
+  // The answers, once every question is answered. With nothing to compare
+  // against there are no questions, so it goes straight to saving.
+  const [answers, setAnswers] = useState<Answer[] | null>(() => (opponents.length ? null : []))
+  // A redo starts a fresh round; nothing is saved until it's finished.
+  const [round, setRound] = useState(0)
+  const redo = () => {
+    setAnswers(null)
+    setRound((n) => n + 1)
+  }
+
+  return (
+    <section className="screen rank">
+      <title>{`Rank ${post.dish.name} · Cooking with Friends`}</title>
+      <header className="rank-header">
+        <Link
+          className="icon-button"
+          to={`/p/${post.id}`}
+          replace
+          aria-label="Back to the dish"
+          title="Back to the dish"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M15 5l-7 7 7 7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </Link>
+        <span className="rank-context">Ranking in {post.dish.categoryName}</span>
+      </header>
+      {answers === null ? (
+        <Questions
+          key={round}
+          post={post}
+          opponents={opponents}
+          data={data}
+          onFinish={setAnswers}
+        />
+      ) : (
+        <Finish post={post} answers={answers} data={data} onRedo={opponents.length ? redo : null} />
+      )}
+    </section>
+  )
+}
+
+function Questions({
+  post,
+  opponents,
+  data,
+  onFinish,
+}: {
+  post: PostDetail
+  opponents: Opponent[]
+  data: DataBackend
+  onFinish: (answers: Answer[]) => void
+}) {
+  const [state, setState] = useState(() => startComparing(opponents))
+  const opponent = nextOpponent(state)
+  if (!opponent) return null
+
+  const choose = (choice: Choice) => {
+    const next = answer(state, choice)
+    if (nextOpponent(next)) setState(next)
+    else onFinish(next.answers)
+  }
+  const step = state.asked + 1
+  const total = state.asked + questionsLeft(state)
+  const category = post.dish.categoryName.toLowerCase()
+  const cover = post.photos[0]?.thumbPath ?? null
+
+  return (
+    <div className="rank-body">
+      <div className="rank-progress">
+        <div className="rank-progress-text">
+          <span>
+            Comparison {step} of {total}
+          </span>
+          <span>{post.dish.categoryName} only</span>
+        </div>
+        <div className="rank-bar" aria-hidden="true">
+          <div className="rank-bar-fill" style={{ width: `${(step / total) * 100}%` }} />
+        </div>
+      </div>
+      <h1 className="rank-question">Which was better?</h1>
+      <div className="rank-picks">
+        <PickButton
+          name={post.dish.name}
+          meta="New"
+          isNew
+          thumbPath={cover}
+          data={data}
+          onPick={() => choose('new')}
+        />
+        <PickButton
+          name={opponent.name}
+          meta={`Your #${opponent.rank} · ${opponent.score.toFixed(1)}`}
+          thumbPath={opponent.thumbPath}
+          data={data}
+          onPick={() => choose('other')}
+        />
+      </div>
+      <button className="button button-quiet rank-tie" type="button" onClick={() => choose('tie')}>
+        Too close to call
+      </button>
+      <p className="rank-footnote">
+        Each answer moves your new dish up or down your {category} list. Tap a dish to pick it.
+      </p>
+    </div>
+  )
+}
+
+function PickButton({
+  name,
+  meta,
+  isNew = false,
+  thumbPath,
+  data,
+  onPick,
+}: {
+  name: string
+  meta: string
+  isNew?: boolean
+  thumbPath: string | null
+  data: DataBackend
+  onPick: () => void
+}) {
+  return (
+    <button className="rank-pick" type="button" onClick={onPick}>
+      <span className="rank-pick-photo">
+        {thumbPath ? (
+          <img src={data.photoUrl(thumbPath)} alt="" />
+        ) : (
+          <span className="rank-pick-initial" aria-hidden="true">
+            {name.trim().charAt(0).toUpperCase()}
+          </span>
+        )}
+      </span>
+      <span className="rank-pick-name">{name}</span>
+      <span className={isNew ? 'rank-pick-meta rank-pick-new' : 'rank-pick-meta'}>{meta}</span>
+    </button>
+  )
+}
+
+/** Saves the answers, updates the ranking and shows where the dish landed. */
+function Finish({
+  post,
+  answers,
+  data,
+  onRedo,
+}: {
+  post: PostDetail
+  answers: Answer[]
+  data: DataBackend
+  onRedo: (() => void) | null
+}) {
+  const save = useCallback(async () => {
+    const saved = await data.saveComparisons(post.variationId, answers)
+    if (saved.error) throw new Error(saved.error)
+    const ranked = await data.rerank(post.dish.category)
+    if (ranked.error) throw new Error(ranked.error)
+    return loadPostAndDishes(data, post.id)
+  }, [data, post, answers])
+  const saved = useLoad(save)
+
+  if (saved.status === 'loading') {
+    return (
+      <div className="rank-body">
+        <output className="muted rank-saving">Updating your rankings…</output>
+      </div>
+    )
+  }
+  if (saved.status === 'error') {
+    return (
+      <div className="rank-body">
+        <Retry message="Couldn’t update your rankings." retry={saved.retry} />
+      </div>
+    )
+  }
+  const result = saved.value ?? { post, dishes: [] }
+  return <Result post={result.post} dishes={result.dishes} data={data} onRedo={onRedo} />
+}
+
+function Result({
+  post,
+  dishes,
+  data,
+  onRedo,
+}: {
+  post: PostDetail
+  dishes: RankedDish[]
+  data: DataBackend
+  onRedo: (() => void) | null
+}) {
+  const category = post.dish.categoryName.toLowerCase()
+  const { ranked } = rankDishes(dishes, post.dish.category)
+  const index = ranked.findIndex((dish) => dish.id === post.dish.id)
+  const placed = post.score !== null && index >= 0
+  const cover = post.photos[0]?.thumbPath ?? null
+
+  let line: string
+  if (!placed) {
+    line = 'It gets a place once you’ve picked between it and another of your dishes.'
+  } else if (ranked.length === 1) {
+    line = `It’s the first dish in your ${category}.`
+  } else if (index === 0) {
+    line = `It’s now at the top of your ${category}.`
+  } else {
+    line = `It’s just below ${ranked[index - 1].name}.`
+  }
+
+  return (
+    <div className="rank-body rank-done">
+      <div className="rank-result">
+        <span className="rank-result-photo">
+          {cover ? (
+            <img src={data.photoUrl(cover)} alt="" />
+          ) : (
+            <span className="rank-pick-initial" aria-hidden="true">
+              {post.dish.name.trim().charAt(0).toUpperCase()}
+            </span>
+          )}
+        </span>
+        <h1 className="rank-result-title">
+          {placed ? `#${index + 1} in your ${category}` : 'Not ranked yet'}
+        </h1>
+        <p className="rank-result-line">{line}</p>
+      </div>
+      {post.score !== null && (
+        <div className="rank-score card">
+          <div className="rank-score-row">
+            <div>
+              <div className="rank-score-label">Score</div>
+              <div className="rank-score-source">
+                {post.manual ? 'Set by you' : 'From your rankings'}
+              </div>
+            </div>
+            <ScoreBadge score={post.score} />
+          </div>
+          <p className="rank-score-note">
+            {post.manual
+              ? 'You set this score yourself, so it stays as it is.'
+              : 'Your comparisons set this score.'}
+          </p>
+        </div>
+      )}
+      <div className="rank-actions">
+        <Link className="button" to={`/p/${post.id}`} replace>
+          See your dish
+        </Link>
+        {onRedo && (
+          <button className="button button-quiet" type="button" onClick={onRedo}>
+            Redo comparisons
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

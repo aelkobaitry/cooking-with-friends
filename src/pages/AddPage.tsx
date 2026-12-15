@@ -189,7 +189,7 @@ function NewDishForm({
         setFormError(result.error)
         return
       }
-      navigate(`/p/${result.postId}`, { replace: true })
+      navigate(`/p/${result.postId}/rank`, { replace: true })
     } catch (error) {
       console.error(error)
       setFormError('Couldn’t post your dish. Try again.')

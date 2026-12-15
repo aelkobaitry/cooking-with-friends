@@ -63,7 +63,7 @@ async function fillIn(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('adding a dish', () => {
-  it('posts the photos, name, category, recipe and notes, then opens the post', async () => {
+  it('posts the photos, name, category, recipe and notes, then ranks the dish', async () => {
     const { data, state, user } = setup()
     expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
     await waitFor(() => expect(document.title).toBe('New dish · Cooking with Friends'))
@@ -86,7 +86,12 @@ describe('adding a dish', () => {
         },
       },
     ])
-    expect(await screen.findByRole('heading', { name: 'Shakshuka', level: 1 })).toBeInTheDocument()
+    // With no other dishes there's nothing to compare it with: straight to the ranking.
+    expect(
+      await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
+    ).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith('variation-post-1', [])
+    expect(state.reranked).toEqual(['mains'])
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview-1')
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview-2')
   })

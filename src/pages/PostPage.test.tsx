@@ -150,4 +150,24 @@ describe('the post page', () => {
       await screen.findByRole('heading', { name: 'Chili, take three', level: 1 }),
     ).toBeInTheDocument()
   })
+  it('offers to rank your own dish until it has a score', async () => {
+    const mine = fakePost({ id: 'p2', dish: { ...chili.dish, id: 'mine' } })
+    setup('/p/p2', { postDetails: [mine] })
+    expect(await screen.findByRole('link', { name: 'Rank it' })).toHaveAttribute(
+      'href',
+      '/p/p2/rank',
+    )
+  })
+
+  it('doesn’t offer to rank someone else’s dish', async () => {
+    setup('/p/p1', { postDetails: [chili] })
+    await screen.findByRole('heading', { name: 'Chili, take three', level: 1 })
+    expect(screen.queryByRole('link', { name: 'Rank it' })).not.toBeInTheDocument()
+  })
+
+  it('doesn’t offer to rank your dish once it has a score', async () => {
+    setup('/p/p3', { postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })] })
+    await screen.findByText('7.2')
+    expect(screen.queryByRole('link', { name: 'Rank it' })).not.toBeInTheDocument()
+  })
 })
