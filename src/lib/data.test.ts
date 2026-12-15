@@ -299,9 +299,9 @@ describe('supabaseData', () => {
           category: 'mains',
           categories: { name: 'Mains' },
           variations: [
-            { id: 'v1', variation_scores: [{ score: '6.0' }] },
-            { id: 'v2', variation_scores: [{ score: '7.9' }] },
-            { id: 'v3', variation_scores: [] },
+            { id: 'v1', version: 1, variation_scores: [{ score: '6.0' }] },
+            { id: 'v2', version: 2, variation_scores: [{ score: '7.9' }] },
+            { id: 'v3', version: 4, variation_scores: [] },
           ],
         },
       },
@@ -342,7 +342,11 @@ describe('supabaseData', () => {
           ...postRow.variation,
           recipes: [],
           variation_scores: { score: '9.0', manual_score: '9' },
-          dish: { ...postRow.variation.dish, categories: null, variations: { id: 'v2' } },
+          dish: {
+            ...postRow.variation.dish,
+            categories: null,
+            variations: { id: 'v2', version: 2 },
+          },
         },
       }
       const { client } = fakeClient({ posts: [{ data: bare }] })
@@ -356,6 +360,25 @@ describe('supabaseData', () => {
         manual: true,
         dishScore: null,
       })
+    })
+
+    it('counts the version among those left after one was deleted', async () => {
+      const gap = {
+        ...postRow,
+        variation: {
+          ...postRow.variation,
+          version: 3,
+          dish: {
+            ...postRow.variation.dish,
+            variations: [
+              { id: 'v1', version: 1, variation_scores: [] },
+              { id: 'v3', version: 3, variation_scores: [] },
+            ],
+          },
+        },
+      }
+      const { client } = fakeClient({ posts: [{ data: gap }] })
+      expect(await supabaseData(client).post(POST_ID)).toMatchObject({ version: 2, versions: 2 })
     })
 
     it('returns null for a missing post or one whose parts can’t be read', async () => {

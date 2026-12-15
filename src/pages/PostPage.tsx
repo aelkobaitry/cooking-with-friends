@@ -38,7 +38,7 @@ export function PostPage() {
       </Screen>
     )
   }
-  return <PostView post={loaded.value} data={data} />
+  return <PostView key={loaded.value.id} post={loaded.value} data={data} />
 }
 
 function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
@@ -84,8 +84,12 @@ function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
             <h2 className="post-section-title" id="post-ingredients">
               Ingredients
             </h2>
-            {/* keeps list semantics in Safari once the bullets are styled away. */}
-            <ul className="ingredients">
+            <ul
+              className="ingredients"
+              // Safari drops list semantics once the bullets are styled away.
+              // oxlint-disable-next-line jsx-a11y/no-redundant-roles
+              role="list"
+            >
               {post.ingredients.map((line, i) => (
                 <li key={i}>{line}</li>
               ))}
@@ -98,7 +102,12 @@ function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
             <h2 className="post-section-title" id="post-steps">
               Steps
             </h2>
-            <ol className="steps">
+            <ol
+              className="steps"
+              // Keeps the numbering for screen readers: the visible numbers are hidden.
+              // oxlint-disable-next-line jsx-a11y/no-redundant-roles
+              role="list"
+            >
               {post.steps.map((line, i) => (
                 <li key={i}>
                   <span className="step-number" aria-hidden="true">
@@ -118,6 +127,11 @@ function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
 /** Back where you came from, or to the cook's profile when the post was opened directly. */
 function BackLink({ post }: { post: PostDetail }) {
   const location = useLocation()
+  // In the browser, react-router keeps its place in the history as idx. At 0 there's
+  // no page of this app behind this one (it was opened directly, or replaced the
+  // first page). Without it (as in tests), the first page has the key "default".
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx
+  const canGoBack = typeof idx === 'number' ? idx > 0 : location.key !== 'default'
   const navigate = useNavigate()
   const icon = (
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
@@ -131,8 +145,7 @@ function BackLink({ post }: { post: PostDetail }) {
       />
     </svg>
   )
-  // The first page of a visit has the key "default": there's nothing in the app to go back to.
-  if (location.key !== 'default') {
+  if (canGoBack) {
     return (
       <button className="icon-button" type="button" aria-label="Back" onClick={() => navigate(-1)}>
         {icon}

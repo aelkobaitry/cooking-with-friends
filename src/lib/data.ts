@@ -185,6 +185,7 @@ interface PostDetailRow {
       categories: OneOrMany<{ name: string }>
       variations: OneOrMany<{
         id: string
+        version: number
         variation_scores: OneOrMany<{ score: number | string | null }>
       }>
     }>
@@ -199,7 +200,7 @@ const POST_COLUMNS = `id, notes, created_at,
     recipes(ingredients, steps),
     variation_scores(score, manual_score),
     dish:dishes!variations_dish_fkey(
-      id, name, category, categories(name), variations(id, variation_scores(score))
+      id, name, category, categories(name), variations(id, version, variation_scores(score))
     )
   )`.replace(/\s+/g, ' ')
 
@@ -214,10 +215,12 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
     .sort((a, b) => a.position - b.position)
   const recipe = one(variation.recipes)
   const scores = one(variation.variation_scores)
-  const versions = Array.isArray(dish.variations) ? dish.variations : [dish.variations]
+  const versions = (Array.isArray(dish.variations) ? dish.variations : [dish.variations]).filter(
+    (version) => version != null,
+  )
   // Same rule as the dish_scores view: the best version's score.
   const versionScores = versions
-    .map((version) => toNumber(one(version?.variation_scores)?.score))
+    .map((version) => toNumber(one(version.variation_scores)?.score))
     .filter((score) => score !== null)
   return {
     id: row.id,
@@ -230,8 +233,9 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
       category: dish.category,
       categoryName: one(dish.categories)?.name ?? dish.category,
     },
-    version: variation.version,
-    versions: versions.filter((version) => version != null).length,
+    // Version numbers aren't reused after a delete, so count this one's place among those left.
+    version: versions.filter((other) => other.version <= variation.version).length || 1,
+    versions: Math.max(versions.length, 1),
     photos: photos.map((photo) => ({
       fullPath: photo.full_path,
       thumbPath: photo.thumb_path,
