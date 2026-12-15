@@ -486,6 +486,78 @@ button {
   color: var(--muted);
 }
 
+/* Followers and following open their lists; the whole card is the link. */
+.stat:has(.stat-link) {
+  padding: 0;
+}
+
+.stat-link {
+  display: block;
+  padding: 10px;
+  border-radius: 13px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.stat-link:hover {
+  background: #fffdf9;
+  color: var(--ink);
+}
+
+.follow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.back-link {
+  margin: -6px 0 14px;
+  font-size: 14px;
+}
+
+.people-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.person-row:hover {
+  border-color: var(--line-strong);
+  background: #fffdf9;
+  color: var(--ink);
+}
+
+.person-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.person-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.person-username {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .section-title {
   margin: 0 0 10px;
   font-family: var(--font-display);

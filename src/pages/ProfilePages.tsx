@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Field, TextAreaField } from '../components/Field'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -57,7 +57,7 @@ export function ScoreBadge({ score }: { score: number }) {
   )
 }
 
-function Retry({ message, retry }: { message: string; retry: () => void }) {
+export function Retry({ message, retry }: { message: string; retry: () => void }) {
   return (
     <div className="notice">
       <p className="notice-text" role="alert">
@@ -70,11 +70,11 @@ function Retry({ message, retry }: { message: string; retry: () => void }) {
   )
 }
 
-function Loading() {
+export function Loading() {
   return <output className="loading muted">Loading…</output>
 }
 
-function NoData() {
+export function NoData() {
   return (
     <output className="notice">
       Profiles can’t load yet. The Supabase settings are missing (see the README).
@@ -82,21 +82,125 @@ function NoData() {
   )
 }
 
-function Stats({ stats }: { stats: ProfileStats }) {
-  const items: [number, string, string][] = [
-    [stats.dishes, 'dish', 'dishes'],
-    [stats.followers, 'follower', 'followers'],
-    [stats.following, 'following', 'following'],
+/** Dishes, followers and following. The last two open their lists. */
+function Stats({ stats, username }: { stats: ProfileStats; username: string }) {
+  const items: [number, string, string, string | null][] = [
+    [stats.dishes, 'dish', 'dishes', null],
+    [stats.followers, 'follower', 'followers', `/u/${username}/followers`],
+    [stats.following, 'following', 'following', `/u/${username}/following`],
   ]
   return (
     <ul className="stats">
-      {items.map(([n, one, many]) => (
-        <li key={many} className="stat">
-          <span className="stat-number">{n}</span>
-          <span className="stat-label">{n === 1 ? one : many}</span>
-        </li>
-      ))}
+      {items.map(([n, one, many, to]) => {
+        const body = (
+          <>
+            <span className="stat-number">{n}</span>{' '}
+            <span className="stat-label">{n === 1 ? one : many}</span>
+          </>
+        )
+        return (
+          <li key={many} className="stat">
+            {to ? (
+              <Link className="stat-link" to={to}>
+                {body}
+              </Link>
+            ) : (
+              body
+            )}
+          </li>
+        )
+      })}
     </ul>
+  )
+}
+
+/**
+ * Follow or unfollow someone else. Signed out, it offers to sign in and comes
+ * back here afterwards.
+ */
+function FollowButton({
+  profile,
+  data,
+  onChange,
+}: {
+  profile: Profile
+  data: DataBackend
+  onChange: () => void
+}) {
+  const { user, status } = useAuth()
+  const { pathname, search } = useLocation()
+  const userId = user?.id ?? null
+  const load = useCallback(
+    () => (userId ? data.isFollowing(userId, profile.id) : Promise.resolve(false)),
+    [data, userId, profile.id],
+  )
+  const loaded = useLoad(userId ? load : null)
+  // What you changed it to here, for this person and this signed-in account.
+  const key = `${userId}:${profile.id}`
+  const [changed, setChanged] = useState<{ key: string; following: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [said, setSaid] = useState('')
+
+  // Until we know who's signed in, show nothing rather than a sign-in link that may be wrong.
+  if (status === 'loading') return null
+  if (!userId) {
+    return (
+      <Link className="button" to="/sign-in" state={{ from: pathname + search }}>
+        Sign in to follow
+      </Link>
+    )
+  }
+  if (loaded.status === 'loading') return null
+  if (loaded.status === 'error') {
+    return (
+      <Retry
+        message={`Couldn’t check whether you follow ${profile.displayName}.`}
+        retry={loaded.retry}
+      />
+    )
+  }
+  const following = changed?.key === key ? changed.following : loaded.value
+
+  async function toggle() {
+    if (busy || !userId) return
+    setBusy(true)
+    setError(null)
+    setSaid('')
+    const result = following
+      ? await data.unfollow(userId, profile.id)
+      : await data.follow(userId, profile.id)
+    setBusy(false)
+    if (result.error) {
+      setError(result.error)
+      return
+    }
+    setChanged({ key, following: !following })
+    setSaid(
+      following
+        ? `You unfollowed ${profile.displayName}.`
+        : `You’re following ${profile.displayName}.`,
+    )
+    onChange()
+  }
+
+  return (
+    <div className="follow">
+      <button
+        className={following ? 'button button-quiet' : 'button'}
+        type="button"
+        onClick={toggle}
+        aria-disabled={busy || undefined}
+      >
+        {following ? 'Unfollow' : 'Follow'}
+      </button>
+      <output className="visually-hidden">{said}</output>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -307,14 +411,20 @@ function ProfileView({
           {profile.bio && <p className="profile-bio">{profile.bio}</p>}
         </div>
       </div>
-      {stats.status === 'done' && <Stats stats={stats.value} />}
+      {stats.status === 'done' && <Stats stats={stats.value} username={profile.username} />}
       {stats.status === 'error' && (
         <Retry message="Couldn’t load the counts." retry={stats.retry} />
       )}
-      {isMe && (
+      {isMe ? (
         <Link className="button button-quiet" to="/profile/edit">
           Edit profile
         </Link>
+      ) : (
+        <FollowButton
+          profile={profile}
+          data={data}
+          onChange={stats.status === 'done' ? stats.reload : () => {}}
+        />
       )}
       <Rankings profile={profile} isMe={isMe} data={data} />
       {isMe && <SignOut />}
