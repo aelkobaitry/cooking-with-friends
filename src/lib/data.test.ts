@@ -1,0 +1,211 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { describe, expect, it, vi } from 'vitest'
+import { supabaseData } from './data'
+
+type Result = { data?: unknown; error?: unknown; count?: number | null }
+type Call = [method: string, args: unknown[]]
+
+/**
+ * A stand-in for the Supabase client. Each `from(table)` query records its
+ * calls and, when awaited, resolves to the next result queued for that table.
+ */
+function fakeClient(results: Record<string, Result[]>) {
+  const queries: { table: string; calls: Call[] }[] = []
+  function from(table: string) {
+    const calls: Call[] = []
+    queries.push({ table, calls })
+    const builder: object = new Proxy(
+      {},
+      {
+        get(_target, prop) {
+          if (prop === 'then') {
+            const result = results[table]?.shift() ?? { data: null, error: null }
+            return (resolve: (value: Result) => void) => resolve({ error: null, ...result })
+          }
+          return (...args: unknown[]) => {
+            calls.push([String(prop), args])
+            return builder
+          }
+        },
+      },
+    )
+    return builder
+  }
+  const buckets = new Map<
+    string,
+    {
+      upload: ReturnType<
+        typeof vi.fn<(path: string, body: Blob, options: object) => Promise<Result>>
+      >
+      remove: ReturnType<typeof vi.fn<(paths: string[]) => Promise<Result>>>
+    }
+  >()
+  const storage = {
+    from(bucket: string) {
+      if (!buckets.has(bucket)) {
+        buckets.set(bucket, {
+          upload: vi.fn<(path: string, body: Blob, options: object) => Promise<Result>>(
+            async () => ({ data: {}, error: null }),
+          ),
+          remove: vi.fn<(paths: string[]) => Promise<Result>>(async () => ({
+            data: [],
+            error: null,
+          })),
+        })
+      }
+      return {
+        ...buckets.get(bucket)!,
+        getPublicUrl: (path: string) => ({
+          data: { publicUrl: `https://cdn.test/${bucket}/${path}` },
+        }),
+      }
+    },
+  }
+  const client = { from, storage } as unknown as SupabaseClient
+  const bucket = (name: string) => {
+    storage.from(name)
+    return buckets.get(name)!
+  }
+  return { client, queries, bucket }
+}
+
+const ID = '00000000-0000-0000-0000-000000000001'
+const row = { id: ID, username: 'ada', display_name: 'Ada', bio: null, avatar_path: null }
+
+describe('supabaseData', () => {
+  it('finds a profile by username, in lower case', async () => {
+    const { client, queries } = fakeClient({ profiles: [{ data: row }] })
+    expect(await supabaseData(client).profileByUsername('Ada')).toEqual({
+      id: ID,
+      username: 'ada',
+      displayName: 'Ada',
+      bio: null,
+      avatarPath: null,
+    })
+    expect(queries[0].calls).toContainEqual(['eq', ['username', 'ada']])
+  })
+
+  it('returns null for a missing profile, and throws when the read fails', async () => {
+    const { client } = fakeClient({ profiles: [{ data: null }, { error: { message: 'offline' } }] })
+    const data = supabaseData(client)
+    expect(await data.profileById(ID)).toBeNull()
+    await expect(data.profileById(ID)).rejects.toThrow(/offline/)
+  })
+
+  it('counts dishes, followers and following', async () => {
+    const { client, queries } = fakeClient({
+      dishes: [{ count: 23 }],
+      follows: [{ count: 58 }, { count: 41 }],
+    })
+    expect(await supabaseData(client).profileStats(ID)).toEqual({
+      dishes: 23,
+      followers: 58,
+      following: 41,
+    })
+    expect(queries.map((q) => q.calls.find(([m]) => m === 'eq')?.[1])).toEqual([
+      ['owner_id', ID],
+      ['followee_id', ID],
+      ['follower_id', ID],
+    ])
+    expect(queries[0].calls[0]).toEqual(['select', ['*', { count: 'exact', head: true }]])
+  })
+
+  it('reads every page of dishes and works out their scores', async () => {
+    const dish = (id: string) => ({
+      id,
+      name: id,
+      category: 'mains',
+      variations: [
+        {
+          id: `v-${id}`,
+          created_at: '2026-12-01',
+          variation_scores: { score: 8, manual_score: null },
+        },
+      ],
+    })
+    const { client, queries } = fakeClient({
+      dishes: [{ data: [dish('a'), dish('b')] }, { data: [dish('c')] }, { data: [] }],
+    })
+    const dishes = await supabaseData(client).dishesOf(ID)
+    expect(dishes.map((d) => [d.id, d.score])).toEqual([
+      ['a', 8],
+      ['b', 8],
+      ['c', 8],
+    ])
+    expect(queries.map((q) => q.calls.find(([m]) => m === 'range')?.[1])).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [2000, 2999],
+    ])
+  })
+
+  it('checks whether someone else has a username', async () => {
+    const { client, queries } = fakeClient({ profiles: [{ data: { id: 'x' } }, { data: null }] })
+    const data = supabaseData(client)
+    expect(await data.isUsernameTaken('jess', ID)).toBe(true)
+    expect(await data.isUsernameTaken('ada', ID)).toBe(false)
+    expect(queries[0].calls).toContainEqual(['neq', ['id', ID]])
+  })
+
+  it('saves a profile with an upsert, and explains a taken username', async () => {
+    const { client, queries } = fakeClient({
+      profiles: [
+        { error: null },
+        { error: { code: '23505', message: 'duplicate' } },
+        { error: { code: 'x', message: 'x' } },
+      ],
+    })
+    const data = supabaseData(client)
+    const changes = { displayName: 'Ada', username: 'ada', bio: '' }
+    expect(await data.saveProfile(ID, changes)).toEqual({ error: null })
+    expect(queries[0].calls[0]).toEqual([
+      'upsert',
+      [{ id: ID, display_name: 'Ada', username: 'ada', bio: null }, { onConflict: 'id' }],
+    ])
+    expect((await data.saveProfile(ID, changes)).error).toMatch(/username is taken/)
+    expect((await data.saveProfile(ID, changes)).error).toMatch(/Try again/)
+  })
+
+  it('uploads a picture to a new file in your folder, then removes the old one', async () => {
+    const { client, queries, bucket } = fakeClient({ profiles: [{ error: null }] })
+    const photo = { blob: new Blob(['x']), width: 400, height: 400, ext: 'webp' as const }
+    expect(await supabaseData(client).saveAvatar(ID, photo, `${ID}/old.webp`)).toEqual({
+      error: null,
+    })
+    const avatars = bucket('avatars')
+    const [path, body, options] = avatars.upload.mock.calls[0]
+    expect(path).toMatch(new RegExp(`^${ID}/[0-9a-f-]{36}\\.webp$`))
+    expect(body).toBe(photo.blob)
+    expect(options).toEqual({ contentType: 'image/webp', upsert: false })
+    expect(queries[0].calls).toEqual([
+      ['update', [{ avatar_path: path }]],
+      ['eq', ['id', ID]],
+    ])
+    expect(avatars.remove).toHaveBeenCalledWith([`${ID}/old.webp`])
+  })
+
+  it('removes the new picture again if the profile can’t point at it', async () => {
+    const { client, bucket } = fakeClient({ profiles: [{ error: { message: 'nope' } }] })
+    const photo = { blob: new Blob(['x']), width: 1, height: 1, ext: 'jpg' as const }
+    const result = await supabaseData(client).saveAvatar(ID, photo, `${ID}/old.webp`)
+    expect(result.error).toMatch(/Try again/)
+    const avatars = bucket('avatars')
+    const uploaded = avatars.upload.mock.calls[0][0]
+    expect(avatars.remove).toHaveBeenCalledExactlyOnceWith([uploaded])
+  })
+
+  it('stops if the upload fails', async () => {
+    const { client, queries, bucket } = fakeClient({})
+    bucket('avatars').upload.mockResolvedValueOnce({ data: null, error: { message: 'too big' } })
+    const photo = { blob: new Blob(['x']), width: 1, height: 1, ext: 'jpg' as const }
+    expect((await supabaseData(client).saveAvatar(ID, photo, null)).error).toMatch(/upload/)
+    expect(queries).toHaveLength(0)
+  })
+
+  it('builds public links for pictures', () => {
+    const { client } = fakeClient({})
+    const data = supabaseData(client)
+    expect(data.avatarUrl('a/b.webp')).toBe('https://cdn.test/avatars/a/b.webp')
+    expect(data.photoUrl('a/b.webp')).toBe('https://cdn.test/post-photos/a/b.webp')
+  })
+})

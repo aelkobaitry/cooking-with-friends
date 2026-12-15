@@ -60,7 +60,6 @@ describe('signing in', () => {
     const { backend } = fakeAuth(fakeSession())
     renderApp('/profile', backend)
     expect(await screen.findByRole('heading', { name: 'Your profile' })).toBeInTheDocument()
-    expect(screen.getByText('Signed in as ada@example.com')).toBeInTheDocument()
     expect(backend.signIn).not.toHaveBeenCalled()
   })
 

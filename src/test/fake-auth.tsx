@@ -4,6 +4,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import type { AuthBackend } from '../lib/auth-backend'
 import { AuthProvider } from '../lib/auth'
+import type { DataBackend } from '../lib/data'
+import { DataProvider } from '../lib/data-context'
 import { routes } from '../routes'
 
 export function fakeSession(email = 'ada@example.com'): Session {
@@ -51,12 +53,21 @@ export function fakeAuth(saved: Session | null = null) {
   return { backend, setSession }
 }
 
-/** Renders the whole app at `path`, with `backend` (or no Supabase at all) behind sign-in. */
-export function renderApp(path: string, backend: AuthBackend | null) {
+/**
+ * Renders the whole app at `path`, with `backend` (or no Supabase at all)
+ * behind sign-in, and `data` (or none) as the database.
+ */
+export function renderApp(
+  path: string,
+  backend: AuthBackend | null,
+  data: DataBackend | null = null,
+) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   const result = render(
     <AuthProvider backend={backend}>
-      <RouterProvider router={router} />
+      <DataProvider data={data}>
+        <RouterProvider router={router} />
+      </DataProvider>
     </AuthProvider>,
   )
   return { ...result, router }

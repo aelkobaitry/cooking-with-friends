@@ -1,14 +1,7 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type InputHTMLAttributes,
-  type ReactNode,
-} from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
 import { flushSync } from 'react-dom'
+import { Field } from '../components/Field'
 import { safeRedirect, useAuth } from '../lib/auth'
 import {
   checkSignUp,
@@ -34,44 +27,6 @@ function AuthScreen({ title, children }: { title: string; children: ReactNode })
         <h1 className="screen-title">{title}</h1>
         {children}
       </main>
-    </div>
-  )
-}
-
-function Field({
-  label,
-  hint,
-  error,
-  ...input
-}: {
-  label: string
-  hint?: string
-  error?: string
-} & InputHTMLAttributes<HTMLInputElement>) {
-  const id = useId()
-  const hintId = `${id}-hint`
-  const errorId = `${id}-error`
-  const describedBy = [error && errorId, hint && hintId].filter(Boolean).join(' ') || undefined
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        {...input}
-        id={id}
-        className="input"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-      />
-      {error && (
-        <p className="field-error" id={errorId}>
-          {error}
-        </p>
-      )}
-      {hint && (
-        <p className="hint" id={hintId}>
-          {hint}
-        </p>
-      )}
     </div>
   )
 }
