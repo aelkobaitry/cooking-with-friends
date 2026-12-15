@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -80,17 +80,27 @@ export function RankPage() {
 
 /** Your other ranked dishes in the post's category, best first, numbered as on your profile. */
 function opponentsFor(post: PostDetail, dishes: RankedDish[]): Opponent[] {
-  return rankDishes(dishes, post.dish.category)
-    .ranked.filter((dish) => dish.id !== post.dish.id && dish.variationId !== null)
-    .map((dish, i) => ({
-      dishId: dish.id,
-      variationId: dish.variationId!,
-      name: dish.name,
-      score: dish.score!,
-      rank: i + 1,
-      thumbPath: dish.thumbPath,
-    }))
+  return rankDishes(dishes, post.dish.category).ranked.flatMap((dish, i) =>
+    dish.id !== post.dish.id && dish.variationId !== null
+      ? [
+          {
+            dishId: dish.id,
+            variationId: dish.variationId,
+            name: dish.name,
+            score: dish.score!,
+            rank: i + 1,
+            thumbPath: dish.thumbPath,
+          },
+        ]
+      : [],
+  )
 }
+
+type Saving =
+  | { status: 'asking' }
+  | { status: 'saving' }
+  | { status: 'error'; answers: Answer[] }
+  | { status: 'done'; post: PostDetail; dishes: RankedDish[] }
 
 function Ranker({
   post,
@@ -101,15 +111,84 @@ function Ranker({
   dishes: RankedDish[]
   data: DataBackend
 }) {
-  const [opponents] = useState(() => opponentsFor(post, dishes))
-  // The answers, once every question is answered. With nothing to compare
-  // against there are no questions, so it goes straight to saving.
-  const [answers, setAnswers] = useState<Answer[] | null>(() => (opponents.length ? null : []))
+  const [opponents, setOpponents] = useState(() => opponentsFor(post, dishes))
+  const [saving, setSaving] = useState<Saving>({ status: 'asking' })
   // A redo starts a fresh round; nothing is saved until it's finished.
   const [round, setRound] = useState(0)
-  const redo = () => {
-    setAnswers(null)
+  const busy = useRef(false)
+
+  // Runs once per finished round, from the last answer (an event), never
+  // from rendering, so nothing is saved twice.
+  const finish = useCallback(
+    async (answers: Answer[]) => {
+      if (busy.current) return
+      busy.current = true
+      setSaving({ status: 'saving' })
+      try {
+        const saved = await data.saveComparisons(post.variationId, answers)
+        if (saved.error) throw new Error(saved.error)
+        const ranked = await data.rerank(post.dish.category)
+        if (ranked.error) throw new Error(ranked.error)
+        const fresh = await loadPostAndDishes(data, post.id)
+        setSaving({ status: 'done', post: fresh?.post ?? post, dishes: fresh?.dishes ?? [] })
+      } catch (error) {
+        console.error(error)
+        setSaving({ status: 'error', answers })
+      } finally {
+        busy.current = false
+      }
+    },
+    [data, post],
+  )
+
+  // With nothing to compare against there are no questions: save straight away.
+  // The ref keeps StrictMode's second effect run from saving again.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || opponents.length > 0) return
+    started.current = true
+    void finish([])
+  }, [finish, opponents.length])
+
+  const redo = (dishesNow: RankedDish[]) => {
+    // Scores moved when this dish was placed, so ask with the new ones.
+    setOpponents(opponentsFor(post, dishesNow))
     setRound((n) => n + 1)
+    setSaving({ status: 'asking' })
+  }
+
+  let body
+  if (saving.status === 'asking' && opponents.length > 0) {
+    body = (
+      <Questions
+        key={round}
+        post={post}
+        opponents={opponents}
+        data={data}
+        onFinish={(answers) => void finish(answers)}
+      />
+    )
+  } else if (saving.status === 'error') {
+    body = (
+      <div className="rank-body">
+        <Retry message="Couldn’t update your rankings." retry={() => void finish(saving.answers)} />
+      </div>
+    )
+  } else if (saving.status === 'done') {
+    body = (
+      <Result
+        post={saving.post}
+        dishes={saving.dishes}
+        data={data}
+        onRedo={opponents.length > 0 ? () => redo(saving.dishes) : null}
+      />
+    )
+  } else {
+    body = (
+      <div className="rank-body">
+        <output className="muted rank-saving">Updating your rankings…</output>
+      </div>
+    )
   }
 
   return (
@@ -136,17 +215,7 @@ function Ranker({
         </Link>
         <span className="rank-context">Ranking in {post.dish.categoryName}</span>
       </header>
-      {answers === null ? (
-        <Questions
-          key={round}
-          post={post}
-          opponents={opponents}
-          data={data}
-          onFinish={setAnswers}
-        />
-      ) : (
-        <Finish post={post} answers={answers} data={data} onRedo={opponents.length ? redo : null} />
-      )}
+      {body}
     </section>
   )
 }
@@ -166,7 +235,9 @@ function Questions({
   const opponent = nextOpponent(state)
   if (!opponent) return null
 
-  const choose = (choice: Choice) => {
+  const choose = (choice: Choice) => (event: MouseEvent) => {
+    // The second tap of a quick double tap would answer the next question too.
+    if (event.detail > 1) return
     const next = answer(state, choice)
     if (nextOpponent(next)) setState(next)
     else onFinish(next.answers)
@@ -189,6 +260,10 @@ function Questions({
           <div className="rank-bar-fill" style={{ width: `${(step / total) * 100}%` }} />
         </div>
       </div>
+      {/* Focus stays on the button just pressed while the pair changes, so say what changed. */}
+      <p className="visually-hidden" aria-live="polite">
+        {state.asked > 0 && `Comparison ${step} of ${total}: ${post.dish.name} or ${opponent.name}`}
+      </p>
       <h1 className="rank-question">Which was better?</h1>
       <div className="rank-picks">
         <PickButton
@@ -197,17 +272,17 @@ function Questions({
           isNew
           thumbPath={cover}
           data={data}
-          onPick={() => choose('new')}
+          onPick={choose('new')}
         />
         <PickButton
           name={opponent.name}
           meta={`Your #${opponent.rank} · ${opponent.score.toFixed(1)}`}
           thumbPath={opponent.thumbPath}
           data={data}
-          onPick={() => choose('other')}
+          onPick={choose('other')}
         />
       </div>
-      <button className="button button-quiet rank-tie" type="button" onClick={() => choose('tie')}>
+      <button className="button button-quiet rank-tie" type="button" onClick={choose('tie')}>
         Too close to call
       </button>
       <p className="rank-footnote">
@@ -230,7 +305,7 @@ function PickButton({
   isNew?: boolean
   thumbPath: string | null
   data: DataBackend
-  onPick: () => void
+  onPick: (event: MouseEvent) => void
 }) {
   return (
     <button className="rank-pick" type="button" onClick={onPick}>
@@ -249,45 +324,6 @@ function PickButton({
   )
 }
 
-/** Saves the answers, updates the ranking and shows where the dish landed. */
-function Finish({
-  post,
-  answers,
-  data,
-  onRedo,
-}: {
-  post: PostDetail
-  answers: Answer[]
-  data: DataBackend
-  onRedo: (() => void) | null
-}) {
-  const save = useCallback(async () => {
-    const saved = await data.saveComparisons(post.variationId, answers)
-    if (saved.error) throw new Error(saved.error)
-    const ranked = await data.rerank(post.dish.category)
-    if (ranked.error) throw new Error(ranked.error)
-    return loadPostAndDishes(data, post.id)
-  }, [data, post, answers])
-  const saved = useLoad(save)
-
-  if (saved.status === 'loading') {
-    return (
-      <div className="rank-body">
-        <output className="muted rank-saving">Updating your rankings…</output>
-      </div>
-    )
-  }
-  if (saved.status === 'error') {
-    return (
-      <div className="rank-body">
-        <Retry message="Couldn’t update your rankings." retry={saved.retry} />
-      </div>
-    )
-  }
-  const result = saved.value ?? { post, dishes: [] }
-  return <Result post={result.post} dishes={result.dishes} data={data} onRedo={onRedo} />
-}
-
 function Result({
   post,
   dishes,
@@ -301,9 +337,15 @@ function Result({
 }) {
   const category = post.dish.categoryName.toLowerCase()
   const { ranked } = rankDishes(dishes, post.dish.category)
+  // TODO(T-27): this describes the dish. A new version that scored below the
+  // dish's best version needs its own wording.
   const index = ranked.findIndex((dish) => dish.id === post.dish.id)
   const placed = post.score !== null && index >= 0
   const cover = post.photos[0]?.thumbPath ?? null
+
+  // The questions are gone, so move focus to the result for keyboard and screen reader users.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
 
   let line: string
   if (!placed) {
@@ -328,7 +370,7 @@ function Result({
             </span>
           )}
         </span>
-        <h1 className="rank-result-title">
+        <h1 className="rank-result-title" ref={heading} tabIndex={-1}>
           {placed ? `#${index + 1} in your ${category}` : 'Not ranked yet'}
         </h1>
         <p className="rank-result-line">{line}</p>

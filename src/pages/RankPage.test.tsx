@@ -32,7 +32,10 @@ const myDishes = [
   fakeDish({ id: 'stew', name: 'Stew', score: null }),
 ]
 
-function setup(path = '/rank', options: Parameters<typeof fakeData>[0] = {}) {
+function setup(
+  path = '/rank',
+  { strict = false, ...options }: Parameters<typeof fakeData>[0] & { strict?: boolean } = {},
+) {
   const { data, state } = fakeData({
     profiles: [fakeProfile(), jess],
     postDetails: [shakshuka],
@@ -50,7 +53,9 @@ function setup(path = '/rank', options: Parameters<typeof fakeData>[0] = {}) {
     return { error: null }
   })
   const auth = fakeAuth(fakeSession())
-  const result = renderApp(path === '/rank' ? '/p/p-new/rank' : path, auth.backend, data)
+  const result = renderApp(path === '/rank' ? '/p/p-new/rank' : path, auth.backend, data, {
+    strict,
+  })
   return { ...result, data, state, user: userEvent.setup() }
 }
 
@@ -85,12 +90,17 @@ describe('ranking a new dish', () => {
 
     await user.click(pick('Shakshuka'))
     expect(screen.getByText('Comparison 2 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Comparison 2 of 2: Shakshuka or Short rib ragù')).toHaveAttribute(
+      'aria-live',
+      'polite',
+    )
     expect(pick('Short rib ragù')).toHaveTextContent('Your #1 · 9.4')
     await user.click(pick('Short rib ragù'))
 
     expect(
       await screen.findByRole('heading', { name: '#2 in your mains', level: 1 }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '#2 in your mains' })).toHaveFocus()
     expect(screen.getByText('It’s just below Short rib ragù.')).toBeInTheDocument()
     expect(screen.getByText('8.8')).toBeInTheDocument()
     expect(screen.getByText('From your rankings')).toBeInTheDocument()
@@ -129,6 +139,8 @@ describe('ranking a new dish', () => {
 
     await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
     expect(screen.getByText('Comparison 1 of 2')).toBeInTheDocument()
+    // Asked with the scores as they are now, after the first ranking.
+    expect(pick('Mushroom risotto')).toHaveTextContent('Your #3 · 8.1')
     await user.click(pick('Mushroom risotto'))
     await user.click(pick('Shakshuka'))
     await screen.findByRole('heading', { name: '#2 in your mains' })
@@ -202,5 +214,43 @@ describe('ranking a new dish', () => {
   it('says when the dish isn’t there', async () => {
     setup('/p/missing/rank')
     expect(await screen.findByRole('heading', { name: 'Dish not found' })).toBeInTheDocument()
+  })
+  it('saves once, even when effects run twice', async () => {
+    const { data } = setup('/rank', { strict: true, dishes: {} })
+    await waitFor(() => expect(data.rerank).toHaveBeenCalled())
+    await screen.findByRole('link', { name: 'See your dish' })
+    expect(data.saveComparisons).toHaveBeenCalledTimes(1)
+    expect(data.rerank).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no place for the dish when every answer is too close to call', async () => {
+    const { data, user } = setup()
+    data.rerank.mockResolvedValue({ error: null })
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    for (let i = 0; i < 3; i++) {
+      await user.click(screen.getByRole('button', { name: 'Too close to call' }))
+    }
+    expect(await screen.findByRole('heading', { name: 'Not ranked yet' })).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [])
+  })
+
+  it('offers to try again when the answers can’t be saved', async () => {
+    const { data, user } = setup()
+    data.saveComparisons.mockResolvedValueOnce({ error: 'Couldn’t save your answers. Try again.' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Shakshuka'))
+    expect(await screen.findByText('Couldn’t update your rankings.')).toBeInTheDocument()
+    expect(data.rerank).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: '#2 in your mains' })).toBeInTheDocument()
+  })
+
+  it('ignores the second tap of a double tap', async () => {
+    const { user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.dblClick(pick('Shakshuka'))
+    expect(screen.getByText('Comparison 2 of 2')).toBeInTheDocument()
   })
 })

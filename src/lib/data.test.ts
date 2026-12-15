@@ -552,18 +552,14 @@ describe('saving comparisons and reranking', () => {
   const NEW = '00000000-0000-0000-0000-00000000000a'
   const OLD = '00000000-0000-0000-0000-00000000000b'
 
-  it('replaces the version’s answers, saving each pair with the better one', async () => {
+  it('saves each pair with the better one, replacing an earlier answer for the pair', async () => {
     const { client, queries } = fakeClient({})
     const result = await supabaseData(client).saveComparisons(NEW, [
       { otherVariationId: OLD, newWasBetter: false },
     ])
     expect(result).toEqual({ error: null })
-    expect(queries.map((q) => q.table)).toEqual(['comparisons', 'comparisons'])
+    expect(queries.map((q) => q.table)).toEqual(['comparisons'])
     expect(queries[0].calls).toEqual([
-      ['delete', []],
-      ['or', [`variation_a_id.eq.${NEW},variation_b_id.eq.${NEW}`]],
-    ])
-    expect(queries[1].calls).toEqual([
       [
         'upsert',
         [
@@ -574,24 +570,14 @@ describe('saving comparisons and reranking', () => {
     ])
   })
 
-  it('only clears old answers when there are no new ones', async () => {
-    const { client, queries } = fakeClient({})
-    expect(await supabaseData(client).saveComparisons(NEW, [])).toEqual({ error: null })
-    expect(queries).toHaveLength(1)
-  })
-
-  it('stops when clearing fails, and rejects ids that aren’t ids', async () => {
+  it('saves nothing when there are no answers, and says when saving fails', async () => {
     const { client, queries } = fakeClient({ comparisons: [{ error: { message: 'no' } }] })
     const data = supabaseData(client)
-    const failed = { error: 'Couldn’t save your answers. Try again.' }
+    expect(await data.saveComparisons(NEW, [])).toEqual({ error: null })
+    expect(queries).toHaveLength(0)
     expect(
       await data.saveComparisons(NEW, [{ otherVariationId: OLD, newWasBetter: true }]),
-    ).toEqual(failed)
-    expect(queries).toHaveLength(1)
-    expect(
-      await data.saveComparisons(NEW, [{ otherVariationId: 'x),id.neq.(y', newWasBetter: true }]),
-    ).toEqual(failed)
-    expect(queries).toHaveLength(1)
+    ).toEqual({ error: 'Couldn’t save your answers. Try again.' })
   })
 
   function withSession(client: SupabaseClient, token: string | null) {

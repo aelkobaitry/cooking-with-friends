@@ -291,9 +291,8 @@ describe('comparisons', () => {
     expect(deleted).toBe(1)
   })
 
-  it("takes the app's save: old answers cleared, then a pair in either order, no category", async () => {
+  it("takes the app's save: a pair in either order, no category, a new answer replacing the old", async () => {
     const [low, high] = ordered(await addVariation(ada), await addVariation(ada))
-    const third = await addVariation(ada)
     // What the app sends (data.ts saveComparisons): the new version first, which
     // may not be the stored order, and no owner or category.
     const save = `insert into public.comparisons (variation_a_id, variation_b_id, better_variation_id)
@@ -302,11 +301,6 @@ describe('comparisons', () => {
       set variation_a_id = excluded.variation_a_id, variation_b_id = excluded.variation_b_id,
           better_variation_id = excluded.better_variation_id`
     const rows = await db.as('authenticated', ada, async (q) => {
-      await q.query(save, [high, third, third])
-      await q.query(
-        'delete from public.comparisons where variation_a_id = $1 or variation_b_id = $1',
-        [high],
-      )
       await q.query(save, [high, low, high])
       await q.query(save, [high, low, low])
       return (

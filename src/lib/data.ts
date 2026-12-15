@@ -139,8 +139,8 @@ export interface DataBackend {
     post: NewDishPost,
   ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
   /**
-   * Saves your "which was better?" answers for one version of a dish,
-   * replacing any answers it had before.
+   * Saves your "which was better?" answers for one version of a dish. A pair
+   * answered before gets the new answer; other earlier answers stay.
    */
   saveComparisons(
     variationId: string,
@@ -557,21 +557,11 @@ export function supabaseData(client: SupabaseClient): DataBackend {
 
     async saveComparisons(variationId, answers) {
       const failed = { error: 'Couldn’t save your answers. Try again.' }
-      // The ids go into a filter below, so only real ids get that far.
-      if (![variationId, ...answers.map((a) => a.otherVariationId)].every((id) => UUID.test(id))) {
-        return failed
-      }
-      // The old answers go first, so a redo starts clean. If saving the new
-      // ones then fails, trying again puts them back.
-      // TODO(T-27): keep answers against the dish's own other versions.
-      const removed = await client
-        .from('comparisons')
-        .delete()
-        .or(`variation_a_id.eq.${variationId},variation_b_id.eq.${variationId}`)
-      if (removed.error) return failed
       if (answers.length === 0) return { error: null }
       // owner_id and category are filled in by the database; it also puts each
-      // pair in a fixed order, so the same pair is never saved twice.
+      // pair in a fixed order, so answering the same pair again replaces the
+      // old answer. Answers against dishes not asked this time stay: other
+      // dishes may have been placed by them.
       const { error } = await client.from('comparisons').upsert(
         answers.map(({ otherVariationId, newWasBetter }) => ({
           variation_a_id: variationId,
