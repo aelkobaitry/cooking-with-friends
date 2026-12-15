@@ -62,7 +62,7 @@ The database lives in Supabase. Everything about its shape is kept in the repo:
 
 - `supabase/migrations/`: SQL migrations, applied in filename order. Create one with `npm run db:new -- <name>`.
 - `supabase/config.jsonc`: settings for the Supabase CLI.
-- `.env.example`: the two values the front end needs. Copy it to `.env.local` and fill in the project URL and publishable key from Supabase (Project Settings > API Keys). Never put the secret or service role key in a `VITE_` variable: those are bundled into the browser.
+- `.env.example`: the two values the front end needs. Copy it to `.env.local` and fill in the project URL and publishable key from Supabase (Project Settings > API Keys). On Vercel, the Supabase integration sets these as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`), and the app reads those names too (`envPrefix` in `vite.config.ts`). The integration sets them for Production only, so Preview deployments can't reach Supabase unless they're added for Preview too. They're built into the bundle, so redeploy after they change. Never put the secret or service role key in a `VITE_` or `NEXT_PUBLIC_` variable: those are bundled into the browser.
 
 ### Testing migrations
 
@@ -88,7 +88,7 @@ The app's sign-in screens are at `/sign-in` and `/sign-up` (`src/pages/AuthPages
 
 When someone answers "which was better?" (a row in `comparisons`) or changes a manual score, the app calls `POST /api/rank` with their access token and the category. The function (`server/ranking.ts`) orders their variations in that category, keeping every answer except inside a group of answers that go round in a circle, which stays together and is ordered by overall strength (a Bradley-Terry fit); strength also decides between dishes that were never compared. It reads every answer, a page at a time, and only writes scores that changed. Hand-set scores stay as they are and act as anchors; the rest are spread evenly between their neighbours, 10 at the top and 0 at the bottom, so one variation scores 5.0 and two score 6.7 and 3.3. A variation with no answers yet isn't placed until it has one, unless it's alone in its category. The function writes `variation_scores.ranked_score`; the score shown is the manual score if set, else the ranked one, and a dish shows its best version's score (`dish_scores`).
 
-The function needs the server-only environment variable `SUPABASE_SECRET_KEY` (Supabase: Project Settings > API Keys, a secret key) in Vercel, plus the project URL in `SUPABASE_URL` or `VITE_SUPABASE_URL`. Never give the secret key a `VITE_` name.
+The function needs the server-only environment variable `SUPABASE_SECRET_KEY` (Supabase: Project Settings > API Keys, a secret key) in Vercel, plus the project URL in `SUPABASE_URL` or `VITE_SUPABASE_URL`. Vercel's Supabase integration sets both `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (the function also accepts `SUPABASE_SERVICE_ROLE_KEY`). Never give the secret key a `VITE_` or `NEXT_PUBLIC_` name.
 
 ## Status
 
