@@ -1,37 +1,21 @@
-import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router'
-import { Layout } from './components/Layout'
-import {
-  AddPage,
-  FeedPage,
-  MyProfilePage,
-  NotFoundPage,
-  PostPage,
-  ProfilePage,
-} from './pages/Placeholder'
-
-/**
- * Every screen's address. Screens with the tab bar sit inside Layout; screens
- * without it (like sign-in, T-17) go alongside it. Tests render these with
- * createMemoryRouter.
- */
-export const routes: RouteObject[] = [
-  {
-    element: <Layout />,
-    children: [
-      { index: true, element: <FeedPage /> },
-      { path: 'add', element: <AddPage /> },
-      { path: 'profile', element: <MyProfilePage /> },
-      { path: 'u/:username', element: <ProfilePage /> },
-      { path: 'p/:postId', element: <PostPage /> },
-      { path: '*', element: <NotFoundPage /> },
-    ],
-  },
-]
-
-const router = createBrowserRouter(routes)
+import { useState } from 'react'
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import { supabaseAuthBackend } from './lib/auth-backend'
+import { AuthProvider } from './lib/auth'
+import { getSupabase, isSupabaseConfigured } from './lib/supabase'
+import { routes } from './routes'
 
 function App() {
-  return <RouterProvider router={router} />
+  // Created once, on first render, so importing this file has no side effects.
+  const [router] = useState(() => createBrowserRouter(routes))
+  const [backend] = useState(() =>
+    isSupabaseConfigured ? supabaseAuthBackend(getSupabase()) : null,
+  )
+  return (
+    <AuthProvider backend={backend}>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  )
 }
 
 export default App
