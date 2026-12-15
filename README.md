@@ -42,6 +42,10 @@ Then open the address Vite prints, usually http://localhost:5173.
 | `npm run build`        | Type-check and build the production bundle |
 | `npm run preview`      | Serve the production build locally         |
 
+## Checks on every pull request
+
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`: formatting, lint, type check, unit tests and a production build. A pull request should only be merged when this check is green.
+
 ## Status
 
 Being built task by task from the build sheet. See open pull requests for work in progress.
