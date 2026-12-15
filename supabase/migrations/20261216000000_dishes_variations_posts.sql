@@ -22,6 +22,9 @@ create table public.dishes (
   category text not null references public.categories (slug),
   name text not null
     constraint dishes_name_length check (char_length(name) between 1 and 80 and name ~ '\S'),
+  -- Number the next variation gets. Only the numbering trigger changes it, so
+  -- numbers are never reused, even after a variation is deleted.
+  next_version integer not null default 1,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   -- Target of the composite foreign key from variations.
@@ -43,9 +46,10 @@ create trigger dishes_set_updated_at
 create table public.variations (
   id uuid primary key default gen_random_uuid(),
   dish_id uuid not null,
-  owner_id uuid not null default auth.uid(),
-  -- 1 for the first version of the dish, then 2, 3, ... Filled in if left out.
-  version smallint not null
+  owner_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  -- 1 for the first version of the dish, then 2, 3, ... Always set by the
+  -- numbering trigger; whatever the client sends is ignored.
+  version integer not null
     constraint variations_version_positive check (version > 0),
   -- Optional short label, e.g. "less sugar" or "with brown butter".
   label text
@@ -62,16 +66,21 @@ comment on table public.variations is 'One version of a dish. Recipes and scores
 
 create index variations_owner_id_idx on public.variations (owner_id);
 
+-- Takes the dish's next number and bumps the counter. The row lock on the dish
+-- makes concurrent inserts wait their turn instead of colliding. Runs as the
+-- table owner because people can't update next_version themselves; the
+-- composite foreign key still stops anyone adding to a dish that isn't theirs
+-- (that failure rolls the counter back with the insert).
 create function public.set_variation_version() returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
-  if new.version is null then
-    select coalesce(max(v.version), 0) + 1 into new.version
-    from public.variations v
-    where v.dish_id = new.dish_id;
-  end if;
+  update public.dishes
+  set next_version = next_version + 1
+  where id = new.dish_id
+  returning next_version - 1 into new.version;
   return new;
 end;
 $$;
@@ -91,21 +100,25 @@ create trigger variations_set_updated_at
 create table public.posts (
   id uuid primary key default gen_random_uuid(),
   variation_id uuid not null,
-  author_id uuid not null default auth.uid(),
-  -- How it turned out.
+  author_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  -- How it turned out. Null when there are none (never blank).
   notes text
-    constraint posts_notes_length check (char_length(notes) <= 2000),
+    constraint posts_notes_length check (char_length(notes) <= 2000 and notes ~ '\S'),
   -- Where the recipe came from: null (not said), 'original' (their own) or
   -- 'borrowed' (someone else's post, in source_post_id).
   recipe_source text
     constraint posts_recipe_source_valid check (recipe_source in ('original', 'borrowed')),
   -- The post whose recipe was borrowed. Cleared if that post is deleted, so a
-  -- borrowed post may have none. The original shows how many people made it.
+  -- borrowed post may have none. "N people made this" on the original counts
+  -- distinct authors of posts pointing at it.
   source_post_id uuid references public.posts (id) on delete set null,
   -- Optional link to what inspired it, e.g. a video or blog.
   inspiration_url text
     constraint posts_inspiration_url_format
-      check (inspiration_url ~* '^https?://[^\s]+$' and char_length(inspiration_url) <= 2000),
+      check (
+        inspiration_url ~* '^https?://[^\s/?#"<>]+\.[^\s/?#"<>]+([/?#][^\s"<>]*)?$'
+        and char_length(inspiration_url) <= 2000
+      ),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint posts_variation_fkey foreign key (variation_id, author_id)
@@ -117,11 +130,12 @@ create table public.posts (
 
 comment on table public.posts is 'Someone sharing a variation they cooked. Public in v1.';
 
--- Feed: newest posts by the people you follow.
-create index posts_author_id_created_at_idx on public.posts (author_id, created_at desc);
+-- Feed: newest posts by the people you follow (id breaks ties for paging).
+create index posts_author_id_created_at_idx on public.posts (author_id, created_at desc, id desc);
 create index posts_variation_id_idx on public.posts (variation_id);
 -- "N people made this": borrowed posts pointing at an original.
-create index posts_source_post_id_idx on public.posts (source_post_id);
+create index posts_source_post_id_idx on public.posts (source_post_id)
+  where source_post_id is not null;
 
 create trigger posts_set_updated_at
   before update on public.posts
@@ -139,7 +153,7 @@ grant all on public.dishes, public.variations, public.posts to service_role;
 
 grant insert (id, owner_id, category, name), update (name), delete
   on public.dishes to authenticated;
-grant insert (id, dish_id, owner_id, version, label), update (label), delete
+grant insert (id, dish_id, owner_id, label), update (label), delete
   on public.variations to authenticated;
 grant insert (id, variation_id, author_id, notes, recipe_source, source_post_id, inspiration_url),
   update (notes, recipe_source, source_post_id, inspiration_url), delete

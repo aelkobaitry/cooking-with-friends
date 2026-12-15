@@ -76,6 +76,29 @@ describe('dishes and variations', () => {
     ])
   })
 
+  it("numbers versions itself, won't take a number from the app and never reuses one", async () => {
+    const { dishId, variationId } = await addDish(ada, 'Gnocchi')
+    await expect(
+      db.as('authenticated', ada, (q) =>
+        q.query('insert into public.variations (dish_id, version) values ($1, 32767)', [dishId]),
+      ),
+    ).rejects.toThrow(/permission denied/)
+    const versions = await db.as('authenticated', ada, async (q) => {
+      const v2 = await q.query(
+        'insert into public.variations (dish_id) values ($1) returning id, version',
+        [dishId],
+      )
+      await q.query('delete from public.variations where id = $1', [v2.rows[0].id])
+      const v3 = await q.query(
+        'insert into public.variations (dish_id) values ($1) returning version',
+        [dishId],
+      )
+      await q.query('delete from public.variations where id = $1', [variationId])
+      return [v2.rows[0].version, v3.rows[0].version]
+    })
+    expect(versions).toEqual([2, 3])
+  })
+
   it('must use one of the fixed categories', async () => {
     await expect(addDish(ada, 'Chips', 'snacks')).rejects.toThrow(/foreign key/)
   })
@@ -147,7 +170,38 @@ describe('dishes and variations', () => {
     expect(rows).toEqual([{ v: 0, p: 0 }])
   })
 
+  it('are all removed when the account is deleted', async () => {
+    const cy = await db.createUser('cy@example.com')
+    const { variationId } = await addDish(cy, 'Toast')
+    await addPost(cy, variationId)
+    await db.client.query('delete from auth.users where id = $1', [cy])
+    const { rows } = await db.client.query(
+      `select (select count(*) from public.dishes where owner_id = $1)::int
+            + (select count(*) from public.variations where owner_id = $1)::int
+            + (select count(*) from public.posts where author_id = $1)::int as left_over`,
+      [cy],
+    )
+    expect(rows).toEqual([{ left_over: 0 }])
+  })
+
   it("can't be written when signed out", async () => {
+    const { dishId, variationId } = await addDish(ada, 'Waffles', 'desserts')
+    for (const sql of [
+      "update public.dishes set name = 'x' where id = $1",
+      'delete from public.dishes where id = $1',
+    ]) {
+      await expect(db.as('anon', null, (q) => q.query(sql, [dishId]))).rejects.toThrow(
+        /permission denied/,
+      )
+    }
+    for (const sql of [
+      "update public.variations set label = 'x' where id = $1",
+      'delete from public.variations where id = $1',
+    ]) {
+      await expect(db.as('anon', null, (q) => q.query(sql, [variationId]))).rejects.toThrow(
+        /permission denied/,
+      )
+    }
     await expect(
       db.as('anon', null, (q) =>
         q.query("insert into public.dishes (owner_id, category, name) values ($1, 'mains', 'X')", [
@@ -214,6 +268,29 @@ describe('posts', () => {
     expect(rows).toEqual([{ recipe_source: 'borrowed', source_post_id: null }])
   })
 
+  it('are removed when their variation is deleted', async () => {
+    const { variationId } = await addDish(ada, 'Omelette')
+    const id = await addPost(ada, variationId)
+    const left = await db.as('authenticated', ada, async (q) => {
+      await q.query('delete from public.variations where id = $1', [variationId])
+      return (await q.query('select count(*)::int as n from public.posts where id = $1', [id])).rows
+    })
+    expect(left).toEqual([{ n: 0 }])
+  })
+
+  it("can't be changed or deleted when signed out", async () => {
+    const { variationId } = await addDish(ada, 'Granola')
+    const id = await addPost(ada, variationId)
+    for (const sql of [
+      "update public.posts set notes = 'x' where id = $1",
+      'delete from public.posts where id = $1',
+    ]) {
+      await expect(db.as('anon', null, (q) => q.query(sql, [id]))).rejects.toThrow(
+        /permission denied/,
+      )
+    }
+  })
+
   it('rejects bad recipe sources and links', async () => {
     const { variationId } = await addDish(ada, 'Salad')
     const original = await addPost(ada, variationId)
@@ -223,7 +300,15 @@ describe('posts', () => {
     await expect(
       postAs(ada, variationId, { recipe_source: 'original', source_post_id: original }),
     ).rejects.toThrow(/posts_source_needs_borrowed/)
-    for (const bad of ['javascript:alert(1)', 'example.com', 'https://a b']) {
+    await expect(postAs(ada, variationId, { notes: '   ' })).rejects.toThrow(/posts_notes_length/)
+    for (const bad of [
+      'javascript:alert(1)',
+      'example.com',
+      'https://a b',
+      'https://.',
+      'https://localhost',
+      'HTTP://x"><b>.com',
+    ]) {
       await expect(postAs(ada, variationId, { inspiration_url: bad })).rejects.toThrow(
         /posts_inspiration_url_format/,
       )
