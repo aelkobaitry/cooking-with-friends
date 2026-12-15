@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { RankingStore } from './rank-handler.js'
 
-/** Rows per request; at or below PostgREST's max_rows (1000) so no page is cut short. */
+/** Rows asked for per request (PostgREST's max_rows is 1000 by default). */
 export const PAGE_SIZE = 1000
 
 interface Page<T> {
@@ -10,18 +10,20 @@ interface Page<T> {
 }
 
 /**
- * Reads every row of a query, a page at a time. `page(from, to)` must return
- * the rows in a fixed order (order by a unique column) for the given range.
+ * Reads every row of a query, a page at a time, until a page comes back
+ * empty, so a lower max_rows setting can't cut the read short. `page(from, to)`
+ * must return the rows in a fixed order (order by a unique column).
  */
 export async function readAll<T>(
   page: (from: number, to: number) => PromiseLike<Page<T>>,
 ): Promise<T[]> {
   const rows: T[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
+  for (;;) {
+    const from = rows.length
     const { data, error } = await page(from, from + PAGE_SIZE - 1)
     if (error) throw error
-    rows.push(...(data ?? []))
-    if (!data || data.length < PAGE_SIZE) return rows
+    if (!data || data.length === 0) return rows
+    rows.push(...data)
   }
 }
 
@@ -29,7 +31,8 @@ type ScoreEmbed = { manual_score: number | string | null; ranked_score: number |
 
 interface VariationRow {
   id: string
-  // One-to-one embeds come back as an object; be ready for an array too.
+  // An array of 0 or 1 rows here (the foreign key isn't the primary key, so
+  // PostgREST treats it as one-to-many); an object is handled too.
   variation_scores: ScoreEmbed | ScoreEmbed[] | null
 }
 

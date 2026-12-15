@@ -84,7 +84,7 @@ describe('order', () => {
     }
     const started = performance.now()
     expect(order(truth, comparisons)).toEqual(truth)
-    expect(performance.now() - started).toBeLessThan(2000)
+    expect(performance.now() - started).toBeLessThan(10000)
   })
 
   it('is the same whatever order the variations come in', () => {

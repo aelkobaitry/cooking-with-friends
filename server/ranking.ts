@@ -182,9 +182,10 @@ export function rankCategory(
   manualScores: Map<string, number> = new Map(),
 ): RankedScore[] {
   ids = [...new Set(ids)]
+  const known = new Set(ids)
   const compared = new Set<string>()
   for (const { a, b } of comparisons) {
-    if (a !== b && ids.includes(a) && ids.includes(b)) {
+    if (a !== b && known.has(a) && known.has(b)) {
       compared.add(a)
       compared.add(b)
     }

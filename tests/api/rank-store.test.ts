@@ -31,18 +31,21 @@ function stubClient(respond: (call: Call) => unknown) {
 }
 
 describe('readAll', () => {
-  it('reads pages until one comes back short', async () => {
+  it('reads pages until one comes back empty, even if pages are capped lower', async () => {
+    const total = 2500
+    const cap = 600 // a server max_rows below the page size
     const ranges: [number, number][] = []
     const rows = await readAll(async (from, to) => {
       ranges.push([from, to])
-      const count = from === 0 ? PAGE_SIZE : 3
-      return { data: Array.from({ length: count }, (_, i) => from + i), error: null }
+      const end = Math.min(to + 1, from + cap, total)
+      return {
+        data: Array.from({ length: Math.max(0, end - from) }, (_, i) => from + i),
+        error: null,
+      }
     })
-    expect(ranges).toEqual([
-      [0, PAGE_SIZE - 1],
-      [PAGE_SIZE, 2 * PAGE_SIZE - 1],
-    ])
-    expect(rows).toHaveLength(PAGE_SIZE + 3)
+    expect(rows).toEqual(Array.from({ length: total }, (_, i) => i))
+    expect(ranges[0]).toEqual([0, PAGE_SIZE - 1])
+    expect(ranges[1]).toEqual([cap, cap + PAGE_SIZE - 1])
   })
 
   it('throws on an error instead of ranking partial data', async () => {
@@ -55,6 +58,7 @@ describe('readAll', () => {
 describe('supabaseRankingStore', () => {
   it("reads only the user's variations, scores and answers in the category", async () => {
     const { client, calls } = stubClient((call) => {
+      if (call.url.searchParams.get('offset') !== '0') return []
       if (call.url.pathname.endsWith('/variations')) {
         return [
           { id: 'a', variation_scores: { manual_score: 8, ranked_score: 6.7 } },
@@ -78,6 +82,8 @@ describe('supabaseRankingStore', () => {
         ['b', 3.3],
       ]),
     })
+    // One page with rows, then an empty page that ends each read.
+    expect(calls).toHaveLength(4)
     const variations = calls.find((c) => c.url.pathname.endsWith('/variations'))!
     expect(variations.url.searchParams.get('owner_id')).toBe('eq.user-1')
     expect(variations.url.searchParams.get('dishes.category')).toBe('eq.mains')
