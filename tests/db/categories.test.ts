@@ -23,6 +23,10 @@ describe('categories', () => {
       { slug: 'desserts', name: 'Desserts' },
       { slug: 'drinks', name: 'Drinks' },
     ])
+    const signedIn = await db.as('authenticated', ada, (q) =>
+      q.query('select count(*)::int as n from public.categories'),
+    )
+    expect(signedIn.rows).toEqual([{ n: 3 }])
   })
 
   it("can't be added, changed or removed through the API", async () => {

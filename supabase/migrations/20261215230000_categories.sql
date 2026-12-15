@@ -7,9 +7,9 @@ create table public.categories (
   slug text primary key
     constraint categories_slug_format check (slug ~ '^[a-z][a-z0-9_]{1,29}$'),
   name text not null unique
-    constraint categories_name_length check (char_length(name) between 1 and 40),
+    constraint categories_name_length check (char_length(name) between 1 and 40 and name ~ '\S'),
   -- Order the categories appear in on profiles and filters.
-  sort_order smallint not null unique,
+  sort_order smallint not null unique constraint categories_sort_order_positive check (sort_order > 0),
   created_at timestamptz not null default now()
 );
 
