@@ -11,15 +11,15 @@ A social app for rating dishes you cooked yourself. Think of a restaurant-rankin
 - Keep variations of a recipe together so you can see which version came out best.
 - Follow friends, see what they cooked in a feed, and comment.
 
-## Stack
+## Stack (planned)
 
-- **Front end:** React and TypeScript, built with Vite, hosted on Vercel and deployed on every merge to `main`.
+- **Front end:** React and TypeScript, built with Vite, to be hosted on Vercel and deployed on every merge to `main`.
 - **Back end:** Supabase for the Postgres database, sign-in and photo storage.
 - **Server logic:** small serverless functions for things like ranking, so there's no server to run.
 
 ## Run it locally
 
-You need Node 20 or newer (`.nvmrc` pins 22).
+You need Node 22.22.2 or newer (`.nvmrc` pins 22; `nvm use` picks it up).
 
 ```sh
 npm install
