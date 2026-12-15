@@ -37,12 +37,21 @@ export function RequireAuth() {
   }
   if (status !== 'signed-in') {
     // An email link that failed lands here with the reason in the hash, e.g.
-    // #error=access_denied&error_code=otp_expired. Say so on the sign-in screen,
-    // and don't come back to that hash (or to any tokens) afterwards.
+    // #error=access_denied&error_code=otp_expired (or in the query string with
+    // the PKCE flow). Say so on the sign-in screen, and don't come back to it
+    // (or to any tokens) afterwards.
+    // A link with tokens that still left them signed out counts as failed too.
     const hash = new URLSearchParams(location.hash.slice(1))
-    const linkError = hash.has('error') || hash.has('error_code')
-    const keepHash = !linkError && !hash.has('access_token')
-    const from = location.pathname + location.search + (keepHash ? location.hash : '')
+    const search = new URLSearchParams(location.search)
+    const linkError =
+      hash.has('error') ||
+      hash.has('error_code') ||
+      hash.has('access_token') ||
+      search.has('error_code')
+    for (const key of ['error', 'error_code', 'error_description', 'code']) search.delete(key)
+    const rest = search.toString()
+    const query = rest ? `?${rest}` : ''
+    const from = location.pathname + query + (linkError ? '' : location.hash)
     return <Navigate to="/sign-in" replace state={{ from, linkError }} />
   }
   return <Outlet />

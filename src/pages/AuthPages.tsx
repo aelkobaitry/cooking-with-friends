@@ -129,8 +129,7 @@ export function SignInPage() {
       {auth.status === 'unavailable' && <Unavailable />}
       {state?.linkError === true && (
         <output className="notice">
-          That email link didn’t work. It may have expired. Sign in, or sign up again to get a new
-          link.
+          That email link didn’t work. It may have expired or already been used. Try signing in.
         </output>
       )}
       <form className="form" onSubmit={onSubmit} noValidate>

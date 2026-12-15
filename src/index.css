@@ -391,4 +391,13 @@ button {
 
 .button[aria-disabled='true'] {
   opacity: 0.6;
+  cursor: default;
+}
+
+.button[aria-disabled='true']:hover {
+  background: var(--tomato);
+}
+
+.button-quiet[aria-disabled='true']:hover {
+  background: var(--card);
 }

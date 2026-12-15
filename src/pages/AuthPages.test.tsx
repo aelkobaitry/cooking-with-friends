@@ -107,6 +107,53 @@ describe('signing in', () => {
     expect(router.state.location.hash).toBe('')
   })
 
+  it('drops a failed link from the query string too', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp(
+      '/add?error=access_denied&error_code=otp_expired&tab=x',
+      fakeAuth().backend,
+    )
+    expect(await screen.findByText(/That email link didn’t work/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Password'), 'bakes4ever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await screen.findByRole('heading', { name: 'Add a dish', level: 1 })
+    expect(router.state.location.search).toBe('?tab=x')
+  })
+
+  it('announces the empty-form message again on each try', async () => {
+    const user = userEvent.setup()
+    renderApp('/sign-in', fakeAuth().backend)
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+    const first = screen.getByRole('alert')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(screen.getByRole('alert')).not.toBe(first)
+  })
+
+  it('signs in only once while busy, and keeps the button focusable', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    let finish: () => void = () => {}
+    backend.signIn.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ error: 'Something went wrong. Try again.' })
+      }),
+    )
+    renderApp('/sign-in', backend)
+    await user.type(await screen.findByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Password'), 'bakes4ever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    const busy = screen.getByRole('button', { name: 'Signing in…' })
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    expect(busy).toHaveFocus()
+    await user.click(busy)
+    await user.keyboard('{Enter}')
+    finish()
+    await screen.findByRole('alert')
+    expect(backend.signIn).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Sign in' })).not.toHaveAttribute('aria-disabled')
+  })
+
   it('shows a loading message, not the form, while reading the saved session', async () => {
     const { backend } = fakeAuth()
     backend.getSession.mockReturnValueOnce(new Promise(() => {}))

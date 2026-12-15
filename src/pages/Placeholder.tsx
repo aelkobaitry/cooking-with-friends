@@ -63,7 +63,12 @@ export function MyProfilePage() {
           {error}
         </p>
       )}
-      <button className="button button-quiet" type="button" onClick={signOut} disabled={busy}>
+      <button
+        className="button button-quiet"
+        type="button"
+        onClick={signOut}
+        aria-disabled={busy || undefined}
+      >
         {busy ? 'Signing out…' : 'Sign out'}
       </button>
     </Screen>
