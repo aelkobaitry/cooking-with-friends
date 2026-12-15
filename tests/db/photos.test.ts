@@ -124,6 +124,31 @@ describe('photo buckets', () => {
   })
 })
 
+describe('photo files', () => {
+  it("can't be renamed into someone else's folder", async () => {
+    await db.client.query(
+      "insert into storage.objects (bucket_id, name, owner_id) values ('avatars', $1, $2)",
+      [`${ada}/old.webp`, ada],
+    )
+    await expect(
+      db.as('authenticated', ada, (q) =>
+        q.query('update storage.objects set name = $1 where name = $2', [
+          `${ben}/stolen.webp`,
+          `${ada}/old.webp`,
+        ]),
+      ),
+    ).rejects.toThrow(/row-level security/)
+  })
+
+  it("can't be listed or deleted by signed-out visitors", async () => {
+    const res = await db.as('anon', null, async (q) => [
+      (await q.query('select count(*)::int as n from storage.objects')).rows[0].n,
+      (await q.query('delete from storage.objects')).rowCount,
+    ])
+    expect(res).toEqual([0, 0])
+  })
+})
+
 describe('post photos', () => {
   it('can be added to your own post and seen by anyone, in order', async () => {
     const rows = await db.as('authenticated', ada, async (q) => {
@@ -175,7 +200,6 @@ describe('post photos', () => {
       db.as('authenticated', ada, async (q) => {
         await insertPhoto(q, photoRow(ada, adaPost, 0, 'a'))
         await insertPhoto(q, photoRow(ada, adaPost, 0, 'b'))
-        await q.query('set constraints all immediate')
       }),
     ).rejects.toThrow(/post_photos_post_position_key/)
   })
@@ -187,7 +211,6 @@ describe('post photos', () => {
       await q.query('update public.post_photos set position = 1 - position where post_id = $1', [
         adaPost,
       ])
-      await q.query('set constraints all immediate')
       return (
         await q.query(
           'select position, full_path from public.post_photos where post_id = $1 order by position',
@@ -206,6 +229,30 @@ describe('post photos', () => {
       await expect(db.as('authenticated', ada, (q) => q.query(sql, [ada]))).rejects.toThrow(
         /permission denied/,
       )
+    }
+  })
+
+  it("can't be reordered by someone else or written when signed out", async () => {
+    const { rows } = await insertPhoto(db.client, photoRow(ada, adaPost, 5, 'z'), ada)
+    const id = rows[0].id
+    try {
+      const byBen = await db.as('authenticated', ben, (q) =>
+        q.query('update public.post_photos set position = 6 where id = $1', [id]),
+      )
+      expect(byBen.rowCount).toBe(0)
+      for (const sql of [
+        'update public.post_photos set position = 6 where id = $1',
+        'delete from public.post_photos where id = $1',
+      ]) {
+        await expect(db.as('anon', null, (q) => q.query(sql, [id]))).rejects.toThrow(
+          /permission denied/,
+        )
+      }
+      await expect(
+        db.as('anon', null, (q) => insertPhoto(q, photoRow(ada, adaPost, 7), ada)),
+      ).rejects.toThrow(/permission denied/)
+    } finally {
+      await db.client.query('delete from public.post_photos where id = $1', [id])
     }
   })
 

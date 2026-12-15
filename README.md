@@ -74,7 +74,7 @@ The database lives in Supabase. Everything about its shape is kept in the repo:
 
 ### Photos
 
-Photos live in two public Supabase Storage buckets, `post-photos` and `avatars`, created by a migration. Anyone with a link can view a photo; only its owner can upload, replace or delete it, inside their own folder (`<user id>/...`). The browser resizes each photo before upload (`src/lib/photos.ts`): a 1600px version for the post page and a 600px one for the feed, both WebP. This avoids Supabase's paid image transformations. When deleting a post, delete its files through the Storage API first; the database removes the `post_photos` rows but can't remove files.
+Photos live in two public Supabase Storage buckets, `post-photos` and `avatars`, created by a migration. Anyone with a link can view a photo; only its owner can upload, replace or delete it, inside their own folder (`<user id>/...`). The browser resizes each photo before upload (`src/lib/photos.ts`): a 1600px version for the post page and a 600px one for the feed, as WebP (JPEG in browsers that can't write WebP). This avoids Supabase's paid image transformations. Use a new file name for every upload, since public files are cached. To delete a post, read its photo paths, delete the post, then remove the files through the Storage API: the database removes the `post_photos` rows but can't remove files.
 
 ### Sign-in
 

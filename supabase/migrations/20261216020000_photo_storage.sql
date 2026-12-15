@@ -9,18 +9,25 @@
 -- photo is saved as a large version for the post page and a small one for the
 -- feed. That keeps uploads small and avoids Supabase's paid image transforms.
 --
--- Paths:
+-- Paths (the extension is .webp, or .jpg where the browser can't write WebP):
 --   post-photos/<user id>/<post id>/<photo id>-full.webp  (and -thumb.webp)
---   avatars/<user id>/<file>
+--   avatars/<user id>/<file id>.webp
+-- Use a new id for every upload: public files are cached by Supabase's CDN, so
+-- overwriting a name could keep showing the old picture.
 --
--- Deleting a post removes its post_photos rows, but not the files: the app
--- deletes the files through the Storage API first (deleting storage.objects
--- rows in SQL would leave the files behind in Supabase's file store).
+-- Deleting a post (or its dish, or the account) removes its post_photos rows,
+-- but not the files: Supabase only deletes files through the Storage API. The
+-- app reads the paths, deletes the post, then removes the files. Files left
+-- behind by cascades or abandoned uploads need a cleanup job later.
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
   ('post-photos', 'post-photos', true, 10485760, array['image/jpeg', 'image/png', 'image/webp']),
-  ('avatars', 'avatars', true, 2097152, array['image/jpeg', 'image/png', 'image/webp']);
+  ('avatars', 'avatars', true, 2097152, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
 
 -- Files: owners manage files in their own top folder. Reading through a public
 -- URL needs no policy; the select policy lets owners list, replace and delete
@@ -78,8 +85,8 @@ create table public.post_photos (
   created_at timestamptz not null default now(),
   constraint post_photos_post_fkey foreign key (post_id, owner_id)
     references public.posts (id, author_id) on delete cascade,
-  -- Deferred so photos can swap places in one update.
-  constraint post_photos_post_position_key unique (post_id, position) deferrable initially deferred,
+  -- Deferrable so photos can swap places in one update statement.
+  constraint post_photos_post_position_key unique (post_id, position) deferrable initially immediate,
   constraint post_photos_paths_in_own_folder check (
     full_path ~ ('^' || owner_id::text || '/' || post_id::text || '/[^/]+$')
     and thumb_path ~ ('^' || owner_id::text || '/' || post_id::text || '/[^/]+$')
