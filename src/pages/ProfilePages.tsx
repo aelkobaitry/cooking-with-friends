@@ -77,7 +77,7 @@ export function Loading() {
 export function NoData() {
   return (
     <output className="notice">
-      Profiles can’t load yet. The Supabase settings are missing (see the README).
+      Nothing can load yet. The Supabase settings are missing (see the README).
     </output>
   )
 }
@@ -118,7 +118,7 @@ function Stats({ stats, username }: { stats: ProfileStats; username: string }) {
  * Follow or unfollow someone else. Signed out, it offers to sign in and comes
  * back here afterwards.
  */
-function FollowButton({
+export function FollowButton({
   profile,
   data,
   onChange,

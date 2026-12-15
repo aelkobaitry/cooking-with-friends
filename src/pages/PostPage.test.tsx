@@ -1,0 +1,153 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
+import { fakeData, fakeDish, fakePost, fakeProfile, MY_ID } from '../test/fake-data'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const OTHER_ID = '00000000-0000-0000-0000-000000000002'
+const jess = fakeProfile({ id: OTHER_ID, username: 'jess', displayName: 'Jess Rivera' })
+
+const chili = fakePost({
+  id: 'p1',
+  author: jess,
+  createdAt: '2026-12-13T19:00:00Z',
+  dish: { id: 'chili', name: 'Chili, take three', category: 'mains', categoryName: 'Mains' },
+  notes: 'Extra chipotle this time.\nEven better the next day.',
+  photos: [
+    { fullPath: 'j/p1/a.webp', thumbPath: 'j/p1/a-t.webp', width: 1600, height: 1200 },
+    { fullPath: 'j/p1/b.webp', thumbPath: 'j/p1/b-t.webp', width: 1600, height: 1200 },
+  ],
+  ingredients: ['2 lb short rib', '4 chipotles in adobo'],
+  steps: ['Sear the short rib.', 'Simmer for 3 hours.'],
+})
+
+function setup(
+  path: string,
+  { signedIn = true, ...options }: Parameters<typeof fakeData>[0] & { signedIn?: boolean } = {},
+) {
+  const { data, state } = fakeData({ profiles: [fakeProfile(), jess], ...options })
+  const auth = fakeAuth(signedIn ? fakeSession() : null)
+  const result = renderApp(path, auth.backend, data)
+  return { ...result, data, state }
+}
+
+describe('the post page', () => {
+  it('shows the dish, its photos, notes and recipe to anyone', async () => {
+    setup('/p/p1', { signedIn: false, postDetails: [chili] })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Chili, take three', level: 1 }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Chili, take three · Cooking with Friends'))
+    expect(screen.getByText('Mains · Cooked Dec 13')).toBeInTheDocument()
+
+    const photos = within(screen.getByRole('list', { name: 'Photos' })).getAllByRole('img')
+    expect(photos.map((img) => img.getAttribute('alt'))).toEqual([
+      'Chili, take three (1 of 2)',
+      'Chili, take three (2 of 2)',
+    ])
+    expect(photos[0]).toHaveAttribute('src', 'https://cdn.test/photos/j/p1/a.webp')
+
+    expect(screen.getByText(/Extra chipotle this time\./)).toBeInTheDocument()
+    const ingredients = screen.getByRole('region', { name: 'Ingredients' })
+    expect(
+      within(ingredients)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['2 lb short rib', '4 chipotles in adobo'])
+    const steps = screen.getByRole('region', { name: 'Steps' })
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['1Sear the short rib.', '2Simmer for 3 hours.'])
+
+    expect(screen.getByRole('link', { name: 'Jess Rivera' })).toHaveAttribute('href', '/u/jess')
+    expect(screen.getByRole('link', { name: 'Sign in to follow' })).toBeInTheDocument()
+    // Opened directly, so back goes to the cook's profile.
+    expect(screen.getByRole('link', { name: 'Back to Jess Rivera’s profile' })).toHaveAttribute(
+      'href',
+      '/u/jess',
+    )
+    expect(screen.queryByText(/Version/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Score/)).not.toBeInTheDocument()
+  })
+
+  it('lets you follow the cook', async () => {
+    const user = userEvent.setup()
+    const { state } = setup('/p/p1', { postDetails: [chili] })
+    await user.click(await screen.findByRole('button', { name: 'Follow' }))
+    expect(state.follows).toEqual([[MY_ID, OTHER_ID]])
+    expect(await screen.findByRole('button', { name: 'Unfollow' })).toBeInTheDocument()
+  })
+
+  it('shows no follow button on your own post', async () => {
+    setup('/p/p1', { postDetails: [{ ...chili, author: fakeProfile() }] })
+    await screen.findByRole('heading', { name: 'Chili, take three', level: 1 })
+    expect(screen.queryByRole('button', { name: /follow/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the score and where the dish ranks in its category', async () => {
+    const { data } = setup('/p/p1', {
+      postDetails: [{ ...chili, score: 8.9, dishScore: 8.9 }],
+      dishes: {
+        [OTHER_ID]: [
+          fakeDish({ id: 'ragu', name: 'Ragù', score: 9.2 }),
+          fakeDish({ id: 'chili', name: 'Chili, take three', score: 8.9 }),
+          fakeDish({ id: 'cake', name: 'Cake', category: 'desserts', score: 9.9 }),
+        ],
+      },
+    })
+    expect(await screen.findByText('#2 in mains')).toBeInTheDocument()
+    expect(screen.getByText('8.9')).toHaveTextContent('Score 8.9')
+    expect(data.dishesOf).toHaveBeenCalledWith(OTHER_ID)
+  })
+
+  it('leaves out the rank for a version that isn’t the dish’s best', async () => {
+    const { data } = setup('/p/p1', {
+      postDetails: [{ ...chili, score: 7.9, dishScore: 8.9, version: 2, versions: 3 }],
+    })
+    expect(await screen.findByText('Mains · Cooked Dec 13 · Version 2 of 3')).toBeInTheDocument()
+    expect(screen.getByText('7.9')).toBeInTheDocument()
+    expect(screen.queryByText(/#\d/)).not.toBeInTheDocument()
+    expect(data.dishesOf).not.toHaveBeenCalled()
+  })
+
+  it('says when the score was set by hand', async () => {
+    setup('/p/p1', { postDetails: [{ ...chili, score: 6, dishScore: 6, manual: true }] })
+    expect(await screen.findByText('Set by hand')).toBeInTheDocument()
+    expect(screen.getByText('6.0')).toBeInTheDocument()
+  })
+
+  it('goes back within the app when you came from another page', async () => {
+    const user = userEvent.setup()
+    const { router } = setup('/u/jess', { postDetails: [chili] })
+    await screen.findByRole('heading', { name: 'Jess Rivera', level: 1 })
+    await router.navigate('/p/p1')
+    await user.click(await screen.findByRole('button', { name: 'Back' }))
+    expect(router.state.location.pathname).toBe('/u/jess')
+  })
+
+  it('says when there is no such post', async () => {
+    setup('/p/missing')
+    expect(await screen.findByRole('heading', { name: 'Dish not found', level: 1 })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Go to your feed' })).toHaveAttribute('href', '/')
+  })
+
+  it('offers to try again when the post can’t load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const user = userEvent.setup()
+    const { data } = fakeData({ profiles: [fakeProfile(), jess], postDetails: [chili] })
+    data.post.mockRejectedValueOnce(new Error('offline'))
+    renderApp('/p/p1', fakeAuth(fakeSession()).backend, data)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load this dish.')
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Chili, take three', level: 1 }),
+    ).toBeInTheDocument()
+  })
+})

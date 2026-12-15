@@ -9,14 +9,6 @@ export function FeedPage() {
   )
 }
 
-export function PostPage() {
-  return (
-    <Screen title="Dish">
-      <p className="muted">Photos, the recipe, the score and comments will show here.</p>
-    </Screen>
-  )
-}
-
 export function NotFoundPage() {
   return (
     <Screen title="Page not found">

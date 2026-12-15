@@ -360,3 +360,22 @@ describe('posts', () => {
     ).rejects.toThrow(/permission denied/)
   })
 })
+
+describe('names the post page relies on', () => {
+  // The post page's query names these foreign keys to say which way to join.
+  it('keeps the foreign key names', async () => {
+    const { rows } = await db.client.query(
+      `select conrelid::regclass::text as tbl, conname from pg_constraint
+       where contype = 'f' and conrelid in ('public.posts'::regclass, 'public.variations'::regclass)
+       order by 1, 2`,
+    )
+    const names = rows.map((r) => `${r.tbl}.${r.conname}`)
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'posts.posts_author_id_fkey',
+        'posts.posts_variation_fkey',
+        'variations.variations_dish_fkey',
+      ]),
+    )
+  })
+})

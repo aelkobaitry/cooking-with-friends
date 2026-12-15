@@ -122,7 +122,8 @@ export function dishMeta(dish: RankedDish, now = new Date()): string {
   return ''
 }
 
-function formatDay(iso: string, now: Date) {
+/** A day like "Dec 13", with the year when it isn't this year. */
+export function formatDay(iso: string, now = new Date()) {
   const date = new Date(iso)
   const sameYear = date.getFullYear() === now.getFullYear()
   return date.toLocaleDateString('en-US', {
