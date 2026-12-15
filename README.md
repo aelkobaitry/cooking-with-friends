@@ -46,6 +46,14 @@ Then open the address Vite prints, usually http://localhost:5173.
 
 GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`: formatting, lint, type check, unit tests and a production build. A pull request should only be merged when this check is green.
 
+## Deploys (Vercel)
+
+The repo is set up for Vercel (`vercel.json`): Vite builds the front end into `dist`, every file in `api/` becomes a serverless function, and any other path serves the app so in-app links work on reload. Once the repo is imported into a Vercel project, every pull request gets a preview link and every merge to `main` deploys to production.
+
+`GET /api/health` answers `{"ok": true}` and is a quick way to check a deploy.
+
+To try the functions locally, install the Vercel CLI and run `vercel dev` instead of `npm run dev`.
+
 ## Status
 
 Being built task by task from the build sheet. See open pull requests for work in progress.
