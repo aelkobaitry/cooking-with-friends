@@ -117,32 +117,91 @@ describe('recipes', () => {
     }
   })
 
-  it("can't be moved to someone else's variation", async () => {
+  it("can't be moved to another variation, not even the cook's own", async () => {
     const mine = await addVariation(ada)
+    const alsoMine = await addVariation(ada)
     const theirs = await addVariation(ben)
     await addRecipe(ada, mine)
+    for (const target of [alsoMine, theirs]) {
+      await expect(
+        db.as('authenticated', ada, (q) =>
+          q.query('update public.recipes set variation_id = $1 where variation_id = $2', [
+            target,
+            mine,
+          ]),
+        ),
+      ).rejects.toThrow(/cannot be moved/)
+    }
+  })
+
+  it("can't be overwritten by someone else's upsert or written when signed out", async () => {
+    const variationId = await addVariation(ada)
+    await addRecipe(ada, variationId)
     await expect(
-      db.as('authenticated', ada, (q) =>
-        q.query('update public.recipes set variation_id = $1 where variation_id = $2', [
-          theirs,
-          mine,
+      db.as('authenticated', ben, (q) =>
+        q.query(
+          `insert into public.recipes (variation_id, steps) values ($1, '{hacked}')
+           on conflict (variation_id) do update set steps = excluded.steps`,
+          [variationId],
+        ),
+      ),
+    ).rejects.toThrow(/foreign key|row-level security/)
+    await expect(
+      db.as('anon', null, (q) =>
+        q.query('insert into public.recipes (variation_id, owner_id) values ($1, $2)', [
+          variationId,
+          ada,
         ]),
       ),
-    ).rejects.toThrow(/foreign key/)
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it("doesn't let the cook rewrite the owner or timestamps", async () => {
+    const variationId = await addVariation(ada)
+    await addRecipe(ada, variationId)
+    for (const sql of [
+      'update public.recipes set owner_id = $2 where variation_id = $1',
+      "update public.recipes set created_at = '2000-01-01' where variation_id = $1 and $2::uuid is not null",
+    ]) {
+      await expect(
+        db.as('authenticated', ada, (q) => q.query(sql, [variationId, ben])),
+      ).rejects.toThrow(/permission denied/)
+    }
+  })
+
+  it('accepts empty lists and lines right at the limits', async () => {
+    const variationId = await addVariation(ada)
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query('insert into public.recipes (variation_id) values ($1)', [variationId])
+      await q.query(
+        'update public.recipes set ingredients = $2, steps = $3 where variation_id = $1',
+        [variationId, Array.from({ length: 100 }, () => 'x'.repeat(300)), ['y'.repeat(2000)]],
+      )
+      return (
+        await q.query(
+          'select cardinality(ingredients) as n, char_length(steps[1]) as len from public.recipes where variation_id = $1',
+          [variationId],
+        )
+      ).rows
+    })
+    expect(rows).toEqual([{ n: 100, len: 2000 }])
   })
 
   it('rejects blank, overlong or too many lines and odd numbers', async () => {
     const variationId = await addVariation(ada)
-    const bad: [string, unknown][] = [
-      ['ingredients', ['ok', '   ']],
-      ['ingredients', ['x'.repeat(301)]],
-      ['ingredients', Array.from({ length: 101 }, () => 'salt')],
-      ['steps', ['ok', null]],
-      ['steps', [['nested'], ['array']]],
-      ['servings', 0],
-      ['total_minutes', 0],
+    const bad: [string, unknown, string][] = [
+      ['ingredients', ['ok', '   '], 'recipes_ingredients_valid'],
+      ['ingredients', ['x'.repeat(301)], 'recipes_ingredients_valid'],
+      ['ingredients', Array.from({ length: 101 }, () => 'salt'), 'recipes_ingredients_valid'],
+      ['ingredients', ['two\nlines'], 'recipes_ingredients_valid'],
+      ['ingredients', '[5:5]={a}', 'recipes_ingredients_valid'],
+      ['steps', ['ok', null], 'recipes_steps_valid'],
+      ['steps', [['nested'], ['array']], 'recipes_steps_valid'],
+      ['steps', ['y'.repeat(2001)], 'recipes_steps_valid'],
+      ['servings', 0, 'recipes_servings_range'],
+      ['total_minutes', 0, 'recipes_total_minutes_range'],
     ]
-    for (const [column, value] of bad) {
+    for (const [column, value, constraint] of bad) {
       await expect(
         db.as('authenticated', ada, (q) =>
           q.query(`insert into public.recipes (variation_id, ${column}) values ($1, $2)`, [
@@ -150,7 +209,7 @@ describe('recipes', () => {
             value,
           ]),
         ),
-      ).rejects.toThrow(/recipes_/)
+      ).rejects.toThrow(constraint)
     }
   })
 

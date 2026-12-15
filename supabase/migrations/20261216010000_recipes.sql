@@ -5,9 +5,14 @@
 -- history shows how the recipe changed. Lists are stored as text arrays so the
 -- app can save the whole recipe in one write and reorder lines freely.
 -- Borrowing someone's recipe copies their lists into your own variation.
+-- Lines have no ids of their own, so comments (T-14) attach to a whole recipe,
+-- not to single lines.
 
--- True when every line is non-blank and at most max_len characters, and the
--- list has at most max_lines lines. An empty list is fine.
+-- True when the list is a plain one-dimensional array starting at 1 with at
+-- most max_lines lines, and every line is non-blank, has no line breaks and is
+-- at most max_len characters. An empty list is fine.
+-- EXECUTE stays granted to everyone: the CHECK constraints below run it as the
+-- person writing the row, so revoking it would block every recipe save.
 create function public.recipe_lines_valid(lines text[], max_lines integer, max_len integer)
 returns boolean
 language sql
@@ -15,10 +20,14 @@ immutable
 set search_path = ''
 as $$
   select coalesce(array_ndims(lines), 1) = 1
+    and coalesce(array_lower(lines, 1), 1) = 1
     and coalesce(cardinality(lines), 0) <= max_lines
     and not exists (
       select 1 from unnest(lines) as line
-      where line is null or line !~ '\S' or char_length(line) > max_len
+      where line is null
+        or line !~ '\S'
+        or line ~ '[\r\n]'
+        or char_length(line) > max_len
     );
 $$;
 
@@ -57,10 +66,32 @@ grant select on public.recipes to anon, authenticated;
 grant all on public.recipes to service_role;
 grant insert (variation_id, owner_id, ingredients, steps, servings, total_minutes), delete
   on public.recipes to authenticated;
--- variation_id is in the update grant only so supabase-js upsert works; the
--- composite foreign key keeps it on one of the owner's own variations.
+-- variation_id is in the update grant only so supabase-js upsert works (it
+-- sets every column it sends); the trigger below stops it from changing.
+-- owner_id is not, so leave it out of upserts: it defaults to the caller.
 grant update (variation_id, ingredients, steps, servings, total_minutes)
   on public.recipes to authenticated;
+
+-- A recipe belongs to one variation for good: moving it would rewrite the
+-- version history and detach it from that version's posts and scores.
+create function public.keep_recipe_variation() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.variation_id is distinct from old.variation_id then
+    raise exception 'a recipe cannot be moved to another variation'
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.keep_recipe_variation() from public, anon, authenticated;
+
+create trigger recipes_keep_variation
+  before update on public.recipes
+  for each row execute function public.keep_recipe_variation();
 
 create policy "Recipes are public" on public.recipes for select to anon, authenticated
   using (true);
