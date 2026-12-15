@@ -580,6 +580,27 @@ describe('saving comparisons and reranking', () => {
     ).toEqual({ error: 'Couldn’t save your answers. Try again.' })
   })
 
+  it('takes back answers from the round being redone that weren’t given again', async () => {
+    const THIRD = '00000000-0000-0000-0000-00000000000c'
+    const { client, queries } = fakeClient({})
+    const result = await supabaseData(client).saveComparisons(
+      NEW,
+      [{ otherVariationId: OLD, newWasBetter: true }],
+      [OLD, THIRD],
+    )
+    expect(result).toEqual({ error: null })
+    expect(queries.map((q) => q.table)).toEqual(['comparisons', 'comparisons'])
+    expect(queries[1].calls).toEqual([
+      ['delete', []],
+      ['or', [`variation_a_id.eq.${NEW},variation_b_id.eq.${NEW}`]],
+      ['or', [`variation_a_id.in.(${THIRD}),variation_b_id.in.(${THIRD})`]],
+    ])
+    expect(await supabaseData(client).saveComparisons(NEW, [], ['x),id.neq.(y'])).toEqual({
+      error: 'Couldn’t save your answers. Try again.',
+    })
+    expect(queries).toHaveLength(2)
+  })
+
   function withSession(client: SupabaseClient, token: string | null) {
     Object.assign(client, {
       auth: {

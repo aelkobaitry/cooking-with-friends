@@ -90,7 +90,7 @@ describe('adding a dish', () => {
     expect(
       await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
     ).toBeInTheDocument()
-    expect(data.saveComparisons).toHaveBeenCalledWith('variation-post-1', [])
+    expect(data.saveComparisons).toHaveBeenCalledWith('variation-post-1', [], [])
     expect(state.reranked).toEqual(['mains'])
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview-1')
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview-2')

@@ -140,11 +140,14 @@ export interface DataBackend {
   ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
   /**
    * Saves your "which was better?" answers for one version of a dish. A pair
-   * answered before gets the new answer; other earlier answers stay.
+   * answered before gets the new answer; other earlier answers stay, except
+   * those listed in `replacing` (a redo) that weren't answered again.
    */
   saveComparisons(
     variationId: string,
     answers: { otherVariationId: string; newWasBetter: boolean }[],
+    /** Versions it was compared with earlier in this round of asking; answers against those that weren't asked again are removed. */
+    replacing?: string[],
   ): Promise<{ error: string | null }>
   /** Rebuilds your ranked scores in a category from your answers (POST /api/rank). */
   rerank(category: string): Promise<{ error: string | null }>
@@ -555,22 +558,39 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       return { error: null, postId }
     },
 
-    async saveComparisons(variationId, answers) {
+    async saveComparisons(variationId, answers, replacing = []) {
       const failed = { error: 'Couldn’t save your answers. Try again.' }
-      if (answers.length === 0) return { error: null }
+      const answered = new Set(answers.map((a) => a.otherVariationId))
+      const stale = replacing.filter((id) => !answered.has(id))
+      // The ids go into a filter below, so only real ids get that far.
+      if (![variationId, ...stale].every((id) => UUID.test(id))) return failed
       // owner_id and category are filled in by the database; it also puts each
       // pair in a fixed order, so answering the same pair again replaces the
-      // old answer. Answers against dishes not asked this time stay: other
-      // dishes may have been placed by them.
-      const { error } = await client.from('comparisons').upsert(
-        answers.map(({ otherVariationId, newWasBetter }) => ({
-          variation_a_id: variationId,
-          variation_b_id: otherVariationId,
-          better_variation_id: newWasBetter ? variationId : otherVariationId,
-        })),
-        { onConflict: 'owner_id,variation_a_id,variation_b_id' },
-      )
-      return error ? failed : { error: null }
+      // old answer. Answers from earlier visits stay: other dishes may have
+      // been placed by them.
+      if (answers.length > 0) {
+        const { error } = await client.from('comparisons').upsert(
+          answers.map(({ otherVariationId, newWasBetter }) => ({
+            variation_a_id: variationId,
+            variation_b_id: otherVariationId,
+            better_variation_id: newWasBetter ? variationId : otherVariationId,
+          })),
+          { onConflict: 'owner_id,variation_a_id,variation_b_id' },
+        )
+        if (error) return failed
+      }
+      // A redo that didn't ask about a dish again takes back that answer, so
+      // it can't contradict the new ones.
+      if (stale.length > 0) {
+        const list = stale.join(',')
+        const { error } = await client
+          .from('comparisons')
+          .delete()
+          .or(`variation_a_id.eq.${variationId},variation_b_id.eq.${variationId}`)
+          .or(`variation_a_id.in.(${list}),variation_b_id.in.(${list})`)
+        if (error) return failed
+      }
+      return { error: null }
     },
 
     async rerank(category) {

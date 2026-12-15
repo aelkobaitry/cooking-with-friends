@@ -1552,3 +1552,10 @@ a.rank-row:hover {
   flex-direction: column;
   gap: 10px;
 }
+
+/* Focus moved here by the page, not by the reader: no ring on these. */
+.rank-question:focus,
+.rank-result-title:focus,
+.rank-focus:focus {
+  outline: none;
+}

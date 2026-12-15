@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -100,6 +100,7 @@ type Saving =
   | { status: 'asking' }
   | { status: 'saving' }
   | { status: 'error'; answers: Answer[] }
+  | { status: 'gone' }
   | { status: 'done'; post: PostDetail; dishes: RankedDish[] }
 
 function Ranker({
@@ -116,6 +117,8 @@ function Ranker({
   // A redo starts a fresh round; nothing is saved until it's finished.
   const [round, setRound] = useState(0)
   const busy = useRef(false)
+  // The dishes answered about in this visit's last saved round. A redo replaces them.
+  const savedRound = useRef<string[]>([])
 
   // Runs once per finished round, from the last answer (an event), never
   // from rendering, so nothing is saved twice.
@@ -125,12 +128,13 @@ function Ranker({
       busy.current = true
       setSaving({ status: 'saving' })
       try {
-        const saved = await data.saveComparisons(post.variationId, answers)
+        const saved = await data.saveComparisons(post.variationId, answers, savedRound.current)
         if (saved.error) throw new Error(saved.error)
+        savedRound.current = answers.map((a) => a.otherVariationId)
         const ranked = await data.rerank(post.dish.category)
         if (ranked.error) throw new Error(ranked.error)
         const fresh = await loadPostAndDishes(data, post.id)
-        setSaving({ status: 'done', post: fresh?.post ?? post, dishes: fresh?.dishes ?? [] })
+        setSaving(fresh ? { status: 'done', ...fresh } : { status: 'gone' })
       } catch (error) {
         console.error(error)
         setSaving({ status: 'error', answers })
@@ -142,7 +146,7 @@ function Ranker({
   )
 
   // With nothing to compare against there are no questions: save straight away.
-  // The ref keeps StrictMode's second effect run from saving again.
+  // StrictMode runs this twice; the ref (and busy) keep it to one save.
   const started = useRef(false)
   useEffect(() => {
     if (started.current || opponents.length > 0) return
@@ -166,13 +170,23 @@ function Ranker({
         opponents={opponents}
         data={data}
         onFinish={(answers) => void finish(answers)}
+        focusQuestion={round > 0}
       />
     )
   } else if (saving.status === 'error') {
     body = (
-      <div className="rank-body">
+      <FocusOnShow>
         <Retry message="Couldn’t update your rankings." retry={() => void finish(saving.answers)} />
-      </div>
+      </FocusOnShow>
+    )
+  } else if (saving.status === 'gone') {
+    body = (
+      <FocusOnShow>
+        <p className="muted">
+          This dish isn’t here any more. It may have been deleted.{' '}
+          <Link to="/profile">Go to your profile</Link>
+        </p>
+      </FocusOnShow>
     )
   } else if (saving.status === 'done') {
     body = (
@@ -220,18 +234,36 @@ function Ranker({
   )
 }
 
+/** A block that takes focus when it appears, after the button that led to it is gone. */
+function FocusOnShow({ children }: { children: ReactNode }) {
+  const block = useRef<HTMLDivElement>(null)
+  useEffect(() => block.current?.focus(), [])
+  return (
+    <div className="rank-body rank-focus" ref={block} tabIndex={-1}>
+      {children}
+    </div>
+  )
+}
+
 function Questions({
   post,
   opponents,
   data,
   onFinish,
+  focusQuestion,
 }: {
   post: PostDetail
   opponents: Opponent[]
   data: DataBackend
   onFinish: (answers: Answer[]) => void
+  /** On a redo the button pressed is gone, so focus moves to the question. */
+  focusQuestion: boolean
 }) {
   const [state, setState] = useState(() => startComparing(opponents))
+  const question = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (focusQuestion) question.current?.focus()
+  }, [focusQuestion])
   const opponent = nextOpponent(state)
   if (!opponent) return null
 
@@ -264,7 +296,9 @@ function Questions({
       <p className="visually-hidden" aria-live="polite">
         {state.asked > 0 && `Comparison ${step} of ${total}: ${post.dish.name} or ${opponent.name}`}
       </p>
-      <h1 className="rank-question">Which was better?</h1>
+      <h1 className="rank-question" ref={question} tabIndex={-1}>
+        Which was better?
+      </h1>
       <div className="rank-picks">
         <PickButton
           name={post.dish.name}

@@ -320,6 +320,33 @@ describe('comparisons', () => {
       },
     ])
   })
+  it("takes back a redone round's answer with the app's filter, leaving others", async () => {
+    const mine = await addVariation(ada)
+    const [x, y, z] = [await addVariation(ada), await addVariation(ada), await addVariation(ada)]
+    const remaining = await db.as('authenticated', ada, async (q) => {
+      for (const other of [x, y, z]) {
+        const [a, b] = ordered(mine, other)
+        await q.query(insertComparison, ['mains', a, b, mine])
+      }
+      // Another pair, not involving this version, that must stay.
+      const [a, b] = ordered(x, y)
+      await q.query(insertComparison, ['mains', a, b, x])
+      // What PostgREST runs for data.ts saveComparisons with replacing [y]:
+      // or=(a.eq.mine,b.eq.mine) and or=(a.in.(y),b.in.(y)).
+      await q.query(
+        `delete from public.comparisons
+         where (variation_a_id = $1 or variation_b_id = $1)
+           and (variation_a_id = any($2) or variation_b_id = any($2))`,
+        [mine, [y]],
+      )
+      return (await q.query('select variation_a_id, variation_b_id from public.comparisons')).rows
+        .map((r) => [r.variation_a_id, r.variation_b_id].sort().join('/'))
+        .sort()
+    })
+    expect(remaining).toEqual(
+      [ordered(mine, x), ordered(mine, z), ordered(x, y)].map((p) => p.join('/')).sort(),
+    )
+  })
 })
 
 describe('variation scores', () => {

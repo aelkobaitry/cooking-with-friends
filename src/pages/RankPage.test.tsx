@@ -104,10 +104,14 @@ describe('ranking a new dish', () => {
     expect(screen.getByText('It’s just below Short rib ragù.')).toBeInTheDocument()
     expect(screen.getByText('8.8')).toBeInTheDocument()
     expect(screen.getByText('From your rankings')).toBeInTheDocument()
-    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [
-      { otherVariationId: 'v-ris', newWasBetter: true },
-      { otherVariationId: 'v-rib', newWasBetter: false },
-    ])
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-ris', newWasBetter: true },
+        { otherVariationId: 'v-rib', newWasBetter: false },
+      ],
+      [],
+    )
     expect(state.reranked).toEqual(['mains'])
     expect(screen.getByRole('link', { name: 'See your dish' })).toHaveAttribute('href', '/p/p-new')
   })
@@ -124,10 +128,14 @@ describe('ranking a new dish', () => {
     await user.click(pick('Shakshuka'))
 
     await screen.findByRole('heading', { name: '#2 in your mains' })
-    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [
-      { otherVariationId: 'v-taco', newWasBetter: true },
-      { otherVariationId: 'v-rib', newWasBetter: true },
-    ])
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-taco', newWasBetter: true },
+        { otherVariationId: 'v-rib', newWasBetter: true },
+      ],
+      [],
+    )
   })
 
   it('starts over on Redo comparisons', async () => {
@@ -139,15 +147,21 @@ describe('ranking a new dish', () => {
 
     await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
     expect(screen.getByText('Comparison 1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Which was better?' })).toHaveFocus()
     // Asked with the scores as they are now, after the first ranking.
     expect(pick('Mushroom risotto')).toHaveTextContent('Your #3 · 8.1')
     await user.click(pick('Mushroom risotto'))
     await user.click(pick('Shakshuka'))
     await screen.findByRole('heading', { name: '#2 in your mains' })
-    expect(data.saveComparisons).toHaveBeenLastCalledWith('v-new', [
-      { otherVariationId: 'v-ris', newWasBetter: false },
-      { otherVariationId: 'v-taco', newWasBetter: true },
-    ])
+    // The first round's answers are replaced: rib, not asked again, is taken back.
+    expect(data.saveComparisons).toHaveBeenLastCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-ris', newWasBetter: false },
+        { otherVariationId: 'v-taco', newWasBetter: true },
+      ],
+      ['v-ris', 'v-rib'],
+    )
   })
 
   it('goes straight to the result when there’s nothing to compare with', async () => {
@@ -164,7 +178,7 @@ describe('ranking a new dish', () => {
     expect(screen.getByText('It’s the first dish in your mains.')).toBeInTheDocument()
     expect(screen.queryByText('Which was better?')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Redo comparisons' })).not.toBeInTheDocument()
-    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [])
+    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [], [])
   })
 
   it('says when the dish has no place yet', async () => {
@@ -193,10 +207,15 @@ describe('ranking a new dish', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: '#2 in your mains' })).toBeInTheDocument()
     expect(data.saveComparisons).toHaveBeenCalledTimes(2)
-    expect(data.saveComparisons).toHaveBeenLastCalledWith('v-new', [
-      { otherVariationId: 'v-ris', newWasBetter: true },
-      { otherVariationId: 'v-rib', newWasBetter: true },
-    ])
+    // The first try saved the answers, so the retry replaces those same ones.
+    expect(data.saveComparisons).toHaveBeenLastCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-ris', newWasBetter: true },
+        { otherVariationId: 'v-rib', newWasBetter: true },
+      ],
+      ['v-ris', 'v-rib'],
+    )
   })
 
   it('is only for the cook', async () => {
@@ -231,7 +250,7 @@ describe('ranking a new dish', () => {
       await user.click(screen.getByRole('button', { name: 'Too close to call' }))
     }
     expect(await screen.findByRole('heading', { name: 'Not ranked yet' })).toBeInTheDocument()
-    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [])
+    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [], [])
   })
 
   it('offers to try again when the answers can’t be saved', async () => {
@@ -242,6 +261,7 @@ describe('ranking a new dish', () => {
     await user.click(pick('Shakshuka'))
     await user.click(pick('Shakshuka'))
     expect(await screen.findByText('Couldn’t update your rankings.')).toBeInTheDocument()
+    expect(screen.getByText('Couldn’t update your rankings.').closest('.rank-focus')).toHaveFocus()
     expect(data.rerank).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: '#2 in your mains' })).toBeInTheDocument()
@@ -252,5 +272,13 @@ describe('ranking a new dish', () => {
     await screen.findByRole('heading', { name: 'Which was better?' })
     await user.dblClick(pick('Shakshuka'))
     expect(screen.getByText('Comparison 2 of 2')).toBeInTheDocument()
+  })
+  it('says so when the dish is deleted while it’s being ranked', async () => {
+    const { data, state } = setup('/rank', { dishes: {} })
+    data.rerank.mockImplementation(async () => {
+      state.postDetails = []
+      return { error: null }
+    })
+    expect(await screen.findByText(/This dish isn’t here any more\./)).toBeInTheDocument()
   })
 })
