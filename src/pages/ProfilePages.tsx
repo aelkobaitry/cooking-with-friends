@@ -516,8 +516,15 @@ function EditProfileForm({
   }
 
   function pickAvatar(file: File | undefined) {
-    if (!file) return
-    const problem = photoProblem(file)
+    // No file (the picker was cancelled) clears the choice, and any error with it,
+    // so a picture that couldn't be opened never blocks saving the other details.
+    const problem = file ? photoProblem(file) : null
+    if (!file) {
+      setAvatar(null)
+      setPreview(null)
+      setErrors((current) => ({ ...current, avatar: undefined }))
+      return
+    }
     if (problem) {
       setAvatar(null)
       setPreview(null)

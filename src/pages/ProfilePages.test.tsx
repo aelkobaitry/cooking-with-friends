@@ -283,6 +283,14 @@ describe('editing your profile', () => {
     expect(input).toHaveAccessibleDescription(/Couldn’t open that picture/)
     expect(data.saveProfile).not.toHaveBeenCalled()
     expect(data.saveAvatar).not.toHaveBeenCalled()
+
+    // Clearing the picker lets the other details save without a picture.
+    await user.upload(input, [])
+    expect(input).not.toHaveAccessibleDescription(/Couldn’t open that picture/)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('heading', { name: 'Ada Lovelace', level: 1 })
+    expect(data.saveProfile).toHaveBeenCalled()
+    expect(data.saveAvatar).not.toHaveBeenCalled()
   })
 
   it('refuses a file that isn’t a photo', async () => {
