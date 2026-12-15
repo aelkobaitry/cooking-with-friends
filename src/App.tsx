@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router'
 import { Layout } from './components/Layout'
 import {
   AddPage,
@@ -9,28 +9,29 @@ import {
   ProfilePage,
 } from './pages/Placeholder'
 
-/** Every screen's address. Tests render these inside a MemoryRouter. */
-export function AppRoutes() {
-  return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<FeedPage />} />
-        <Route path="add" element={<AddPage />} />
-        <Route path="profile" element={<MyProfilePage />} />
-        <Route path="u/:username" element={<ProfilePage />} />
-        <Route path="p/:postId" element={<PostPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
-  )
-}
+/**
+ * Every screen's address. Screens with the tab bar sit inside Layout; screens
+ * without it (like sign-in, T-17) go alongside it. Tests render these with
+ * createMemoryRouter.
+ */
+export const routes: RouteObject[] = [
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <FeedPage /> },
+      { path: 'add', element: <AddPage /> },
+      { path: 'profile', element: <MyProfilePage /> },
+      { path: 'u/:username', element: <ProfilePage /> },
+      { path: 'p/:postId', element: <PostPage /> },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+]
+
+const router = createBrowserRouter(routes)
 
 function App() {
-  return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
-  )
+  return <RouterProvider router={router} />
 }
 
 export default App

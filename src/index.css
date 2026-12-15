@@ -28,17 +28,48 @@
   -webkit-font-smoothing: antialiased;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+html {
+  /* Keep focused items clear of the tab bar when tabbing down a page. */
+  scroll-padding-bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom) + 8px);
 }
 
 body {
   margin: 0;
 }
 
+/* Links in text are underlined so they don't rely on colour alone; links that
+   look like controls (tabs, chips, buttons) turn it off. */
 a {
   color: var(--tomato);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.app-name,
+.tab,
+.tab-add,
+.chip,
+.button,
+.skip-link {
   text-decoration: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 a:hover {
@@ -125,6 +156,7 @@ button {
   align-items: center;
   border-top: 1px solid var(--line);
   background: var(--card);
+  z-index: 5;
 }
 
 .tab {

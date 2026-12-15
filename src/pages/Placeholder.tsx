@@ -2,10 +2,20 @@ import { Link, useParams } from 'react-router'
 import type { ReactNode } from 'react'
 
 /** A screen that later tasks fill in. Keeps routes and the title in place meanwhile. */
-function Screen({ title, children }: { title: string; children: ReactNode }) {
+function Screen({
+  title,
+  hideTitle = false,
+  children,
+}: {
+  title: string
+  /** Keep the heading for screen readers only, where the design shows none. */
+  hideTitle?: boolean
+  children: ReactNode
+}) {
   return (
     <section className="screen">
-      <h1 className="screen-title">{title}</h1>
+      <title>{`${title} · Cooking with Friends`}</title>
+      <h1 className={hideTitle ? 'visually-hidden' : 'screen-title'}>{title}</h1>
       {children}
     </section>
   )
@@ -13,7 +23,7 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
 
 export function FeedPage() {
   return (
-    <Screen title="Feed">
+    <Screen title="Feed" hideTitle>
       <p className="muted">Dishes from people you follow will show here, newest first.</p>
     </Screen>
   )
