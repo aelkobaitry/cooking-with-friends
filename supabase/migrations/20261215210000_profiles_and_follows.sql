@@ -13,19 +13,26 @@ begin
 end;
 $$;
 
+revoke execute on function public.set_updated_at() from public, anon, authenticated;
+
 -- profiles ---------------------------------------------------------------
 
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   -- Lowercase handle used in profile URLs, e.g. /@theo_park.
+  -- Needs at least one letter or digit, so '___' is not a username.
   username text not null unique
-    constraint profiles_username_format check (username ~ '^[a-z0-9_]{3,30}$'),
+    constraint profiles_username_format
+      check (username ~ '^[a-z0-9_]{3,30}$' and username ~ '[a-z0-9]'),
   display_name text not null
-    constraint profiles_display_name_length check (char_length(btrim(display_name)) between 1 and 60),
+    constraint profiles_display_name_length
+      check (char_length(display_name) between 1 and 60 and display_name ~ '\S'),
   bio text
     constraint profiles_bio_length check (char_length(bio) <= 280),
-  -- Path of the avatar image in storage, if any.
-  avatar_path text,
+  -- Path of the avatar image in storage, if any. Must sit in the owner's
+  -- own folder (<user id>/...), so nobody can point at someone else's file.
+  avatar_path text
+    constraint profiles_avatar_in_own_folder check (avatar_path like id::text || '/%'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -37,6 +44,13 @@ create trigger profiles_set_updated_at
   for each row execute function public.set_updated_at();
 
 alter table public.profiles enable row level security;
+
+-- Explicit grants, so the API works whether or not the project exposes new
+-- tables automatically, and so nobody can rewrite id or the timestamps.
+revoke all on public.profiles from anon, authenticated;
+grant select on public.profiles to anon, authenticated;
+grant insert (id, username, display_name, bio, avatar_path) on public.profiles to authenticated;
+grant update (username, display_name, bio, avatar_path) on public.profiles to authenticated;
 
 create policy "Profiles are public"
   on public.profiles for select
@@ -72,6 +86,10 @@ comment on table public.follows is 'follower_id follows followee_id.';
 create index follows_followee_id_idx on public.follows (followee_id);
 
 alter table public.follows enable row level security;
+
+revoke all on public.follows from anon, authenticated;
+grant select on public.follows to anon, authenticated;
+grant insert (follower_id, followee_id), delete on public.follows to authenticated;
 
 create policy "Follows are public"
   on public.follows for select

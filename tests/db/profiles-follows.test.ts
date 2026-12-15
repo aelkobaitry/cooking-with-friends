@@ -4,6 +4,7 @@ import { createTestDatabase, type TestDatabase } from './harness.ts'
 let db: TestDatabase
 let ada: string
 let ben: string
+let cy: string
 
 async function addProfile(id: string, username: string) {
   await db.client.query(
@@ -16,8 +17,10 @@ beforeAll(async () => {
   db = await createTestDatabase()
   ada = await db.createUser('ada@example.com')
   ben = await db.createUser('ben@example.com')
+  cy = await db.createUser('cy@example.com')
   await addProfile(ada, 'ada')
   await addProfile(ben, 'ben')
+  await addProfile(cy, 'cy_1')
 })
 
 afterAll(async () => {
@@ -27,7 +30,18 @@ afterAll(async () => {
 describe('profiles', () => {
   it('can be read by anyone, signed in or not', async () => {
     const anon = await db.as('anon', null, (q) => q.query('select username from public.profiles'))
-    expect(anon.rows.map((r) => r.username).sort()).toEqual(['ada', 'ben'])
+    expect(anon.rows.map((r) => r.username).sort()).toEqual(['ada', 'ben', 'cy_1'])
+  })
+
+  it('can be created by a signed-in user for themselves', async () => {
+    const dee = await db.createUser('dee@example.com')
+    const res = await db.as('authenticated', dee, (q) =>
+      q.query(
+        "insert into public.profiles (id, username, display_name) values ($1, 'dee', 'Dee') returning username",
+        [dee],
+      ),
+    )
+    expect(res.rows).toEqual([{ username: 'dee' }])
   })
 
   it('can be edited by their owner', async () => {
@@ -50,7 +64,7 @@ describe('profiles', () => {
       db.as('authenticated', ada, (q) =>
         q.query('update public.profiles set id = $1 where id = $2', [stranger, ada]),
       ),
-    ).rejects.toThrow(/row-level security/)
+    ).rejects.toThrow(/permission denied|row-level security/)
   })
 
   it("can't be created for someone else", async () => {
@@ -66,14 +80,72 @@ describe('profiles', () => {
   })
 
   it("can't be created or edited when signed out", async () => {
-    const res = await db.as('anon', null, (q) =>
-      q.query("update public.profiles set bio = 'x' where id = $1", [ada]),
+    const eve = await db.createUser('eve@example.com')
+    await expect(
+      db.as('anon', null, (q) =>
+        q.query(
+          "insert into public.profiles (id, username, display_name) values ($1, 'eve', 'Eve')",
+          [eve],
+        ),
+      ),
+    ).rejects.toThrow(/permission denied|row-level security/)
+    await expect(
+      db.as('anon', null, (q) =>
+        q.query("update public.profiles set bio = 'x' where id = $1", [ada]),
+      ),
+    ).rejects.toThrow(/permission denied|row-level security/)
+  })
+
+  it("can't be deleted through the API, even by the owner", async () => {
+    for (const [role, user] of [
+      ['authenticated', ada],
+      ['authenticated', ben],
+      ['anon', null],
+    ] as const) {
+      await expect(
+        db.as(role, user, (q) => q.query('delete from public.profiles where id = $1', [ada])),
+      ).rejects.toThrow(/permission denied/)
+    }
+  })
+
+  it("doesn't let the owner rewrite created_at or updated_at", async () => {
+    await expect(
+      db.as('authenticated', ada, (q) =>
+        q.query("update public.profiles set created_at = '1999-01-01' where id = $1", [ada]),
+      ),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it('rejects blank or padded-out display names', async () => {
+    for (const bad of ['', ' ', '\n\t', 'A' + ' '.repeat(100)]) {
+      await expect(
+        db.as('authenticated', ada, (q) =>
+          q.query('update public.profiles set display_name = $1 where id = $2', [bad, ada]),
+        ),
+      ).rejects.toThrow(/profiles_display_name_length/)
+    }
+  })
+
+  it("only accepts an avatar path in the owner's own folder", async () => {
+    await expect(
+      db.as('authenticated', ada, (q) =>
+        q.query('update public.profiles set avatar_path = $1 where id = $2', [
+          `${ben}/avatar.png`,
+          ada,
+        ]),
+      ),
+    ).rejects.toThrow(/profiles_avatar_in_own_folder/)
+    const res = await db.as('authenticated', ada, (q) =>
+      q.query('update public.profiles set avatar_path = $1 where id = $2 returning avatar_path', [
+        `${ada}/avatar.png`,
+        ada,
+      ]),
     )
-    expect(res.rowCount).toBe(0)
+    expect(res.rows).toEqual([{ avatar_path: `${ada}/avatar.png` }])
   })
 
   it('rejects usernames that are not lowercase letters, digits or underscores', async () => {
-    for (const bad of ['Ada', 'a', 'has space', 'x'.repeat(31)]) {
+    for (const bad of ['Ada', 'a', 'has space', 'x'.repeat(31), '___']) {
       await expect(
         db.as('authenticated', ada, (q) =>
           q.query('update public.profiles set username = $1 where id = $2', [bad, ada]),
@@ -91,11 +163,15 @@ describe('profiles', () => {
   })
 
   it('updates updated_at on change', async () => {
+    await db.client.query("update public.profiles set updated_at = '2000-01-01' where id = $1", [
+      ada,
+    ])
+    // The trigger overwrites any value set directly, so the row now shows the current time.
     const { rows } = await db.client.query(
-      "update public.profiles set display_name = 'Ada L' where id = $1 returning created_at, updated_at",
+      "select updated_at > now() - interval '1 minute' as fresh from public.profiles where id = $1",
       [ada],
     )
-    expect(rows[0].updated_at.getTime()).toBeGreaterThanOrEqual(rows[0].created_at.getTime())
+    expect(rows).toEqual([{ fresh: true }])
   })
 })
 
@@ -140,7 +216,15 @@ describe('follows', () => {
           ben,
         ]),
       ),
-    ).rejects.toThrow(/row-level security/)
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it("doesn't let signed-out visitors unfollow anyone", async () => {
+    await expect(
+      db.as('anon', null, (q) =>
+        q.query('delete from public.follows where follower_id = $1', [ada]),
+      ),
+    ).rejects.toThrow(/permission denied/)
   })
 
   it('only lets the follower unfollow', async () => {
@@ -159,9 +243,10 @@ describe('follows', () => {
   })
 
   it('cannot be edited, only added or removed', async () => {
-    const res = await db.as('authenticated', ben, (q) =>
-      q.query('update public.follows set followee_id = $1 where follower_id = $2', [ben, ben]),
-    )
-    expect(res.rowCount).toBe(0)
+    await expect(
+      db.as('authenticated', ben, (q) =>
+        q.query('update public.follows set followee_id = $1 where follower_id = $2', [cy, ben]),
+      ),
+    ).rejects.toThrow(/permission denied/)
   })
 })
