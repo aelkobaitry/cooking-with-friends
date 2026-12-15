@@ -68,7 +68,10 @@ describe('adding a dish', () => {
     expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
     await waitFor(() => expect(document.title).toBe('New dish · Cooking with Friends'))
     await fillIn(user)
-    expect(screen.getByRole('img', { name: '1 of 2' })).toHaveAttribute('src', 'blob:preview-1')
+    expect(screen.getByRole('img', { name: '1 of 2' })).toHaveAttribute(
+      'src',
+      'blob:preview-1',
+    )
     await user.click(screen.getByRole('button', { name: 'Post dish' }))
     await waitFor(() => expect(data.createDishPost).toHaveBeenCalled())
     expect(makePostPhotoVersions).toHaveBeenCalledTimes(2)
@@ -146,8 +149,13 @@ describe('adding a dish', () => {
       Array.from({ length: 12 }, (_, n) => photo(`p${n}.jpg`)),
     )
     expect(screen.getAllByRole('button', { name: /Remove photo/ })).toHaveLength(10)
-    expect(screen.queryByLabelText('Add photo')).not.toBeInTheDocument()
+    expect(add).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('You can add up to 10 photos.')).toBeInTheDocument()
+
+    // Removing one at the limit keeps focus in the picker, which works again.
+    await user.click(screen.getByRole('button', { name: 'Remove photo 10' }))
+    expect(add).toHaveFocus()
+    expect(add).not.toHaveAttribute('aria-disabled')
   })
 
   it('says which photo couldn’t be opened, and saves nothing', async () => {

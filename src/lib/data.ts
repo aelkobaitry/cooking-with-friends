@@ -322,6 +322,14 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         p_photos: rows,
       })
       if (error) {
+        // With no database code the request may never have got an answer (a
+        // dropped connection), so the dish may well be saved: keep its photos.
+        if (!error.code) {
+          return {
+            error:
+              'Couldn’t tell whether your dish was saved. Check your profile before posting it again.',
+          }
+        }
         await bucket.remove(uploaded)
         return { error: 'Couldn’t save your dish. Try again.' }
       }

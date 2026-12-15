@@ -15,6 +15,17 @@ describe('toLines and toSteps', () => {
     expect(toLines('  6 eggs \r\n\n 1 onion\n   ')).toEqual(['6 eggs', '1 onion'])
   })
 
+  it('keeps numbers that belong to the step', () => {
+    expect(
+      toSteps('2-3 minutes per side\n1.5 hours later, stir\n1:1 water to rice\n350-375F oven'),
+    ).toEqual([
+      '2-3 minutes per side',
+      '1.5 hours later, stir',
+      '1:1 water to rice',
+      '350-375F oven',
+    ])
+  })
+
   it('drops numbers people type in front of steps', () => {
     expect(toSteps('1. Boil water\n2) Add salt\nStep 3: Stir\n10 - Serve\n2 eggs, beaten')).toEqual(
       ['Boil water', 'Add salt', 'Stir', 'Serve', '2 eggs, beaten'],

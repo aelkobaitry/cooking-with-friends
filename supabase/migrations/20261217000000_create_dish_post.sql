@@ -73,4 +73,4 @@ comment on function public.create_dish_post is
   'Posts a new dish (dish, first version, recipe, post and photos) in one transaction, as the caller.';
 
 revoke execute on function public.create_dish_post from public, anon;
-grant execute on function public.create_dish_post to authenticated, service_role;
+grant execute on function public.create_dish_post to authenticated;

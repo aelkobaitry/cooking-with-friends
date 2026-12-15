@@ -117,7 +117,7 @@ function NewDishForm({
     const files = [...(event.target.files ?? [])]
     // Let the same file be picked again after it's removed.
     event.target.value = ''
-    if (files.length === 0) return
+    if (files.length === 0 || photos.length >= MAX_PHOTOS_PER_POST) return
     const room = MAX_PHOTOS_PER_POST - photos.length
     const problem = files.map(photoProblem).find(Boolean)
     const valid = files.filter((file) => !photoProblem(file))
@@ -190,6 +190,9 @@ function NewDishForm({
         return
       }
       navigate(`/p/${result.postId}`, { replace: true })
+    } catch (error) {
+      console.error(error)
+      setFormError('Couldn’t post your dish. Try again.')
     } finally {
       setBusy(false)
     }
@@ -228,38 +231,42 @@ function NewDishForm({
                 </button>
               </li>
             ))}
-            {!full && (
-              <li>
-                <label className="photo-add">
-                  <input
-                    className="visually-hidden"
-                    type="file"
-                    name="photos"
-                    accept="image/*"
-                    multiple
-                    onChange={pickPhotos}
-                    aria-invalid={errors.photos ? true : undefined}
-                    aria-describedby={[errors.photos && photosErrorId, photosHintId]
-                      .filter(Boolean)
-                      .join(' ')}
-                  />
-                  <svg
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-                    <circle cx="12" cy="13" r="3.5" />
-                  </svg>
-                  Add photo
-                </label>
-              </li>
-            )}
+            {/* Always here, so the photo errors always have a field to focus. At the
+                limit it stays focusable but won't open the picker. */}
+            <li>
+              <label className="photo-add">
+                <input
+                  className="visually-hidden"
+                  type="file"
+                  name="photos"
+                  accept="image/*"
+                  multiple
+                  onChange={pickPhotos}
+                  onClick={(event) => {
+                    if (full) event.preventDefault()
+                  }}
+                  aria-disabled={full || undefined}
+                  aria-invalid={errors.photos ? true : undefined}
+                  aria-describedby={[errors.photos && photosErrorId, photosHintId]
+                    .filter(Boolean)
+                    .join(' ')}
+                />
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                  <circle cx="12" cy="13" r="3.5" />
+                </svg>
+                Add photo
+              </label>
+            </li>
           </ul>
           {errors.photos && (
             <p className="field-error" id={photosErrorId}>

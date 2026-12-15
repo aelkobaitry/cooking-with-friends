@@ -882,3 +882,8 @@ a.rank-row:hover {
 .photo-add:has(input[aria-invalid='true']) {
   border-color: var(--tomato-dark);
 }
+
+.field .photo-add:has(input[aria-disabled='true']) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

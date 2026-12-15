@@ -24,9 +24,13 @@ export function toLines(text: string) {
  * own number rather than showing two.
  */
 export function toSteps(text: string) {
-  return toLines(text)
-    .map((line) => line.replace(/^(?:step\s*)?\d{1,3}\s*[.):-]\s*/i, '').trim())
-    .filter(Boolean)
+  return (
+    toLines(text)
+      // Only a number followed by a separator and a space (or nothing), so "2-3
+      // minutes", "1.5 hours" and "1:1 water to rice" keep their numbers.
+      .map((line) => line.replace(/^(?:step\s*)?\d{1,3}\s*[.):-](?=\s|$)\s*/i, '').trim())
+      .filter(Boolean)
+  )
 }
 
 export interface PostValues {

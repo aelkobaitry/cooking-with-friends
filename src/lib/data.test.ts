@@ -340,6 +340,15 @@ describe('supabaseData', () => {
       expect(rpc).not.toHaveBeenCalled()
     })
 
+    it('keeps the files when it can’t tell whether the save went through', async () => {
+      const { client, bucket } = fakeClient({
+        'rpc:create_dish_post': [{ error: { code: '', message: 'TypeError: Failed to fetch' } }],
+      })
+      const result = await supabaseData(client).createDishPost(ID, post)
+      expect(result.error).toMatch(/Couldn’t tell whether your dish was saved/)
+      expect(bucket('post-photos').remove).not.toHaveBeenCalled()
+    })
+
     it('removes the uploaded files when saving fails', async () => {
       const { client, bucket } = fakeClient({
         'rpc:create_dish_post': [{ error: { code: '23514', message: 'check' } }],
