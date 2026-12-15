@@ -3,7 +3,9 @@ name: Deploy database migrations
 # Applies new migrations in supabase/migrations to the live Supabase project
 # after they merge to main. Skips itself until the project is set up:
 #   - repo variable SUPABASE_PROJECT_ID (the project's reference id)
-#   - repo secrets SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD
+#   - repo secret SUPABASE_ACCESS_TOKEN (a Supabase personal access token)
+# After adding them, run this workflow once by hand (Actions > Deploy database
+# migrations > Run workflow) so migrations already on main are applied.
 
 on:
   push:
@@ -24,15 +26,14 @@ jobs:
     name: Push migrations to Supabase
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
     steps:
       - name: Check the Supabase project is configured
         id: configured
+        env:
+          HAS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+          PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
         run: |
-          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ] && [ -n "$SUPABASE_PROJECT_ID" ]; then
+          if [ "$HAS_TOKEN" = "true" ] && [ -n "$PROJECT_ID" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -42,15 +43,20 @@ jobs:
       - uses: actions/checkout@v5
         if: steps.configured.outputs.ready == 'true'
 
-      - uses: supabase/setup-cli@v1
+      - uses: actions/setup-node@v5
         if: steps.configured.outputs.ready == 'true'
         with:
-          version: latest
+          node-version-file: .nvmrc
+          cache: npm
 
-      - name: Link the project
+      # Uses the Supabase CLI version pinned in package-lock.json.
+      - name: Install dependencies
         if: steps.configured.outputs.ready == 'true'
-        run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
+        run: npm ci
 
       - name: Push migrations
         if: steps.configured.outputs.ready == 'true'
-        run: supabase db push
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
+        run: npx supabase db push --remote="$SUPABASE_PROJECT_ID" --yes

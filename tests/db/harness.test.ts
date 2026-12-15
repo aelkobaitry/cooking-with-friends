@@ -26,6 +26,19 @@ describe('database test harness', () => {
     expect(uid).toEqual({ uid: id, role: 'authenticated' })
   })
 
+  it('runs migrations as a non-superuser, like Supabase', async () => {
+    const { rows } = await db.client.query(
+      "select rolsuper, rolbypassrls from pg_roles where rolname = 'supabase_migrator'",
+    )
+    expect(rows[0]).toEqual({ rolsuper: false, rolbypassrls: true })
+  })
+
+  it('refuses to create users inside as(), where it would run as the test role', async () => {
+    await expect(
+      db.as('authenticated', null, () => db.createUser('x@example.com')),
+    ).rejects.toThrow(/inside as\(\)/)
+  })
+
   it('has no signed-in user for anonymous requests', async () => {
     const uid = await db.as('anon', null, async (q) => {
       const { rows } = await q.query('select auth.uid() as uid')

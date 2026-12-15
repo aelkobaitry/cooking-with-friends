@@ -17,35 +17,65 @@ export function migrationFiles(): string[] {
     .map((f) => join(dir, f))
 }
 
+async function adminQuery(sql: string) {
+  const admin = new pg.Client({ connectionString: ADMIN_URL })
+  await admin.connect()
+  try {
+    await admin.query(sql)
+  } finally {
+    await admin.end()
+  }
+}
+
 /**
  * A throwaway database with the Supabase stand-ins and every migration applied.
- * Call `drop()` when done.
+ * Migrations run as `supabase_migrator`, a non-superuser like Supabase's own
+ * `postgres` role. Call `drop()` when done.
  */
 export async function createTestDatabase() {
   const name = `cwf_test_${randomBytes(6).toString('hex')}`
-  const admin = new pg.Client({ connectionString: ADMIN_URL })
-  await admin.connect()
-  await admin.query(`create database ${name}`)
-  await admin.end()
+  await adminQuery(`create database ${name}`)
 
   const url = new URL(ADMIN_URL)
   url.pathname = `/${name}`
   const client = new pg.Client({ connectionString: url.toString() })
-  await client.connect()
 
-  await client.query(readFileSync(join(ROOT, 'scripts', 'db', 'supabase-stubs.sql'), 'utf8'))
-  for (const file of migrationFiles()) {
-    try {
-      await client.query(readFileSync(file, 'utf8'))
-    } catch (err) {
-      throw new Error(`Migration ${file} failed: ${(err as Error).message}`, { cause: err })
+  const drop = async () => {
+    await client.end().catch(() => {})
+    await adminQuery(`drop database if exists ${name} with (force)`)
+  }
+
+  try {
+    await client.connect()
+    await client.query(readFileSync(join(ROOT, 'scripts', 'db', 'supabase-stubs.sql'), 'utf8'))
+    for (const file of migrationFiles()) {
+      await client.query('set role supabase_migrator')
+      try {
+        await client.query(readFileSync(file, 'utf8'))
+      } catch (err) {
+        throw new Error(`Migration ${file} failed: ${(err as Error).message}`, { cause: err })
+      } finally {
+        await client.query('reset role')
+      }
     }
+  } catch (err) {
+    await drop()
+    throw err
+  }
+
+  let insideAs = false
+  const assertOutsideAs = (what: string) => {
+    if (insideAs)
+      throw new Error(`${what} can't be called inside as(): it would run as the test role`)
   }
 
   return {
+    /** Superuser connection, for setup and checks that should ignore permissions. */
     client,
     /** Run `fn` inside a transaction as the given role and user, then roll it back. */
     async as<T>(role: Role, userId: string | null, fn: (q: pg.Client) => Promise<T>): Promise<T> {
+      assertOutsideAs('as()')
+      insideAs = true
       await client.query('begin')
       try {
         const claims = JSON.stringify(userId ? { sub: userId, role } : { role })
@@ -54,23 +84,27 @@ export async function createTestDatabase() {
         return await fn(client)
       } finally {
         await client.query('rollback')
+        insideAs = false
       }
     },
-    /** Create a user in auth.users (as a superuser) and return its id. */
+    /**
+     * Sign a user up: insert into auth.users as supabase_auth_admin, the way
+     * Supabase Auth does, so sign-up triggers run with the same rights.
+     */
     async createUser(email: string, meta: Record<string, unknown> = {}): Promise<string> {
-      const { rows } = await client.query<{ id: string }>(
-        'insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id',
-        [email, meta],
-      )
-      return rows[0].id
+      assertOutsideAs('createUser()')
+      await client.query('set role supabase_auth_admin')
+      try {
+        const { rows } = await client.query<{ id: string }>(
+          'insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id',
+          [email, meta],
+        )
+        return rows[0].id
+      } finally {
+        await client.query('reset role')
+      }
     },
-    async drop() {
-      await client.end()
-      const a = new pg.Client({ connectionString: ADMIN_URL })
-      await a.connect()
-      await a.query(`drop database if exists ${name} with (force)`)
-      await a.end()
-    },
+    drop,
   }
 }
 

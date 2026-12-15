@@ -66,11 +66,11 @@ The database lives in Supabase. Everything about its shape is kept in the repo:
 
 ### Testing migrations
 
-`npm run test:db` creates a throwaway Postgres database, applies small stand-ins for Supabase's `auth` and `storage` schemas (`scripts/db/supabase-stubs.sql`), applies every migration, and runs the tests in `tests/db/`, including row-level security checks done as a signed-in user. It needs a Postgres server; set `DATABASE_URL` if yours isn't `postgres://postgres:postgres@localhost:5432/postgres`. CI runs it against Postgres 17 on every pull request.
+`npm run test:db` creates a throwaway Postgres database, applies small stand-ins for Supabase's `auth` and `storage` schemas (`scripts/db/supabase-stubs.sql`), applies every migration, and runs the tests in `tests/db/`, including row-level security checks done as a signed-in user. The stand-ins copy Supabase's permissions: migrations run as a non-superuser, `auth` and `storage` belong to their own admin roles, and sign-ups insert into `auth.users` as Supabase Auth does, so a migration or sign-up trigger that would fail on Supabase fails here too. It needs a Postgres server; set `DATABASE_URL` if yours isn't `postgres://postgres:postgres@localhost:5432/postgres`. CI runs it against Postgres 17 on every pull request.
 
 ### Deploying migrations
 
-`.github/workflows/deploy-database.yml` pushes new migrations to the live project after they merge to `main`. It stays idle until the repo has the variable `SUPABASE_PROJECT_ID` and the secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` (GitHub > Settings > Secrets and variables > Actions).
+`.github/workflows/deploy-database.yml` pushes new migrations to the live project after they merge to `main`, using the Supabase CLI version pinned in `package-lock.json`. It stays idle until the repo has the variable `SUPABASE_PROJECT_ID` and the secret `SUPABASE_ACCESS_TOKEN` (GitHub > Settings > Secrets and variables > Actions). After adding them, run the workflow once by hand (Actions > Deploy database migrations > Run workflow) so the migrations already on `main` are applied.
 
 ## Status
 
