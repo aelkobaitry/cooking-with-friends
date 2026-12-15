@@ -121,6 +121,23 @@ describe('signing in', () => {
     expect(router.state.location.search).toBe('?tab=x')
   })
 
+  it.each([
+    ['/#access_token=x&type=signup', '/', true],
+    ['/add#comments', '/add#comments', false],
+    ['/add?q=a%20b&flag', '/add?q=a%20b&flag', false],
+  ])('after %s, goes back to %s (link notice: %s)', async (start, back, notice) => {
+    const user = userEvent.setup()
+    const { router } = renderApp(start, fakeAuth().backend)
+    await screen.findByRole('heading', { name: 'Sign in', level: 1 })
+    expect(screen.queryByText(/That email link didn’t work/) !== null).toBe(notice)
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Password'), 'bakes4ever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/sign-in'))
+    const { pathname, search, hash } = router.state.location
+    expect(pathname + search + hash).toBe(back)
+  })
+
   it('announces the empty-form message again on each try', async () => {
     const user = userEvent.setup()
     renderApp('/sign-in', fakeAuth().backend)

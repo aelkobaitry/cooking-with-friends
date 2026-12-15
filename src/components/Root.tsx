@@ -43,14 +43,15 @@ export function RequireAuth() {
     // A link with tokens that still left them signed out counts as failed too.
     const hash = new URLSearchParams(location.hash.slice(1))
     const search = new URLSearchParams(location.search)
+    const queryError = search.has('error') || search.has('error_code')
     const linkError =
-      hash.has('error') ||
-      hash.has('error_code') ||
-      hash.has('access_token') ||
-      search.has('error_code')
-    for (const key of ['error', 'error_code', 'error_description', 'code']) search.delete(key)
-    const rest = search.toString()
-    const query = rest ? `?${rest}` : ''
+      hash.has('error') || hash.has('error_code') || hash.has('access_token') || queryError
+    let query = location.search
+    if (queryError) {
+      for (const key of ['error', 'error_code', 'error_description']) search.delete(key)
+      const rest = search.toString()
+      query = rest ? `?${rest}` : ''
+    }
     const from = location.pathname + query + (linkError ? '' : location.hash)
     return <Navigate to="/sign-in" replace state={{ from, linkError }} />
   }
