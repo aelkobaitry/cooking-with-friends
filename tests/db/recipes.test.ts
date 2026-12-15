@@ -145,7 +145,7 @@ describe('recipes', () => {
           [variationId],
         ),
       ),
-    ).rejects.toThrow(/foreign key|row-level security/)
+    ).rejects.toThrow(/row-level security/)
     await expect(
       db.as('anon', null, (q) =>
         q.query('insert into public.recipes (variation_id, owner_id) values ($1, $2)', [
