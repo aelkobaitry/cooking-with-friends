@@ -34,7 +34,7 @@ async function addPost(owner: string) {
     'insert into public.posts (variation_id, author_id) values ($1, $2) returning id',
     [variationId, owner],
   )
-  return { postId: post.rows[0].id as string, recipeId: variationId, dishId: dish.rows[0].id }
+  return { postId: post.rows[0].id as string, recipeId: variationId }
 }
 
 async function addComment(author: string, target: { post_id?: string; recipe?: string }) {
@@ -143,10 +143,9 @@ describe('comments', () => {
     const { postId } = await addPost(ada)
     const other = await addPost(ada)
     const commentId = await addComment(ben, { post_id: postId })
-    await db.client.query(
-      "update public.comments set created_at = '2000-01-01', updated_at = '2000-01-01' where id = $1",
-      [commentId],
-    )
+    await db.client.query("update public.comments set created_at = '2000-01-01' where id = $1", [
+      commentId,
+    ])
     const rows = await db.as('authenticated', ben, async (q) => {
       await q.query("update public.comments set body = 'Even better the next day' where id = $1", [
         commentId,
@@ -185,6 +184,27 @@ describe('comments', () => {
       return [updated.rowCount, deleted.rowCount]
     })
     expect(counts).toEqual([0, 0])
+  })
+
+  it('on a recipe can be edited and deleted by the writer, and not by someone signed out', async () => {
+    const { recipeId } = await addPost(ada)
+    const commentId = await addComment(ben, { recipe: recipeId })
+    for (const sql of [
+      "update public.comments set body = 'Hi' where id = $1",
+      'delete from public.comments where id = $1',
+    ]) {
+      await expect(db.as('anon', null, (q) => q.query(sql, [commentId]))).rejects.toThrow(
+        /permission denied/,
+      )
+    }
+    const counts = await db.as('authenticated', ben, async (q) => {
+      const updated = await q.query("update public.comments set body = 'Hi' where id = $1", [
+        commentId,
+      ])
+      const deleted = await q.query('delete from public.comments where id = $1', [commentId])
+      return [updated.rowCount, deleted.rowCount]
+    })
+    expect(counts).toEqual([1, 1])
   })
 
   it('can be deleted by the writer', async () => {
