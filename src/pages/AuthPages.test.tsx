@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
-import { checkSignUp } from './AuthPages'
+import { checkSignUp } from '../lib/sign-up-rules'
 
 async function fillSignUp(
   user: ReturnType<typeof userEvent.setup>,
@@ -95,6 +95,26 @@ describe('signing in', () => {
     expect(router.state.location.pathname).toBe('/')
   })
 
+  it('explains an email link that failed, and drops it from where to go next', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    const { router } = renderApp('/#error=access_denied&error_code=otp_expired', backend)
+    expect(await screen.findByText(/That email link didn’t work/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Password'), 'bakes4ever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await screen.findByRole('heading', { name: 'Feed', level: 1 })
+    expect(router.state.location.hash).toBe('')
+  })
+
+  it('shows a loading message, not the form, while reading the saved session', async () => {
+    const { backend } = fakeAuth()
+    backend.getSession.mockReturnValueOnce(new Promise(() => {}))
+    renderApp('/sign-in', backend)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading')
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()
+  })
+
   it('lets profiles and dishes be seen without signing in', async () => {
     renderApp('/u/ada', fakeAuth().backend)
     expect(await screen.findByRole('heading', { name: '@ada' })).toBeInTheDocument()
@@ -181,6 +201,31 @@ describe('signing up', () => {
     expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(/name@example.com/)
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(/at least 8 characters/)
     expect(backend.signUp).not.toHaveBeenCalled()
+  })
+
+  it('has the error on a field by the time it gets focus, so screen readers read it', async () => {
+    const user = userEvent.setup()
+    renderApp('/sign-up', fakeAuth().backend)
+    const name = await screen.findByLabelText('Name')
+    const seen: (string | null)[] = []
+    name.addEventListener('focus', () => {
+      seen.push(name.getAttribute('aria-invalid'), name.getAttribute('aria-describedby'))
+    })
+    await fillSignUp(user, { name: '' })
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(name).toHaveFocus()
+    expect(seen[0]).toBe('true')
+    expect(seen[1]).toMatch(/-error/)
+  })
+
+  it('moves focus to the check-email screen', async () => {
+    const user = userEvent.setup()
+    renderApp('/sign-up', fakeAuth().backend)
+    await screen.findByLabelText('Name')
+    await fillSignUp(user)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await screen.findByRole('heading', { name: 'Check your email', level: 1 })
+    expect(screen.getByRole('main')).toHaveFocus()
   })
 
   it('says when the username is taken, without signing up', async () => {

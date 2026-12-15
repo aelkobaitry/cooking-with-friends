@@ -157,6 +157,7 @@ describe('safeRedirect', () => {
     ['/u/ada?tab=desserts#top', '/u/ada?tab=desserts#top'],
     ['//evil.example', '/'],
     ['/\\evil.example', '/'],
+    ['/\t/evil.example', '/'],
     ['https://evil.example', '/'],
     ['/sign-in', '/'],
     [undefined, '/'],

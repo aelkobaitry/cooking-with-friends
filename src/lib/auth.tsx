@@ -83,7 +83,9 @@ export function useAuth(): Auth {
  */
 export function safeRedirect(from: unknown): string {
   if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//')) return '/'
-  if (from.startsWith('/\\') || from.startsWith('/sign-in') || from.startsWith('/sign-up'))
-    return '/'
+  // Backslashes and control characters can turn "/…" into another site in a browser.
+  // oxlint-disable-next-line no-control-regex
+  if (/[\\\u0000-\u001f\u007f]/.test(from)) return '/'
+  if (from.startsWith('/sign-in') || from.startsWith('/sign-up')) return '/'
   return from
 }

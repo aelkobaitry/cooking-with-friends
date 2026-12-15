@@ -36,8 +36,14 @@ export function RequireAuth() {
     return <output className="muted loading">Loading…</output>
   }
   if (status !== 'signed-in') {
-    const from = location.pathname + location.search + location.hash
-    return <Navigate to="/sign-in" replace state={{ from }} />
+    // An email link that failed lands here with the reason in the hash, e.g.
+    // #error=access_denied&error_code=otp_expired. Say so on the sign-in screen,
+    // and don't come back to that hash (or to any tokens) afterwards.
+    const hash = new URLSearchParams(location.hash.slice(1))
+    const linkError = hash.has('error') || hash.has('error_code')
+    const keepHash = !linkError && !hash.has('access_token')
+    const from = location.pathname + location.search + (keepHash ? location.hash : '')
+    return <Navigate to="/sign-in" replace state={{ from, linkError }} />
   }
   return <Outlet />
 }

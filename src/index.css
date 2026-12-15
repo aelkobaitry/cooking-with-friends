@@ -388,3 +388,7 @@ button {
 .loading {
   display: block;
 }
+
+.button[aria-disabled='true'] {
+  opacity: 0.6;
+}

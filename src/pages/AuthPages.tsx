@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -7,7 +8,14 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
+import { flushSync } from 'react-dom'
 import { safeRedirect, useAuth } from '../lib/auth'
+import {
+  checkSignUp,
+  USERNAME_RULE,
+  type SignUpErrors,
+  type SignUpField,
+} from '../lib/sign-up-rules'
 
 /** The frame for the sign-in screens: the app name on top, no tab bar. */
 function AuthScreen({ title, children }: { title: string; children: ReactNode }) {
@@ -68,6 +76,10 @@ function Field({
   )
 }
 
+function Loading() {
+  return <output className="loading">Loading…</output>
+}
+
 function Unavailable() {
   return (
     <output className="notice">
@@ -79,7 +91,8 @@ function Unavailable() {
 export function SignInPage() {
   const auth = useAuth()
   const location = useLocation()
-  const from = safeRedirect((location.state as { from?: unknown } | null)?.from)
+  const state = location.state as { from?: unknown; linkError?: unknown } | null
+  const from = safeRedirect(state?.from)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -87,11 +100,20 @@ export function SignInPage() {
 
   // Signing in changes the status, which lands here and moves on.
   if (auth.status === 'signed-in') return <Navigate to={from} replace />
+  if (auth.status === 'loading') {
+    return (
+      <AuthScreen title="Sign in">
+        <Loading />
+      </AuthScreen>
+    )
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (!auth.backend || busy) return
     if (!email.trim() || !password) {
+      // Clear first, so the same message is announced again.
+      flushSync(() => setError(null))
       setError('Enter your email and password.')
       return
     }
@@ -105,6 +127,12 @@ export function SignInPage() {
   return (
     <AuthScreen title="Sign in">
       {auth.status === 'unavailable' && <Unavailable />}
+      {state?.linkError === true && (
+        <output className="notice">
+          That email link didn’t work. It may have expired. Sign in, or sign up again to get a new
+          link.
+        </output>
+      )}
       <form className="form" onSubmit={onSubmit} noValidate>
         {error && (
           <p className="form-error" role="alert">
@@ -127,7 +155,12 @@ export function SignInPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <button className="button" type="submit" disabled={busy || !auth.backend}>
+        <button
+          className="button"
+          type="submit"
+          disabled={!auth.backend}
+          aria-disabled={busy || undefined}
+        >
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
@@ -136,30 +169,6 @@ export function SignInPage() {
       </p>
     </AuthScreen>
   )
-}
-
-type SignUpField = 'displayName' | 'username' | 'email' | 'password'
-type SignUpErrors = Partial<Record<SignUpField, string>>
-
-const USERNAME_RULE = 'Use 3 to 30 lowercase letters, numbers or underscores.'
-
-/** Checks the sign-up form the same way the database will. */
-export function checkSignUp(values: Record<SignUpField, string>): SignUpErrors {
-  const errors: SignUpErrors = {}
-  const name = values.displayName.trim()
-  if (!name) errors.displayName = 'Enter your name.'
-  else if (name.length > 60) errors.displayName = 'Keep your name to 60 characters or fewer.'
-  if (!/^[a-z0-9_]{3,30}$/.test(values.username) || !/[a-z0-9]/.test(values.username)) {
-    errors.username = USERNAME_RULE
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
-    errors.email = 'Enter an email address like name@example.com.'
-  }
-  const password = values.password
-  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-    errors.password = 'Use at least 8 characters, with letters and numbers.'
-  }
-  return errors
 }
 
 /** Each field's input name, in the order they appear. */
@@ -184,7 +193,20 @@ export function SignUpPage() {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
+  // The check-email screen replaces the form on the same address, so move focus
+  // to it ourselves; otherwise focus is lost with the removed button.
+  useEffect(() => {
+    if (sentTo) document.getElementById('content')?.focus()
+  }, [sentTo])
+
   if (auth.status === 'signed-in') return <Navigate to="/" replace />
+  if (auth.status === 'loading') {
+    return (
+      <AuthScreen title="Create an account">
+        <Loading />
+      </AuthScreen>
+    )
+  }
 
   if (sentTo) {
     return (
@@ -207,7 +229,8 @@ export function SignUpPage() {
   }
 
   function showErrors(next: SignUpErrors) {
-    setErrors(next)
+    // Update the fields first, so the error is on the field when it gets focus.
+    flushSync(() => setErrors(next))
     const first = FIELD_NAMES.find(([field]) => next[field])
     if (!first) return
     const input = form.current?.elements.namedItem(first[1])
@@ -294,7 +317,12 @@ export function SignUpPage() {
           error={errors.password}
           onChange={(e) => set('password', e.target.value)}
         />
-        <button className="button" type="submit" disabled={busy || !auth.backend}>
+        <button
+          className="button"
+          type="submit"
+          disabled={!auth.backend}
+          aria-disabled={busy || undefined}
+        >
           {busy ? 'Creating your account…' : 'Create account'}
         </button>
       </form>

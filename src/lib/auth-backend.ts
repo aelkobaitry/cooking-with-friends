@@ -60,7 +60,6 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
     },
 
     onChange(listener) {
-      // Supabase asks that this callback never awaits another auth call.
       const { data } = client.auth.onAuthStateChange((_event, session) => listener(session))
       return () => data.subscription.unsubscribe()
     },

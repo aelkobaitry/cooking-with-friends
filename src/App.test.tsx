@@ -1,8 +1,16 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { fakeAuth, fakeSession, renderApp } from './test/fake-auth'
+
+// As if there were no .env, even on a machine that has one.
+vi.mock('./lib/supabase', () => ({
+  isSupabaseConfigured: false,
+  getSupabase: () => {
+    throw new Error('Supabase is not configured in tests.')
+  },
+}))
 
 /** The app at `path`, signed in. */
 function renderSignedIn(path: string) {
