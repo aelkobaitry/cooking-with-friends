@@ -99,6 +99,29 @@ describe('dishes and variations', () => {
     expect(versions).toEqual([2, 3])
   })
 
+  it("can't bump the version counter on someone else's dish", async () => {
+    const { dishId } = await addDish(ada, 'Risotto')
+    const { variationId: bensVariation } = await addDish(ben, 'Paella')
+    // An insert that is skipped by ON CONFLICT must not touch Ada's counter.
+    await expect(
+      db.as('authenticated', ben, (q) =>
+        q.query(
+          'insert into public.variations (id, dish_id) values ($1, $2) on conflict do nothing',
+          [bensVariation, dishId],
+        ),
+      ),
+    ).rejects.toThrow(/dish not found or not yours/)
+    await expect(
+      db.as('authenticated', ben, (q) =>
+        q.query('insert into public.variations (dish_id) values (gen_random_uuid())'),
+      ),
+    ).rejects.toThrow(/dish not found or not yours/)
+    const { rows } = await db.client.query('select next_version from public.dishes where id = $1', [
+      dishId,
+    ])
+    expect(rows).toEqual([{ next_version: 2 }])
+  })
+
   it('must use one of the fixed categories', async () => {
     await expect(addDish(ada, 'Chips', 'snacks')).rejects.toThrow(/foreign key/)
   })
@@ -120,7 +143,7 @@ describe('dishes and variations', () => {
       db.as('authenticated', ben, (q) =>
         q.query('insert into public.variations (dish_id) values ($1)', [dishId]),
       ),
-    ).rejects.toThrow(/foreign key/)
+    ).rejects.toThrow(/dish not found or not yours/)
     // ...and writing Ada's id as the owner fails row-level security.
     await expect(
       db.as('authenticated', ben, (q) =>

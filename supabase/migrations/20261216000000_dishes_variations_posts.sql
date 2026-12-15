@@ -68,9 +68,11 @@ create index variations_owner_id_idx on public.variations (owner_id);
 
 -- Takes the dish's next number and bumps the counter. The row lock on the dish
 -- makes concurrent inserts wait their turn instead of colliding. Runs as the
--- table owner because people can't update next_version themselves; the
--- composite foreign key still stops anyone adding to a dish that isn't theirs
--- (that failure rolls the counter back with the insert).
+-- table owner because people can't update next_version themselves, so it only
+-- touches a dish owned by the variation's owner: otherwise an insert that is
+-- later skipped (e.g. ON CONFLICT DO NOTHING) could still bump someone else's
+-- counter. Adding a variation also bumps the dish's updated_at, on purpose:
+-- the dish changed.
 create function public.set_variation_version() returns trigger
 language plpgsql
 security definer
@@ -79,8 +81,12 @@ as $$
 begin
   update public.dishes
   set next_version = next_version + 1
-  where id = new.dish_id
+  where id = new.dish_id and owner_id = new.owner_id
   returning next_version - 1 into new.version;
+  if not found then
+    raise foreign_key_violation
+      using message = 'dish not found or not yours', constraint = 'variations_dish_fkey';
+  end if;
   return new;
 end;
 $$;
