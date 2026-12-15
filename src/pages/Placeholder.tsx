@@ -1,5 +1,6 @@
-import { Link, useParams } from 'react-router'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useAuth } from '../lib/auth'
 
 /** A screen that later tasks fill in. Keeps routes and the title in place meanwhile. */
 function Screen({
@@ -38,9 +39,38 @@ export function AddPage() {
 }
 
 export function MyProfilePage() {
+  const { backend, user } = useAuth()
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function signOut() {
+    if (!backend || busy) return
+    setBusy(true)
+    setError(null)
+    const result = await backend.signOut()
+    setBusy(false)
+    if (result.error) setError(result.error)
+    else navigate('/sign-in', { replace: true })
+  }
+
   return (
     <Screen title="Your profile">
       <p className="muted">Your dishes and rankings will show here.</p>
+      {user?.email && <p className="muted">Signed in as {user.email}</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        className="button button-quiet"
+        type="button"
+        onClick={signOut}
+        aria-disabled={busy || undefined}
+      >
+        {busy ? 'Signing out…' : 'Sign out'}
+      </button>
     </Screen>
   )
 }
