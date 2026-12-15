@@ -72,6 +72,10 @@ The database lives in Supabase. Everything about its shape is kept in the repo:
 
 `.github/workflows/deploy-database.yml` pushes new migrations to the live project after they merge to `main`, using the Supabase CLI version pinned in `package-lock.json`. It stays idle until the repo has the variable `SUPABASE_PROJECT_ID` and the secret `SUPABASE_ACCESS_TOKEN` (GitHub > Settings > Secrets and variables > Actions). After adding them, run the workflow once by hand (Actions > Deploy database migrations > Run workflow) so the migrations already on `main` are applied, and check that run's log.
 
+### Photos
+
+Photos live in two public Supabase Storage buckets, `post-photos` and `avatars`, created by a migration. Anyone with a link can view a photo; only its owner can upload, replace or delete it, inside their own folder (`<user id>/...`). The browser resizes each photo before upload (`src/lib/photos.ts`): a 1600px version for the post page and a 600px one for the feed, both WebP. This avoids Supabase's paid image transformations. When deleting a post, delete its files through the Storage API first; the database removes the `post_photos` rows but can't remove files.
+
 ### Sign-in
 
 People sign up and sign in with an email address and password (Supabase Auth). Signing up creates their public profile automatically (`supabase/migrations/*_create_profile_on_sign_up.sql`): the sign-up form sends `username` and `display_name` as user metadata. A username that is missing, malformed or taken is replaced with a generated `user_…` handle, and a missing or malformed display name with "New cook", each on its own; people can change both later. Invited users and any later OAuth sign-ins get the same defaults. The username is never taken from the email address. A profile is created as soon as someone signs up, before they confirm their email.
