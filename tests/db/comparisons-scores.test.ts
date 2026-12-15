@@ -46,6 +46,11 @@ function ordered(x: string, y: string): [string, string] {
 const insertComparison = `insert into public.comparisons
   (category, variation_a_id, variation_b_id, better_variation_id) values ($1, $2, $3, $4)`
 
+const upsertComparison = `${insertComparison}
+  on conflict (owner_id, variation_a_id, variation_b_id) do update
+  set category = excluded.category, variation_a_id = excluded.variation_a_id,
+      variation_b_id = excluded.variation_b_id, better_variation_id = excluded.better_variation_id`
+
 describe('comparisons', () => {
   it('records which of two dishes was better, visible only to the cook', async () => {
     const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
@@ -80,28 +85,24 @@ describe('comparisons', () => {
     const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
     const rows = await db.as('authenticated', ada, async (q) => {
       await q.query(insertComparison, ['mains', a, b, a])
-      await q.query(
-        `${insertComparison} on conflict (variation_a_id, variation_b_id) do update
-         set category = excluded.category, variation_a_id = excluded.variation_a_id,
-             variation_b_id = excluded.variation_b_id,
-             better_variation_id = excluded.better_variation_id`,
-        ['mains', a, b, b],
-      )
-      return (
-        await q.query(
-          'select better_variation_id from public.comparisons where variation_a_id = $1',
-          [a],
-        )
-      ).rows
+      // The pair the other way round, as supabase-js upsert sends it.
+      await q.query(upsertComparison, ['mains', b, a, b])
+      return (await q.query('select variation_a_id, better_variation_id from public.comparisons'))
+        .rows
     })
-    expect(rows).toEqual([{ better_variation_id: b }])
+    expect(rows).toEqual([{ variation_a_id: a, better_variation_id: b }])
   })
 
   it('stores each pair one way round, with the winner in the pair', async () => {
     const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query(insertComparison, ['mains', b, a, a])
+      return (await q.query('select variation_a_id, variation_b_id from public.comparisons')).rows
+    })
+    expect(rows).toEqual([{ variation_a_id: a, variation_b_id: b }])
+
     const other = await addVariation(ada)
     for (const [x, y, better, error] of [
-      [b, a, a, /comparisons_pair_ordered/],
       [a, a, a, /comparisons_pair_ordered/],
       [a, b, other, /comparisons_better_in_pair/],
     ] as const) {
@@ -111,18 +112,98 @@ describe('comparisons', () => {
     }
   })
 
-  it('only compares dishes in the same category, and the category given', async () => {
-    const main = await addVariation(ada, 'mains')
-    const dessert = await addVariation(ada, 'desserts')
-    const [a, b] = ordered(main, dessert)
+  it('only compares dishes in the same category, and fills the category in', async () => {
+    const [a, b] = ordered(await addVariation(ada, 'mains'), await addVariation(ada, 'desserts'))
     await expect(
       db.as('authenticated', ada, (q) => q.query(insertComparison, ['mains', a, b, a])),
-    ).rejects.toThrow(/must be in the mains category/)
+    ).rejects.toThrow(/same category/)
 
-    const [c, d] = ordered(await addVariation(ada), await addVariation(ada))
+    const [c, d] = ordered(await addVariation(ada, 'drinks'), await addVariation(ada, 'drinks'))
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query(insertComparison, ['mains', c, d, c])
+      await q.query(
+        "update public.comparisons set category = 'desserts' where variation_a_id = $1",
+        [c],
+      )
+      return (await q.query('select category from public.comparisons')).rows
+    })
+    expect(rows).toEqual([{ category: 'drinks' }])
+  })
+
+  it("can't be moved to another pair", async () => {
+    const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
+    const c = await addVariation(ada)
     await expect(
-      db.as('authenticated', ada, (q) => q.query(insertComparison, ['desserts', c, d, c])),
-    ).rejects.toThrow(/must be in the desserts category/)
+      db.as('authenticated', ada, async (q) => {
+        await q.query(insertComparison, ['mains', a, b, a])
+        await q.query(
+          'update public.comparisons set variation_b_id = $1, better_variation_id = $1 where variation_a_id = $2',
+          [c, a],
+        )
+      }),
+    ).rejects.toThrow(/cannot be moved/)
+    await expect(
+      db.as('authenticated', ada, async (q) => {
+        await q.query(insertComparison, ['mains', a, b, a])
+        await q.query('update public.comparisons set owner_id = $1', [ben])
+      }),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it("doesn't reveal which pairs someone else has compared", async () => {
+    const [a, b] = ordered(await addVariation(ben), await addVariation(ben))
+    const [c, d] = ordered(await addVariation(ben), await addVariation(ben))
+    await db.client.query(
+      `insert into public.comparisons
+       (owner_id, category, variation_a_id, variation_b_id, better_variation_id)
+       values ($1, 'mains', $2, $3, $2)`,
+      [ben, a, b],
+    )
+    const doNothing = `${insertComparison} on conflict (owner_id, variation_a_id, variation_b_id) do nothing`
+    for (const sql of [insertComparison, upsertComparison, doNothing]) {
+      const errors = []
+      for (const [x, y] of [
+        [a, b],
+        [c, d],
+      ]) {
+        errors.push(
+          await db
+            .as('authenticated', ada, (q) => q.query(sql, ['mains', x, y, x]))
+            .then(
+              () => 'ok',
+              (e: Error) => e.message.replace(/"[^"]*"/g, '""'),
+            ),
+        )
+      }
+      expect(errors[0]).toMatch(/foreign key/)
+      expect(errors[0]).toBe(errors[1])
+    }
+  })
+
+  it('can be read by the ranking function (service role) for anyone', async () => {
+    const [a, b] = ordered(await addVariation(ben), await addVariation(ben))
+    await db.client.query(
+      `insert into public.comparisons
+       (owner_id, category, variation_a_id, variation_b_id, better_variation_id)
+       values ($1, 'mains', $2, $3, $2)`,
+      [ben, a, b],
+    )
+    const rows = await db.as('service_role', null, async (q) => {
+      return (
+        await q.query(
+          "select better_variation_id from public.comparisons where owner_id = $1 and category = 'mains' and variation_a_id = $2",
+          [ben, a],
+        )
+      ).rows
+    })
+    expect(rows).toEqual([{ better_variation_id: a }])
+  })
+
+  it("can't be recorded by someone signed out", async () => {
+    const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
+    await expect(
+      db.as('anon', null, (q) => q.query(insertComparison, ['mains', a, b, a])),
+    ).rejects.toThrow(/permission denied/)
   })
 
   it("can't use someone else's dishes or be recorded for someone else", async () => {
@@ -172,6 +253,22 @@ describe('comparisons', () => {
     expect(left.rows[0].n).toBe(0)
   })
 
+  it('goes away when one of its versions is deleted', async () => {
+    const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
+    await db.client.query(
+      `insert into public.comparisons
+       (owner_id, category, variation_a_id, variation_b_id, better_variation_id)
+       values ($1, 'mains', $2, $3, $2)`,
+      [ada, a, b],
+    )
+    await db.client.query('delete from public.variations where id = $1', [a])
+    const left = await db.client.query(
+      'select count(*)::int as n from public.comparisons where variation_b_id = $1',
+      [b],
+    )
+    expect(left.rows[0].n).toBe(0)
+  })
+
   it('can be deleted by the cook', async () => {
     const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
     const deleted = await db.as('authenticated', ada, async (q) => {
@@ -205,7 +302,7 @@ describe('variation scores', () => {
   it('uses the manual score over the ranked score, and the ranked score otherwise', async () => {
     const variationId = await addVariation(ada)
     await db.client.query(
-      'insert into public.variation_scores (variation_id, owner_id, ranked_score) values ($1, $2, 6.2)',
+      'insert into public.variation_scores (variation_id, owner_id, ranked_score, ranked_at) values ($1, $2, 6.2, now())',
       [variationId, ada],
     )
     const scores = await db.as('authenticated', ada, async (q) => {
@@ -254,7 +351,7 @@ describe('variation scores', () => {
     }
     await expect(
       db.client.query(
-        'insert into public.variation_scores (variation_id, owner_id, ranked_score) values ($1, $2, 10.5)',
+        'insert into public.variation_scores (variation_id, owner_id, ranked_score, ranked_at) values ($1, $2, 10.5, now())',
         [variationId, ada],
       ),
     ).rejects.toThrow(/variation_scores_ranked_range|numeric field overflow/)
@@ -271,7 +368,7 @@ describe('variation scores', () => {
     ).rejects.toThrow(/permission denied/)
 
     await db.client.query(
-      'insert into public.variation_scores (variation_id, owner_id, ranked_score) values ($1, $2, 3)',
+      'insert into public.variation_scores (variation_id, owner_id, ranked_score, ranked_at) values ($1, $2, 3, now())',
       [variationId, ada],
     )
     await expect(
@@ -361,5 +458,46 @@ describe('variation scores', () => {
       [variationId],
     )
     expect(left.rows[0].n).toBe(0)
+  })
+})
+
+describe('dish scores', () => {
+  it("are each dish's best version, readable by anyone", async () => {
+    const first = await addVariation(ada, 'desserts')
+    const dish = await dishOf(first)
+    const second = await addVariation(ada, 'desserts', dish)
+    await addVariation(ada, 'desserts', dish)
+    await db.client.query(
+      `insert into public.variation_scores (variation_id, owner_id, ranked_score, ranked_at, manual_score)
+       values ($1, $3, 9.5, now(), 4), ($2, $3, 6.1, now(), null)`,
+      [first, second, ada],
+    )
+    const rows = await db.as('anon', null, async (q) => {
+      return (
+        await q.query(
+          'select owner_id, category, score from public.dish_scores where dish_id = $1',
+          [dish],
+        )
+      ).rows
+    })
+    expect(rows).toEqual([{ owner_id: ada, category: 'desserts', score: '6.1' }])
+  })
+
+  it('leave out dishes with no score yet', async () => {
+    const dish = await dishOf(await addVariation(ada))
+    const rows = await db.client.query('select * from public.dish_scores where dish_id = $1', [
+      dish,
+    ])
+    expect(rows.rows).toEqual([])
+  })
+
+  it('require ranked scores to say when they were ranked', async () => {
+    const variationId = await addVariation(ada)
+    await expect(
+      db.client.query(
+        'insert into public.variation_scores (variation_id, owner_id, ranked_score) values ($1, $2, 5)',
+        [variationId, ada],
+      ),
+    ).rejects.toThrow(/variation_scores_ranked_at/)
   })
 })
