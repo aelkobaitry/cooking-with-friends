@@ -130,6 +130,18 @@ describe('comparisons', () => {
     expect(rows).toEqual([{ category: 'drinks' }])
   })
 
+  it('fills in the category when the app leaves it out', async () => {
+    const [a, b] = ordered(await addVariation(ada, 'drinks'), await addVariation(ada, 'drinks'))
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query(
+        'insert into public.comparisons (variation_a_id, variation_b_id, better_variation_id) values ($2, $1, $1)',
+        [a, b],
+      )
+      return (await q.query('select category, variation_a_id from public.comparisons')).rows
+    })
+    expect(rows).toEqual([{ category: 'drinks', variation_a_id: a }])
+  })
+
   it("can't be moved to another pair", async () => {
     const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
     const c = await addVariation(ada)

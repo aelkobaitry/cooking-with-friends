@@ -22,7 +22,7 @@
 -- Upserts from the app: leave owner_id out of the payload (it defaults to the
 -- caller, and isn't in the update grants). Use onConflict
 -- 'owner_id,variation_a_id,variation_b_id' for comparisons and 'variation_id'
--- for scores. Numbers come back from PostgREST as strings ("9" for a manual
+-- for scores, and send each pair only once per upsert. Numbers come back from PostgREST as strings ("9" for a manual
 -- score, "9.0" for score), so format them in the UI.
 
 -- comparisons ------------------------------------------------------------
