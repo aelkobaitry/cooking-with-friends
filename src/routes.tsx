@@ -3,7 +3,8 @@ import { Layout } from './components/Layout'
 import { RequireAuth, Root } from './components/Root'
 import { SignInPage, SignUpPage } from './pages/AuthPages'
 import { FollowersPage, FollowingPage } from './pages/FollowPages'
-import { AddPage, FeedPage, NotFoundPage, PostPage } from './pages/Placeholder'
+import { AddPage } from './pages/AddPage'
+import { FeedPage, NotFoundPage, PostPage } from './pages/Placeholder'
 import { EditProfilePage, MyProfilePage, ProfilePage } from './pages/ProfilePages'
 
 /**

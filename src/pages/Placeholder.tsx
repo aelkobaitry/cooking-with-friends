@@ -9,14 +9,6 @@ export function FeedPage() {
   )
 }
 
-export function AddPage() {
-  return (
-    <Screen title="Add a dish">
-      <p className="muted">Photos, a recipe and a score for something you cooked.</p>
-    </Screen>
-  )
-}
-
 export function PostPage() {
   return (
     <Screen title="Dish">

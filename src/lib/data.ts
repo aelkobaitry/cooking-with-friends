@@ -1,5 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { avatarPath, AVATARS_BUCKET, POST_PHOTOS_BUCKET, type ResizedPhoto } from './photos'
+import {
+  avatarPath,
+  AVATARS_BUCKET,
+  POST_PHOTOS_BUCKET,
+  postPhotoPaths,
+  type ResizedPhoto,
+} from './photos'
 import { toRankedDish, type DishRow, type RankedDish } from './rankings'
 
 export interface Profile {
@@ -20,6 +26,17 @@ export interface ProfileStats {
 export interface Category {
   slug: string
   name: string
+}
+
+/** A new dish, ready to post: text already trimmed and split into lines. */
+export interface NewDishPost {
+  name: string
+  category: string
+  ingredients: string[]
+  steps: string[]
+  notes: string
+  /** In display order: each photo's large and small versions. */
+  photos: { full: ResizedPhoto; thumb: ResizedPhoto }[]
 }
 
 export interface ProfileChanges {
@@ -60,6 +77,14 @@ export interface DataBackend {
   followersOf(id: string): Promise<Profile[]>
   /** The people someone follows, newest first. */
   followingOf(id: string): Promise<Profile[]>
+  /**
+   * Posts a new dish: uploads the photos, then saves the dish, its first
+   * version, recipe, post and photos together. Returns the new post's id.
+   */
+  createDishPost(
+    userId: string,
+    post: NewDishPost,
+  ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
   avatarUrl(path: string): string
   photoUrl(path: string): string
 }
@@ -252,6 +277,56 @@ export function supabaseData(client: SupabaseClient): DataBackend {
 
     followersOf: (id) => people('followers', id),
     followingOf: (id) => people('following', id),
+
+    async createDishPost(userId, post) {
+      const postId = crypto.randomUUID()
+      const bucket = client.storage.from(POST_PHOTOS_BUCKET)
+      const uploaded: string[] = []
+      const rows = []
+      // The files go first: their paths include the post id. If anything after
+      // this fails, the files are removed again.
+      for (const photo of post.photos) {
+        const id = crypto.randomUUID()
+        const paths = postPhotoPaths(userId, postId, id, photo.full.ext)
+        for (const [path, version] of [
+          [paths.full, photo.full],
+          [paths.thumb, photo.thumb],
+        ] as const) {
+          const result = await bucket.upload(path, version.blob, {
+            contentType: version.ext === 'webp' ? 'image/webp' : 'image/jpeg',
+            upsert: false,
+          })
+          if (result.error) {
+            if (uploaded.length > 0) await bucket.remove(uploaded)
+            return { error: 'Couldn’t upload your photos. Check your connection and try again.' }
+          }
+          uploaded.push(path)
+        }
+        rows.push({
+          id,
+          full_path: paths.full,
+          thumb_path: paths.thumb,
+          width: photo.full.width,
+          height: photo.full.height,
+        })
+      }
+      const { error } = await client.rpc('create_dish_post', {
+        p_dish_id: crypto.randomUUID(),
+        p_variation_id: crypto.randomUUID(),
+        p_post_id: postId,
+        p_category: post.category,
+        p_name: post.name,
+        p_ingredients: post.ingredients,
+        p_steps: post.steps,
+        p_notes: post.notes || null,
+        p_photos: rows,
+      })
+      if (error) {
+        await bucket.remove(uploaded)
+        return { error: 'Couldn’t save your dish. Try again.' }
+      }
+      return { error: null, postId }
+    },
 
     avatarUrl: (path) => client.storage.from(AVATARS_BUCKET).getPublicUrl(path).data.publicUrl,
     photoUrl: (path) => client.storage.from(POST_PHOTOS_BUCKET).getPublicUrl(path).data.publicUrl,

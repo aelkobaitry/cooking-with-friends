@@ -29,7 +29,7 @@ describe('signing in', () => {
     await user.type(screen.getByLabelText('Email'), ' ada@example.com ')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByRole('heading', { name: 'Add a dish', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
     expect(backend.signIn).toHaveBeenCalledWith('ada@example.com', 'bakes4ever')
   })
 
@@ -116,7 +116,7 @@ describe('signing in', () => {
     await user.type(screen.getByLabelText('Email'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    await screen.findByRole('heading', { name: 'Add a dish', level: 1 })
+    await screen.findByRole('heading', { name: 'New dish', level: 1 })
     expect(router.state.location.search).toBe('?tab=x')
   })
 
