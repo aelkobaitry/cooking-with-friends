@@ -68,10 +68,7 @@ describe('adding a dish', () => {
     expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
     await waitFor(() => expect(document.title).toBe('New dish · Cooking with Friends'))
     await fillIn(user)
-    expect(screen.getByRole('img', { name: '1 of 2' })).toHaveAttribute(
-      'src',
-      'blob:preview-1',
-    )
+    expect(screen.getByRole('img', { name: '1 of 2' })).toHaveAttribute('src', 'blob:preview-1')
     await user.click(screen.getByRole('button', { name: 'Post dish' }))
     await waitFor(() => expect(data.createDishPost).toHaveBeenCalled())
     expect(makePostPhotoVersions).toHaveBeenCalledTimes(2)
