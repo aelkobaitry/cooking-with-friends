@@ -1,0 +1,91 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { handleRank, type RankingStore } from '../../server/rank-handler.js'
+import type { RankedScore } from '../../server/ranking.js'
+
+function fakeStore(overrides: Partial<RankingStore> = {}) {
+  const saved: { userId: string; scores: RankedScore[] }[] = []
+  const store: RankingStore = {
+    userIdFromToken: async (token) => (token === 'good-token' ? 'user-1' : null),
+    categoryExists: async (slug) => ['mains', 'desserts', 'drinks'].includes(slug),
+    load: async () => ({
+      variationIds: ['a', 'b', 'c'],
+      comparisons: [{ a: 'a', b: 'b', better: 'a' }],
+      manualScores: new Map(),
+      currentScores: new Map<string, number | null>([
+        ['a', 6.7],
+        ['c', 2],
+      ]),
+    }),
+    save: async (userId, scores) => {
+      saved.push({ userId, scores })
+    },
+    ...overrides,
+  }
+  return { store, saved }
+}
+
+function request(body: unknown, token: string | null = 'good-token') {
+  return new Request('https://example.test/api/rank', {
+    method: 'POST',
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  })
+}
+
+describe('POST /api/rank', () => {
+  it("rebuilds the signed-in user's ranking and saves it", async () => {
+    const { store, saved } = fakeStore()
+    const res = await handleRank(request({ category: 'mains' }), store)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      category: 'mains',
+      scores: [
+        { variationId: 'a', rankedScore: 6.7 },
+        { variationId: 'b', rankedScore: 3.3 },
+        { variationId: 'c', rankedScore: null },
+      ],
+    })
+    // a is unchanged, b is new, and c was placed before but isn't now.
+    expect(saved).toEqual([
+      {
+        userId: 'user-1',
+        scores: [
+          { variationId: 'b', rankedScore: 3.3 },
+          { variationId: 'c', rankedScore: null },
+        ],
+      },
+    ])
+  })
+
+  it("doesn't write rows for variations that were never placed", async () => {
+    const { store, saved } = fakeStore({
+      load: async () => ({
+        variationIds: ['a', 'b'],
+        comparisons: [],
+        manualScores: new Map(),
+        currentScores: new Map(),
+      }),
+    })
+    await handleRank(request({ category: 'mains' }), store)
+    expect(saved).toEqual([{ userId: 'user-1', scores: [] }])
+  })
+
+  it('turns away requests without a valid sign-in', async () => {
+    for (const token of [null, 'bad-token']) {
+      const { store, saved } = fakeStore()
+      const res = await handleRank(request({ category: 'mains' }, token), store)
+      expect(res.status).toBe(401)
+      expect(saved).toEqual([])
+    }
+  })
+
+  it('turns away a missing or unknown category, and bad JSON', async () => {
+    for (const body of [{}, { category: 'snacks' }, { category: 3 }, 'not json', 'null']) {
+      const { store, saved } = fakeStore()
+      const res = await handleRank(request(body), store)
+      expect(res.status).toBe(400)
+      expect(saved).toEqual([])
+    }
+  })
+})
