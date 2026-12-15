@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { supabaseAuthBackend } from './lib/auth-backend'
 import { AuthProvider } from './lib/auth'
+import { supabaseData } from './lib/data'
+import { DataProvider } from './lib/data-context'
 import { getSupabase, isSupabaseConfigured } from './lib/supabase'
 import { routes } from './routes'
 
@@ -11,9 +13,12 @@ function App() {
   const [backend] = useState(() =>
     isSupabaseConfigured ? supabaseAuthBackend(getSupabase()) : null,
   )
+  const [data] = useState(() => (isSupabaseConfigured ? supabaseData(getSupabase()) : null))
   return (
     <AuthProvider backend={backend}>
-      <RouterProvider router={router} />
+      <DataProvider data={data}>
+        <RouterProvider router={router} />
+      </DataProvider>
     </AuthProvider>
   )
 }

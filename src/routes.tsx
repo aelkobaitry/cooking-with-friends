@@ -2,14 +2,8 @@ import type { RouteObject } from 'react-router'
 import { Layout } from './components/Layout'
 import { RequireAuth, Root } from './components/Root'
 import { SignInPage, SignUpPage } from './pages/AuthPages'
-import {
-  AddPage,
-  FeedPage,
-  MyProfilePage,
-  NotFoundPage,
-  PostPage,
-  ProfilePage,
-} from './pages/Placeholder'
+import { AddPage, FeedPage, NotFoundPage, PostPage } from './pages/Placeholder'
+import { EditProfilePage, MyProfilePage, ProfilePage } from './pages/ProfilePages'
 
 /**
  * Every screen in the app. Profiles and dish pages are public; the feed, adding
@@ -30,6 +24,7 @@ export const routes: RouteObject[] = [
               { index: true, element: <FeedPage /> },
               { path: 'add', element: <AddPage /> },
               { path: 'profile', element: <MyProfilePage /> },
+              { path: 'profile/edit', element: <EditProfilePage /> },
             ],
           },
           { path: 'u/:username', element: <ProfilePage /> },

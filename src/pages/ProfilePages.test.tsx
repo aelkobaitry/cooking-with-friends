@@ -1,0 +1,338 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
+import { fakeData, fakeDish, fakeProfile, MY_ID } from '../test/fake-data'
+
+const makeAvatar = vi.hoisted(() =>
+  vi.fn<(file: Blob) => Promise<{ blob: Blob; width: number; height: number; ext: 'webp' }>>(),
+)
+vi.mock('../lib/photos', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/photos')>()),
+  makeAvatar,
+}))
+
+// jsdom has no object URLs, so the picture preview gets stand-ins. A subclass keeps
+// the real URL untouched.
+const createObjectURL = vi.fn<(file: Blob) => string>(() => 'blob:preview')
+const revokeObjectURL = vi.fn<(url: string) => void>()
+class TestURL extends URL {
+  static createObjectURL = createObjectURL
+  static revokeObjectURL = revokeObjectURL
+}
+
+beforeEach(() => {
+  makeAvatar.mockReset()
+  createObjectURL.mockClear()
+  revokeObjectURL.mockClear()
+  vi.stubGlobal('URL', TestURL)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const OTHER_ID = '00000000-0000-0000-0000-000000000002'
+const jess = fakeProfile({
+  id: OTHER_ID,
+  username: 'jess',
+  displayName: 'Jess Rivera',
+  bio: 'Pasta every Sunday',
+})
+
+function setup(
+  path: string,
+  { signedIn = true, ...options }: Parameters<typeof fakeData>[0] & { signedIn?: boolean } = {},
+) {
+  const { data, state } = fakeData({ profiles: [fakeProfile(), jess], ...options })
+  const auth = fakeAuth(signedIn ? fakeSession() : null)
+  const result = renderApp(path, auth.backend, data)
+  return { ...result, data, state, auth }
+}
+
+describe("someone's profile", () => {
+  it('shows their name, bio, counts and ranked mains, without editing', async () => {
+    setup('/u/jess', {
+      signedIn: false,
+      dishes: {
+        [OTHER_ID]: [
+          fakeDish({
+            name: 'Weeknight fried rice',
+            score: 7,
+            postId: 'post-1',
+            thumbPath: 'jess/t.webp',
+          }),
+          fakeDish({ name: 'Short rib ragù', score: 9.4, versions: 3 }),
+          fakeDish({ name: 'Lemon bars', category: 'desserts', score: 7.2 }),
+        ],
+      },
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Jess Rivera', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('@jess')).toBeInTheDocument()
+    expect(screen.getByText('Pasta every Sunday')).toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Jess Rivera (@jess) · Cooking with Friends'))
+    expect(await screen.findByText('followers')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Rankings', level: 2 })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Edit profile' })).not.toBeInTheDocument()
+
+    expect(screen.getByRole('tab', { name: 'Mains' })).toHaveAttribute('aria-selected', 'true')
+    const rows = within(screen.getByRole('tabpanel')).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Number 1Short rib ragù3 versionsScore 9.4',
+      'Number 2Weeknight fried riceScore 7.0',
+    ])
+    const link = within(rows[1]).getByRole('link')
+    expect(link).toHaveAttribute('href', '/p/post-1')
+    expect(rows[1].querySelector('img')).toHaveAttribute(
+      'src',
+      'https://cdn.test/photos/jess/t.webp',
+    )
+  })
+
+  it('switches category with the tabs and the arrow keys, and keeps it in the address', async () => {
+    const user = userEvent.setup()
+    const { router } = setup('/u/jess', {
+      dishes: {
+        [OTHER_ID]: [
+          fakeDish({ name: 'Ragù' }),
+          fakeDish({ name: 'Blondies', category: 'desserts', score: 9 }),
+        ],
+      },
+    })
+    await user.click(await screen.findByRole('tab', { name: 'Desserts' }))
+    expect(screen.getByRole('tab', { name: 'Desserts' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('tabpanel')).getByText('Blondies')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?cat=desserts')
+
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'Drinks' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Drinks' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('No drinks yet.')).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: 'Mains' })).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(screen.getByRole('tab', { name: 'Drinks' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('opens on the first category that has dishes', async () => {
+    setup('/u/jess', {
+      dishes: { [OTHER_ID]: [fakeDish({ name: 'Cold brew', category: 'drinks', score: 6.8 })] },
+    })
+    expect(await screen.findByRole('tab', { name: 'Drinks' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('lists dishes with no score yet after the ranked ones', async () => {
+    setup('/u/jess', {
+      dishes: {
+        [OTHER_ID]: [fakeDish({ name: 'Ragù' }), fakeDish({ name: 'Toast', score: null })],
+      },
+    })
+    const heading = await screen.findByRole('heading', { name: 'Not ranked yet', level: 3 })
+    expect(heading.nextElementSibling).toHaveTextContent('ToastNo score yet')
+  })
+
+  it('says when no one has that username', async () => {
+    setup('/u/nobody')
+    expect(
+      await screen.findByRole('heading', { name: 'Profile not found', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/No one here goes by @nobody/)).toBeInTheDocument()
+  })
+
+  it('offers to try again when loading fails', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { data } = setup('/u/jess')
+    // The rankings load once the profile has, so this first call fails.
+    data.dishesOf.mockRejectedValueOnce(new Error('offline'))
+    expect(await screen.findByText('Couldn’t load the rankings.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('tablist')).toBeInTheDocument()
+  })
+
+  it('shows a profile picture when they have one', async () => {
+    const { container } = setup('/u/jess', {
+      profiles: [fakeProfile(), { ...jess, avatarPath: `${OTHER_ID}/a.webp` }],
+    })
+    await screen.findByRole('heading', { name: 'Jess Rivera' })
+    expect(container.querySelector('img.avatar')).toHaveAttribute(
+      'src',
+      `https://cdn.test/avatars/${OTHER_ID}/a.webp`,
+    )
+  })
+
+  it('says profiles can’t load when Supabase isn’t set up', async () => {
+    renderApp('/u/jess', fakeAuth().backend, null)
+    expect(await screen.findByText(/Profiles can’t load yet/)).toBeInTheDocument()
+  })
+})
+
+describe('your own profile', () => {
+  it('shows My rankings, Edit profile, an add link for an empty category, and Sign out', async () => {
+    setup('/profile')
+    expect(
+      await screen.findByRole('heading', { name: 'Ada Lovelace', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Edit profile' })).toHaveAttribute(
+      'href',
+      '/profile/edit',
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'My rankings', level: 2 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('No mains yet.')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('tabpanel')).getByRole('link', { name: 'Add a dish' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
+  it('treats your own public profile as yours', async () => {
+    setup('/u/ada')
+    expect(await screen.findByRole('link', { name: 'Edit profile' })).toBeInTheDocument()
+  })
+
+  it('offers to set up a profile when the sign-up made none', async () => {
+    setup('/profile', { profiles: [jess] })
+    expect(await screen.findByRole('link', { name: 'Set up your profile' })).toHaveAttribute(
+      'href',
+      '/profile/edit',
+    )
+  })
+})
+
+describe('editing your profile', () => {
+  it('saves the name, username and bio, then shows the profile', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/profile/edit')
+    const name = await screen.findByLabelText('Name')
+    expect(name).toHaveValue('Ada Lovelace')
+    await user.clear(name)
+    await user.type(name, '  Ada L. ')
+    await user.clear(screen.getByLabelText('Username'))
+    await user.type(screen.getByLabelText('Username'), 'Ada_L')
+    await user.clear(screen.getByLabelText('Bio'))
+    await user.type(screen.getByLabelText('Bio'), 'Bakes on Sundays ')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('heading', { name: 'Ada L.', level: 1 })).toBeInTheDocument()
+    expect(data.saveProfile).toHaveBeenCalledWith(MY_ID, {
+      displayName: 'Ada L.',
+      username: 'ada_l',
+      bio: 'Bakes on Sundays',
+    })
+    expect(data.saveAvatar).not.toHaveBeenCalled()
+  })
+
+  it('says when the username is taken, on the field', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/profile/edit')
+    const username = await screen.findByLabelText('Username')
+    await user.clear(username)
+    await user.type(username, 'jess')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(username).toHaveAccessibleDescription(/is taken/))
+    expect(username).toHaveFocus()
+    expect(data.saveProfile).not.toHaveBeenCalled()
+  })
+
+  it('checks the fields before saving', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/profile/edit')
+    const name = await screen.findByLabelText('Name')
+    await user.clear(name)
+    await user.clear(screen.getByLabelText('Bio'))
+    await user.paste('x'.repeat(281))
+    expect(screen.getByLabelText('Bio')).toHaveAccessibleDescription(/1 character too many/)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(name).toHaveFocus()
+    expect(name).toHaveAccessibleDescription(/Enter your name/)
+    expect(screen.getByLabelText('Bio')).toHaveAccessibleDescription(/280 characters or fewer/)
+    expect(data.saveProfile).not.toHaveBeenCalled()
+  })
+
+  it('uploads a new picture after saving the details, replacing the old one', async () => {
+    const user = userEvent.setup()
+    const resized = { blob: new Blob(['x']), width: 400, height: 400, ext: 'webp' as const }
+    makeAvatar.mockResolvedValueOnce(resized)
+    const { data } = setup('/profile/edit', {
+      profiles: [fakeProfile({ avatarPath: `${MY_ID}/old.webp` }), jess],
+    })
+    const file = new File(['photo'], 'me.jpg', { type: 'image/jpeg' })
+    await user.upload(await screen.findByLabelText('Profile picture'), file)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('heading', { name: 'Ada Lovelace', level: 1 })
+    expect(makeAvatar).toHaveBeenCalledWith(file)
+    expect(data.saveAvatar).toHaveBeenCalledWith(MY_ID, resized, `${MY_ID}/old.webp`)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview')
+  })
+
+  it('saves nothing when the picture can’t be opened', async () => {
+    const user = userEvent.setup()
+    makeAvatar.mockRejectedValueOnce(new Error('decode failed'))
+    const { data } = setup('/profile/edit')
+    const input = await screen.findByLabelText('Profile picture')
+    await user.upload(input, new File(['photo'], 'me.heic', { type: 'image/heic' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(input).toHaveAccessibleDescription(/Couldn’t open that picture/)
+    expect(data.saveProfile).not.toHaveBeenCalled()
+    expect(data.saveAvatar).not.toHaveBeenCalled()
+
+    // Clearing the picker lets the other details save without a picture.
+    await user.upload(input, [])
+    expect(input).not.toHaveAccessibleDescription(/Couldn’t open that picture/)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('heading', { name: 'Ada Lovelace', level: 1 })
+    expect(data.saveProfile).toHaveBeenCalled()
+    expect(data.saveAvatar).not.toHaveBeenCalled()
+  })
+
+  it('refuses a file that isn’t a photo', async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    const { data } = setup('/profile/edit')
+    const input = await screen.findByLabelText('Profile picture')
+    await user.upload(input, new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' }))
+    expect(input).toHaveAccessibleDescription(/isn’t a photo/)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(input).toHaveFocus()
+    expect(data.saveProfile).not.toHaveBeenCalled()
+  })
+
+  it('keeps the details when the picture fails, and says so', async () => {
+    const user = userEvent.setup()
+    makeAvatar.mockResolvedValueOnce({ blob: new Blob(['x']), width: 1, height: 1, ext: 'webp' })
+    const { data } = setup('/profile/edit')
+    data.saveAvatar.mockResolvedValueOnce({ error: 'Couldn’t upload that picture. Try again.' })
+    await user.upload(
+      await screen.findByLabelText('Profile picture'),
+      new File(['photo'], 'me.jpg', { type: 'image/jpeg' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your details are saved, but the picture isn’t.',
+    )
+  })
+
+  it('lets someone with no profile create one', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/profile/edit', { profiles: [jess] })
+    expect(
+      await screen.findByRole('heading', { name: 'Set up your profile', level: 1 }),
+    ).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Name'), 'Ada')
+    await user.type(screen.getByLabelText('Username'), 'ada')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('heading', { name: 'Ada', level: 1 })).toBeInTheDocument()
+    expect(data.saveProfile).toHaveBeenCalledWith(MY_ID, {
+      displayName: 'Ada',
+      username: 'ada',
+      bio: '',
+    })
+  })
+})
