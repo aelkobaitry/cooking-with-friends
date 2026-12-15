@@ -19,7 +19,7 @@ A social app for rating dishes you cooked yourself. Think of a restaurant-rankin
 
 ## Run it locally
 
-You need Node 22.22.2+ (22.x), 24.15+ (24.x) or 26+. `.nvmrc` pins 22.22, so `nvm install && nvm use` picks a version that works.
+You need Node 22.22.2+ (22.x), 24.15+ (24.x) or 26.x. `.nvmrc` pins 22.22, so `nvm install && nvm use` picks a version that works.
 
 ```sh
 npm install
@@ -45,6 +45,16 @@ Then open the address Vite prints, usually http://localhost:5173.
 ## Checks on every pull request
 
 GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`: formatting, lint, type check, unit tests and a production build. A pull request should only be merged when this check is green.
+
+## Deploys (Vercel)
+
+The repo is set up for Vercel (`vercel.json`): Vite builds the front end into `dist`, every file in `api/` becomes a serverless function, and any other path serves the app so in-app links work on reload. Once the repo is imported into a Vercel project, every pull request gets a preview link and every merge to `main` deploys to production.
+
+`GET /api/health` answers `{"ok": true, "service": "cooking-with-friends"}` and is a quick way to check a deploy.
+
+Keep only endpoint files in `api/`: Vercel turns every file there into its own function. Shared server code goes in `server/`, and tests for it go in `tests/api/`.
+
+To try the functions locally once the Vercel project exists, install the Vercel CLI, run `vercel login` and `vercel link` once, then use `vercel dev` instead of `npm run dev`.
 
 ## Status
 
