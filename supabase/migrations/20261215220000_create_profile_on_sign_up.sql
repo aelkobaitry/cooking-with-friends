@@ -30,7 +30,7 @@ begin
      and not exists (select 1 from public.profiles where username = wanted_username) then
     final_username := wanted_username;
   else
-    final_username := 'user_' || left(replace(new.id::text, '-', ''), 12);
+    final_username := 'user_' || left(replace(new.id::text, '-', ''), 25);
   end if;
 
   if char_length(wanted_name) between 1 and 60 and wanted_name ~ '\S' then
@@ -40,12 +40,18 @@ begin
   end if;
 
   begin
-    insert into public.profiles (id, username, display_name)
-    values (new.id, final_username, final_name);
-  exception when unique_violation then
-    -- Someone took the username between the check and the insert.
-    insert into public.profiles (id, username, display_name)
-    values (new.id, 'user_' || left(replace(new.id::text, '-', ''), 12), final_name);
+    begin
+      insert into public.profiles (id, username, display_name)
+      values (new.id, final_username, final_name);
+    exception when unique_violation then
+      -- Someone took the username between the check and the insert.
+      insert into public.profiles (id, username, display_name)
+      values (new.id, 'user_' || left(replace(new.id::text, '-', ''), 25), final_name);
+    end;
+  exception when others then
+    -- Last resort: let the sign-up succeed without a profile. The app can
+    -- create the profile afterwards (the insert policy allows the owner to).
+    raise warning 'handle_new_user: no profile for %: %', new.id, sqlerrm;
   end;
 
   return new;

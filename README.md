@@ -74,9 +74,9 @@ The database lives in Supabase. Everything about its shape is kept in the repo:
 
 ### Sign-in
 
-People sign up and sign in with an email address and password (Supabase Auth). Signing up creates their public profile automatically (`supabase/migrations/*_create_profile_on_sign_up.sql`): the sign-up form sends `username` and `display_name` as user metadata, and anything missing, malformed or already taken falls back to a generated `user_…` handle and the name "New cook", which people can change later. The username is never taken from the email address.
+People sign up and sign in with an email address and password (Supabase Auth). Signing up creates their public profile automatically (`supabase/migrations/*_create_profile_on_sign_up.sql`): the sign-up form sends `username` and `display_name` as user metadata. A username that is missing, malformed or taken is replaced with a generated `user_…` handle, and a missing or malformed display name with "New cook", each on its own; people can change both later. Invited users and any later OAuth sign-ins get the same defaults. The username is never taken from the email address. A profile is created as soon as someone signs up, before they confirm their email.
 
-`supabase/config.jsonc` only configures the local CLI stack. On the live project, set these in the Supabase dashboard under Authentication: Site URL and Redirect URLs (the Vercel address), "Confirm email" on, and minimum password length 8 with letters and digits.
+`supabase/config.jsonc` only configures the local CLI stack. Locally, email confirmation is off so you can sign in straight away. On the live project, set these in the Supabase dashboard under Authentication: Site URL and Redirect URLs (the Vercel address), "Confirm email" on, and minimum password length 8 with letters and digits.
 
 ## Status
 

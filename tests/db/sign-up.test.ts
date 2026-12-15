@@ -19,7 +19,7 @@ async function profileOf(id: string) {
   return rows[0]
 }
 
-const generated = (id: string) => 'user_' + id.replace(/-/g, '').slice(0, 12)
+const generated = (id: string) => 'user_' + id.replace(/-/g, '').slice(0, 25)
 
 describe('signing up', () => {
   it('creates a profile with the username and display name from the sign-up form', async () => {
@@ -36,8 +36,13 @@ describe('signing up', () => {
   })
 
   it('never uses the email address for the username', async () => {
-    const id = await db.createUser('secret.person@example.com')
-    expect((await profileOf(id)).username).not.toContain('secret')
+    // Supabase Auth copies the email into the metadata too.
+    const id = await db.createUser('secret.person@example.com', {
+      email: 'secret.person@example.com',
+      sub: 'x',
+    })
+    const profile = await profileOf(id)
+    expect(JSON.stringify(profile)).not.toContain('secret')
   })
 
   it('still signs the person up when the username is taken', async () => {
@@ -53,6 +58,39 @@ describe('signing up', () => {
     ].entries()) {
       const id = await db.createUser(`bad${i}@example.com`, meta)
       expect(await profileOf(id)).toEqual({ username: generated(id), display_name: 'New cook' })
+    }
+  })
+
+  it('uses each value that is valid even when the other is not', async () => {
+    const a = await db.createUser('a@example.com', { username: 'good_one', display_name: '' })
+    expect(await profileOf(a)).toEqual({ username: 'good_one', display_name: 'New cook' })
+    const b = await db.createUser('b@example.com', { username: 'x', display_name: 'Bea' })
+    expect(await profileOf(b)).toEqual({ username: generated(b), display_name: 'Bea' })
+  })
+
+  it('accepts usernames of 3 and 30 characters and names of 60', async () => {
+    const a = await db.createUser('short@example.com', {
+      username: 'abc',
+      display_name: 'n'.repeat(60),
+    })
+    expect(await profileOf(a)).toEqual({ username: 'abc', display_name: 'n'.repeat(60) })
+    const b = await db.createUser('long@example.com', { username: 'a'.repeat(30) })
+    expect((await profileOf(b)).username).toBe('a'.repeat(30))
+    const c = await db.createUser('toolong@example.com', { username: 'b'.repeat(31) })
+    expect((await profileOf(c)).username).toBe(generated(c))
+  })
+
+  it('still signs the person up if even the fallback profile cannot be saved', async () => {
+    // Make every profile insert fail, as a future constraint change might.
+    await db.client.query(
+      'alter table public.profiles add constraint block_all check (false) not valid',
+    )
+    try {
+      const id = await db.createUser('unlucky@example.com', { username: 'unlucky' })
+      expect(id).toBeTruthy()
+      expect(await profileOf(id)).toBeUndefined()
+    } finally {
+      await db.client.query('alter table public.profiles drop constraint block_all')
     }
   })
 
