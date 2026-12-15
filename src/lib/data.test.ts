@@ -11,7 +11,8 @@ type Call = [method: string, args: unknown[]]
  */
 function fakeClient(results: Record<string, Result[]>) {
   const queries: { table: string; calls: Call[] }[] = []
-  function from(table: string) {
+  // `table` is the table's name, or rpc:name for a function call.
+  function builderFor(table: string) {
     const calls: Call[] = []
     queries.push({ table, calls })
     const builder: object = new Proxy(
@@ -31,6 +32,7 @@ function fakeClient(results: Record<string, Result[]>) {
     )
     return builder
   }
+  const from = (table: string) => builderFor(table)
   const buckets = new Map<
     string,
     {
@@ -61,10 +63,7 @@ function fakeClient(results: Record<string, Result[]>) {
       }
     },
   }
-  const rpc = vi.fn<(name: string, args: object) => Promise<Result>>(async (name) => ({
-    error: null,
-    ...results[`rpc:${name}`]?.shift(),
-  }))
+  const rpc = vi.fn<(name: string, args: object) => object>((name) => builderFor(`rpc:${name}`))
   const client = { from, storage, rpc } as unknown as SupabaseClient
   const bucket = (name: string) => {
     storage.from(name)
@@ -399,6 +398,68 @@ describe('supabaseData', () => {
     it('throws when the read fails', async () => {
       const { client } = fakeClient({ posts: [{ error: { message: 'boom' } }] })
       await expect(supabaseData(client).post(POST_ID)).rejects.toThrow(/boom/)
+    })
+  })
+
+  describe('feed', () => {
+    const feedRow = (n: number) => ({
+      id: `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`,
+      notes: null,
+      created_at: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+00:00`,
+      author: row,
+      post_photos: [],
+      variation: {
+        version: 1,
+        variation_scores: [],
+        dish: {
+          id: `dish-${n}`,
+          name: `Dish ${n}`,
+          category: 'mains',
+          categories: { name: 'Mains' },
+          variations: [{ id: `v${n}`, version: 1, variation_scores: [] }],
+        },
+      },
+    })
+
+    it('asks for one more than a page, newest first, and returns where to go on', async () => {
+      const rows = Array.from({ length: 21 }, (_, i) => feedRow(21 - i))
+      const { client, rpc, queries } = fakeClient({ 'rpc:feed_posts': [{ data: rows }] })
+      const page = await supabaseData(client).feed({ category: 'mains', after: null })
+      expect(rpc).toHaveBeenCalledWith('feed_posts', {
+        p_category: 'mains',
+        p_before_created_at: null,
+        p_before_id: null,
+        p_limit: 21,
+      })
+      const calls = queries.find((q) => q.table === 'rpc:feed_posts')!.calls
+      const [select] = calls.find(([method]) => method === 'select')![1] as string[]
+      expect(select).toContain('variation:variations!posts_variation_fkey(')
+      expect(select).not.toContain('recipes')
+      expect(calls).toContainEqual(['order', ['created_at', { ascending: false }]])
+      expect(calls).toContainEqual(['order', ['id', { ascending: false }]])
+      expect(page.posts).toHaveLength(20)
+      expect(page.posts[0]).not.toHaveProperty('ingredients')
+      expect(page.next).toEqual({ createdAt: rows[19].created_at, id: rows[19].id })
+    })
+
+    it('passes the cursor on, and stops at the last page', async () => {
+      const { client, rpc } = fakeClient({ 'rpc:feed_posts': [{ data: [feedRow(1)] }] })
+      const after = { createdAt: '2026-12-01T00:00:05+00:00', id: 'x' }
+      const page = await supabaseData(client).feed({ category: null, after })
+      expect(rpc.mock.calls[0][1]).toMatchObject({
+        p_category: null,
+        p_before_created_at: after.createdAt,
+        p_before_id: 'x',
+      })
+      expect(page.posts.map((p) => p.dish.name)).toEqual(['Dish 1'])
+      expect(page.next).toBeNull()
+    })
+
+    it('throws when the feed can’t load', async () => {
+      const { client } = fakeClient({ 'rpc:feed_posts': [{ error: { message: 'boom' } }] })
+      await expect(supabaseData(client).feed({ category: null, after: null })).rejects.toThrow(
+        /boom/,
+      )
     })
   })
 
