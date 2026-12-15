@@ -33,6 +33,21 @@ describe('database test harness', () => {
     expect(rows[0]).toEqual({ rolsuper: false, rolbypassrls: true })
   })
 
+  it('lets migrations create schemas and trusted extensions, as on Supabase', async () => {
+    await db.client.query('begin')
+    try {
+      await db.client.query('set local role supabase_migrator')
+      await db.client.query('create schema private')
+      await db.client.query('create extension if not exists pg_trgm with schema extensions')
+      const { rows } = await db.client.query(
+        "select extensions.similarity('soup', 'soap') > 0 as ok",
+      )
+      expect(rows[0].ok).toBe(true)
+    } finally {
+      await db.client.query('rollback')
+    }
+  })
+
   it('refuses to create users inside as(), where it would run as the test role', async () => {
     await expect(
       db.as('authenticated', null, () => db.createUser('x@example.com')),

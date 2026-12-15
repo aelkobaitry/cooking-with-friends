@@ -75,15 +75,15 @@ export async function createTestDatabase() {
     /** Run `fn` inside a transaction as the given role and user, then roll it back. */
     async as<T>(role: Role, userId: string | null, fn: (q: pg.Client) => Promise<T>): Promise<T> {
       assertOutsideAs('as()')
-      insideAs = true
-      await client.query('begin')
       try {
+        insideAs = true
+        await client.query('begin')
         const claims = JSON.stringify(userId ? { sub: userId, role } : { role })
         await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims])
         await client.query(`set local role ${role}`)
         return await fn(client)
       } finally {
-        await client.query('rollback')
+        await client.query('rollback').catch(() => {})
         insideAs = false
       }
     },

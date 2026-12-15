@@ -15,6 +15,9 @@
 --   * The migrator may create policies on storage.objects (Supabase allows this;
 --     here it inherits the storage admin role, which is broader than Supabase)
 --     but must not alter the table itself: avoid ALTER TABLE storage.objects.
+--   * The migrator can create schemas and trusted extensions (pgcrypto,
+--     pg_trgm, ...), and there is an `extensions` schema as on Supabase.
+--     Untrusted extensions would have to be pre-installed here by a superuser.
 
 do $$
 declare
@@ -33,6 +36,15 @@ alter role service_role bypassrls;
 alter role supabase_migrator bypassrls;
 -- Supabase lets its postgres role act on storage and auth objects in the ways below.
 grant supabase_storage_admin to supabase_migrator with inherit true;
+
+-- Supabase's postgres role can create schemas and (trusted) extensions.
+do $$
+begin
+  execute format('grant create on database %I to supabase_migrator', current_database());
+end
+$$;
+create schema if not exists extensions authorization supabase_migrator;
+grant usage on schema extensions to anon, authenticated, service_role;
 
 -- The schema our migrations live in.
 grant usage, create on schema public to supabase_migrator;
@@ -57,7 +69,7 @@ create table if not exists auth.users (
   created_at timestamptz not null default now()
 );
 alter table auth.users owner to supabase_auth_admin;
-grant select, references, trigger on auth.users to supabase_migrator;
+grant select, insert, update, delete, references, trigger on auth.users to supabase_migrator;
 grant all on auth.users to service_role;
 
 -- Same definitions as Supabase: claims come from the request's JWT.
