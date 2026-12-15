@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { GET } from './health.js'
+import { GET } from '../../api/health.js'
 
 describe('GET /api/health', () => {
   it('reports that the API is up', async () => {

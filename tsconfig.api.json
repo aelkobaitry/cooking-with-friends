@@ -2,11 +2,12 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.api.tsbuildinfo",
     "target": "es2023",
-    "lib": ["ES2023", "DOM"],
+    "lib": ["ES2023"],
     "types": ["node"],
     "skipLibCheck": true,
 
-    /* Vercel runs these as Node ES modules */
+    /* Vercel runs these as Node ES modules. This file only guards CI (tsc -b);
+       Vercel compiles api/ with its own settings and ignores project references. */
     "module": "nodenext",
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
@@ -19,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["api"]
+  "include": ["api", "server", "tests/api"]
 }
