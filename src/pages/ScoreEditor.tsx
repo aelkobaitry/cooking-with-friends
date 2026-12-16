@@ -113,10 +113,10 @@ export function ScoreEditor({
       if (!mounted.current) return
       setStatus({ state: 'idle' })
       setAnnounce(message)
-      // The Save button is gone now, so keep focus on the card; the slider and box stay.
+      // The Save button is gone now; the slider and box stay, so focus on them can too.
       const active = document.activeElement
-      if (!(active instanceof HTMLInputElement && card.current?.contains(active)))
-        card.current?.focus()
+      const onGoneButton = card.current?.contains(active) && !(active instanceof HTMLInputElement)
+      if (active === document.body || onGoneButton) card.current?.focus()
     } catch (error) {
       console.error(error)
       if (!mounted.current) return
@@ -224,7 +224,7 @@ export function ScoreEditor({
             readOnly={locked}
             onChange={(event) => type(event.target.value)}
             onBlur={() => {
-              if (typedValid) setTyped(draft.toFixed(1))
+              if (typedValid || typed.trim() === '') setTyped(draft.toFixed(1))
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && typedValid && changed && !locked)
