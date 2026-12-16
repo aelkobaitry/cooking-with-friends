@@ -15,10 +15,10 @@ type Action = { kind: 'set'; score: number } | { kind: 'clear' }
 
 type Status =
   | { state: 'idle' }
-  | { state: 'saving' }
+  | { state: 'saving'; action: Action }
   /** Nothing was saved. */
   | { state: 'failed'; action: Action }
-  /** The score was saved; your list or this page didn't update. */
+  /** The score was saved; your rankings or this page didn't update. */
   | { state: 'saved-only'; action: Action }
 
 /**
@@ -39,13 +39,13 @@ export function ScoreEditor({
    * Gets the line that says what changed, for a page that closes this card.
    */
   onSaved: (message: string) => Promise<void>
-  /** Lets the page hold back what a save in progress would undo. */
+  /** Lets the page hold back what a save in progress (or half done) would undo. */
   onSavingChange?: (saving: boolean) => void
 }) {
   const shown = post.score === null ? null : tenths(post.score)
   const [draft, setDraft] = useState(shown ?? START)
   // The badge reads out the score only while you're changing it.
-  const [stepped, setStepped] = useState(false)
+  const [stepAnnounce, setStepAnnounce] = useState('')
   const [status, setStatus] = useState<Status>({ state: 'idle' })
   const [announce, setAnnounce] = useState('')
   // A reload brings a new score: start from it.
@@ -53,7 +53,7 @@ export function ScoreEditor({
   if (seen.score !== post.score || seen.manual !== post.manual) {
     setSeen({ score: post.score, manual: post.manual })
     setDraft(shown ?? START)
-    setStepped(false)
+    setStepAnnounce('')
   }
   const card = useRef<HTMLFieldSetElement>(null)
   const label = useId()
@@ -73,13 +73,15 @@ export function ScoreEditor({
   useEffect(() => {
     report.current = onSavingChange
   })
-  useEffect(() => report.current?.(busy), [busy])
+  // A save that's only half done holds the page too: closing would hide it.
+  const pending = busy || status.state === 'saved-only'
+  useEffect(() => report.current?.(pending), [pending])
   useEffect(() => () => report.current?.(false), [])
 
   const save = async (action: Action, from: 'start' | 'rerank') => {
     if (inFlight.current) return
     inFlight.current = true
-    setStatus({ state: 'saving' })
+    setStatus({ state: 'saving', action })
     setAnnounce('')
     let saved = from === 'rerank'
     try {
@@ -106,7 +108,10 @@ export function ScoreEditor({
       card.current?.focus()
     } catch (error) {
       console.error(error)
-      if (mounted.current) setStatus({ state: saved ? 'saved-only' : 'failed', action })
+      if (!mounted.current) return
+      setStatus({ state: saved ? 'saved-only' : 'failed', action })
+      // The button pressed may be gone (Try again hides while it runs).
+      if (!card.current?.contains(document.activeElement)) card.current?.focus()
     } finally {
       inFlight.current = false
     }
@@ -117,7 +122,7 @@ export function ScoreEditor({
     const next = tenths(Math.min(10, Math.max(0, draft + by)))
     if (next === draft || !isManualScore(next)) return
     setDraft(next)
-    setStepped(true)
+    setStepAnnounce(`Score ${next.toFixed(1)}`)
     // A changed number is a new save, not a retry of the one that failed.
     if (status.state === 'failed') setStatus({ state: 'idle' })
   }
@@ -157,9 +162,7 @@ export function ScoreEditor({
           >
             −
           </button>
-          <span aria-live={stepped ? 'polite' : 'off'} aria-atomic="true">
-            <ScoreBadge score={draft} />
-          </span>
+          <ScoreBadge score={draft} />
           <button
             className="icon-button score-step"
             type="button"
@@ -177,7 +180,7 @@ export function ScoreEditor({
           <p className="notice-text" role="alert">
             {status.state === 'failed'
               ? 'Couldn’t save your score.'
-              : 'Your score is saved, but your rankings didn’t update.'}
+              : 'Your score is saved, but this page didn’t update.'}
           </p>
           <button
             className="button button-quiet"
@@ -199,7 +202,7 @@ export function ScoreEditor({
               aria-disabled={busy || undefined}
               onClick={() => void save({ kind: 'set', score: draft }, 'start')}
             >
-              {busy ? 'Saving…' : 'Save score'}
+              {status.state === 'saving' && status.action.kind === 'set' ? 'Saving…' : 'Save score'}
             </button>
           )}
           {post.manual && (
@@ -209,11 +212,16 @@ export function ScoreEditor({
               aria-disabled={busy || undefined}
               onClick={() => void save({ kind: 'clear' }, 'start')}
             >
-              {busy && !changed ? 'Saving…' : 'Use my rankings'}
+              {status.state === 'saving' && status.action.kind === 'clear'
+                ? 'Saving…'
+                : 'Use my rankings'}
             </button>
           )}
         </div>
       )}
+      <p className="visually-hidden" aria-live="polite">
+        {stepAnnounce}
+      </p>
       <p className="visually-hidden" aria-live="polite">
         {announce}
       </p>

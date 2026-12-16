@@ -184,6 +184,7 @@ describe('the post page', () => {
       await user.click(within(card).getByRole('button', { name: 'Lower score' }))
       await user.click(within(card).getByRole('button', { name: 'Lower score' }))
       expect(within(card).getByText('7.0')).toBeInTheDocument()
+      expect(within(card).getByText('Score 7.0')).toHaveAttribute('aria-live', 'polite')
       await user.click(within(card).getByRole('button', { name: 'Save score' }))
 
       expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
@@ -230,13 +231,15 @@ describe('the post page', () => {
       await user.click(screen.getByRole('button', { name: 'Raise score' }))
       await user.click(screen.getByRole('button', { name: 'Save score' }))
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Your score is saved, but your rankings didn’t update.',
+        'Your score is saved, but this page didn’t update.',
       )
       expect(screen.queryByRole('button', { name: 'Save score' })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Raise score' })).toHaveAttribute(
         'aria-disabled',
         'true',
       )
+      // Closing now would hide that the page is behind.
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-disabled', 'true')
 
       await user.click(screen.getByRole('button', { name: 'Try again' }))
       expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
