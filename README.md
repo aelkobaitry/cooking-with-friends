@@ -35,6 +35,7 @@ Then open the address Vite prints, usually http://localhost:5173.
 | `npm run dev`          | Start the app with hot reload              |
 | `npm test`             | Run the unit tests once (Vitest)           |
 | `npm run test:watch`   | Re-run tests as you edit                   |
+| `npm run test:e2e`     | Run the end-to-end tests (see below)       |
 | `npm run lint`         | Lint the whole repo (oxlint)               |
 | `npm run typecheck`    | Type-check the project (TypeScript)        |
 | `npm run format`       | Format every file (Prettier)               |
@@ -44,16 +45,17 @@ Then open the address Vite prints, usually http://localhost:5173.
 
 ## Checks on every pull request
 
-GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`. It has two checks:
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`. It has three checks:
 
 - **Lint, types, tests and build:** formatting, lint, type check, unit tests and a production build.
 - **Database migrations and policies:** applies every migration to a fresh Postgres and runs the database tests.
+- **End-to-end tests:** runs the app in Chromium against a local Supabase stack (see End-to-end tests below). On failure, the Playwright report is attached to the run as `playwright-report`.
 
 Every pull request also gets a review from the reviewer agent before it merges. The build agent runs it on each pull request, takes in its findings, and runs it again after changes until it approves. That review happens in the build agent's session, not as a GitHub check.
 
 ### Required before merging
 
-To make `main` wait for CI, the repo owner adds a branch rule (GitHub > Settings > Rules) that requires the two checks above to pass. The rule asks for no human review: GitHub doesn't let you approve your own pull request, and these are opened from the owner's account.
+To make `main` wait for CI, the repo owner adds a branch rule (GitHub > Settings > Rules) that requires the three checks above to pass. The rule asks for no human review: GitHub doesn't let you approve your own pull request, and these are opened from the owner's account.
 
 ## Deploys (Vercel)
 
@@ -63,7 +65,7 @@ The repo is set up for Vercel (`vercel.json`): Vite builds the front end into `d
 
 Keep only endpoint files in `api/`: Vercel turns every file there into its own function. Shared server code goes in `server/`, and tests for it go in `tests/api/`.
 
-To try the functions locally once the Vercel project exists, install the Vercel CLI, run `vercel login` and `vercel link` once, then use `vercel dev` instead of `npm run dev`.
+`npm run dev` serves the functions too (`scripts/vite-api.ts`), with every variable from `.env.local` available to them, so `SUPABASE_SECRET_KEY` there lets ranking and username sign-in work locally. `vercel dev` (Vercel CLI, after `vercel login` and `vercel link`) also works and is closer to production.
 
 ## Database (Supabase)
 
@@ -99,7 +101,7 @@ People sign up with an email address and password (Supabase Auth), and sign in w
 
 The app's sign-in screens are at `/sign-in` and `/sign-up` (`src/pages/AuthPages.tsx`). The feed, adding a dish (or a new version of one, at `/d/:dishId/new`) and your own profile need you signed in; other people's profiles, dish pages and a dish's version history (`/d/:dishId`) are public. Comparing two of your own versions side by side (`/d/:dishId/compare`) needs you signed in. Anyone can find people by username at `/people` (the search button on the feed), with the search kept in the address as `?q=`; it lists up to 20 usernames that start with the search, then ones that contain it (`public.search_profiles`), and following someone from their profile still needs you signed in. Anyone can read a dish's comments (on its post page); writing one, or deleting your own, needs you signed in. Supabase keeps the session in the browser, so people stay signed in after a reload. Without the Supabase settings in `.env.local`, the app opens on the sign-in screen with a note that sign-in isn't set up. Tests swap Supabase for an in-memory stand-in (`src/test/fake-auth.tsx`).
 
-`supabase/config.jsonc` only configures the local CLI stack. Locally, email confirmation is off so you can sign in straight away. On the live project, set these in the Supabase dashboard under Authentication: Site URL and Redirect URLs (the Vercel address), "Confirm email" on, and minimum password length 8 with letters and digits.
+`supabase/config.jsonc` only configures the local CLI stack. Locally, email confirmation is off so you can sign in straight away (the end-to-end tests turn it on). On the live project, set these in the Supabase dashboard under Authentication: Site URL and Redirect URLs (the Vercel address), "Confirm email" on, and minimum password length 8 with letters and digits.
 
 Username sign-ins go through `POST /api/sign-in` (`server/sign-in-handler.ts`), which looks up the email for the username and signs in on the server, so the browser never learns the email behind a username unless the password is right. It needs the same server environment variables as ranking (below). Because these sign-ins all come from Vercel's servers, they share one Supabase per-IP sign-in rate limit, so a burst of tries from anyone can briefly stop username sign-in for everyone; signing in with an email still works then. Emailed links (`signInWithOtp`, existing accounts only) come back to `/sign-in?next=…`; on an address other than the Site URL, that path must be allowed in Redirect URLs (for example `https://<address>/**`). They also need custom SMTP (Authentication > Emails > SMTP Settings): Supabase's built-in email only sends to the project's team members, about 2 an hour.
 
@@ -112,6 +114,21 @@ After signing up, the check-email screen has a button to send the confirmation e
 When someone answers "which was better?" (a row in `comparisons`) or changes a manual score, the app calls `POST /api/rank` with their access token and the category. The function (`server/ranking.ts`) orders their variations in that category, keeping every answer except inside a group of answers that go round in a circle, which stays together and is ordered by overall strength (a Bradley-Terry fit); strength also decides between dishes that were never compared. It reads every answer, a page at a time, and only writes scores that changed. Hand-set scores stay as they are and act as anchors; the rest are spread evenly between their neighbours, 10 at the top and 0 at the bottom, so one variation scores 5.0 and two score 6.7 and 3.3. Where no answer decides between two anchors, the higher score goes first. Saved ranked scores never decide the order, so ranking again with nothing new gives the same scores. A hand-set score that disagrees with an answer (a beat b, but a is scored lower) is kept as set, and the variations between them are spread from one to the other. A variation with no answers yet isn't placed until it has one, with one exception: when the category holds a single dish and no answers place anything, one version is placed at 5.0 (the one that already has the best ranked score, else the lowest version), so adding a version doesn't take the dish's score away. Once anything in the category has a score, answers that never reach a scored variation (two variations compared only with each other) wait instead of being placed apart from the list, and a ranked score with no answers behind it (that 5.0, once a second dish joins) keeps that score until answers reach it. Versions of a dish are ranked in the same order as the cook's other dishes: ranking a new version asks about the dish's other ranked versions first (a binary search among them, then among the dishes between the two it landed between, `src/lib/compare.ts`), so it is always compared with another version and the 5.0 stand-in hands over to real answers. On the versions page the cook can compare two versions with posts. Once another of their dishes in the category has a score, both versions must have one (an unranked version is ranked against the other dishes first, on the rank page); while only this dish has scores there, one of the two must have one. So one answer between two versions never places a version among the other dishes (`pairRule` in `src/lib/versions.ts`). The history shows versions ranked best first once two have a score. The function writes `variation_scores.ranked_score`; the score shown is the manual score if set, else the ranked one, and a dish shows its best version's score (`dish_scores`).
 
 The function needs the server-only environment variable `SUPABASE_SECRET_KEY` (Supabase: Project Settings > API Keys, a secret key) in Vercel, plus the project URL in `SUPABASE_URL` or `VITE_SUPABASE_URL`. Vercel's Supabase integration sets both `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (the function also accepts `SUPABASE_SERVICE_ROLE_KEY`). Never give the secret key a `VITE_` or `NEXT_PUBLIC_` name.
+
+## End-to-end tests
+
+`tests/e2e/` holds Playwright tests that drive the real app in Chromium: signing up and confirming the email, signing in by email and by username, posting dishes with a photo and ranking them, finding and following someone, and liking and commenting on their dish from the feed. Each test makes its own users with random usernames, so the tests run in parallel and can run again on the same stack.
+
+They run against the local Supabase stack, which needs Docker. Start it with email confirmation on, run the tests, then stop it:
+
+```sh
+npx playwright install chromium   # once
+SUPABASE_AUTH_EMAIL_ENABLE_CONFIRMATIONS=true npx supabase start -x realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+npm run test:e2e
+npx supabase stop
+```
+
+`npm run test:e2e` reads the stack's URL and keys from `npx supabase status`, starts the app on http://127.0.0.1:5180 (its own port, so a running `npm run dev` doesn't get in the way) with the functions in `api/`, and reads confirmation emails from the stack's Mailpit. If the stack is already running with confirmation off, stop it and start it again as above. After a failure, `npx playwright show-report` opens the report with a trace of each failed test.
 
 ## Status
 

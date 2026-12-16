@@ -8,5 +8,5 @@
   "rules": {
     "react/react-in-jsx-scope": "off"
   },
-  "ignorePatterns": ["dist"]
+  "ignorePatterns": ["dist", "playwright-report", "test-results"]
 }
