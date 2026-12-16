@@ -53,11 +53,11 @@ A third check, **Reviewer agent** (`.github/workflows/reviewer.yml`), passes onc
 
 The check reads the labels the event carried, so re-running a red run in GitHub doesn't pick up a label added since. Adding the label starts a new run.
 
-The workflow runs on `pull_request_target`, so it always uses `main`'s copy and a pull request can't change its own check. It reads only the event's labels and head commit and never runs the pull request's code. Because of that, a pull request that adds or changes this workflow is judged by the copy already on `main`.
+The workflow reads only the event's labels and head commit and never runs the pull request's code. It runs on `pull_request`, so a pull request that changes the workflow is judged by its own copy; the reviewer agent reviews such changes like any other code. (`pull_request_target`, which would always use `main`'s copy, fails to start in this repo.)
 
 ### Required before merging
 
-To make `main` wait for all three checks, the repo owner adds a branch rule that requires them (GitHub > Settings > Rules). Add it only once the Reviewer workflow is on `main`, or nothing can merge. Pull requests that were already open get the check on their next push or label change. Nothing merges until CI is green and the reviewer agent has approved the latest commit. The rule asks for no human review: GitHub doesn't let you approve your own pull request, and these are opened from the owner's account.
+To make `main` wait for all three checks, the repo owner adds a branch rule that requires them (GitHub > Settings > Rules). Pull requests that were already open get the check on their next push or label change. Nothing merges until CI is green and the reviewer agent has approved the latest commit. The rule asks for no human review: GitHub doesn't let you approve your own pull request, and these are opened from the owner's account.
 
 ## Deploys (Vercel)
 

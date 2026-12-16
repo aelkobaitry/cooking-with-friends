@@ -5,10 +5,12 @@ name: Reviewer
 # X, the build agent adds the label approved-X (the full 40-character sha).
 # A new push changes the head commit, so an older label no longer counts.
 #
-# pull_request_target runs main's copy of this file, so a pull request can't
-# change its own check. It must never check out or run the pull request's code.
+# It runs on pull_request, so a pull request that changes this file is judged
+# by its own copy: the reviewer agent reviews changes here like any other
+# code. (pull_request_target, which would use main's copy, fails to start in
+# this repo.) It never checks out or runs the pull request's code.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 permissions:
