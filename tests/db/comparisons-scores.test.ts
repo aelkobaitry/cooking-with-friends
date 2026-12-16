@@ -398,6 +398,52 @@ describe('variation scores', () => {
     expect(scores).toEqual(['6.2', '9.0', '6.2'])
   })
 
+  it('takes the app’s upsert, which sends only the manual score', async () => {
+    const fresh = await addVariation(ada)
+    const ranked = await addVariation(ada)
+    await db.client.query(
+      'insert into public.variation_scores (variation_id, owner_id, ranked_score, ranked_at) values ($1, $2, 6.2, now())',
+      [ranked, ada],
+    )
+    // As supabase-js sends upsert({ variation_id, manual_score }, { onConflict: 'variation_id' }).
+    const upsert = `insert into public.variation_scores (variation_id, manual_score) values ($1, $2)
+      on conflict (variation_id) do update
+      set variation_id = excluded.variation_id, manual_score = excluded.manual_score`
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query(upsert, [fresh, 7.5])
+      await q.query(upsert, [ranked, 9.1])
+      const set = (
+        await q.query(
+          'select variation_id, owner_id, manual_score, ranked_score, score from public.variation_scores where variation_id = any($1) order by score',
+          [[fresh, ranked]],
+        )
+      ).rows
+      await q.query(upsert, [ranked, null])
+      await q.query(upsert, [fresh, null])
+      const cleared = (
+        await q.query(
+          'select manual_score, ranked_score, score from public.variation_scores where variation_id = any($1) order by ranked_score',
+          [[fresh, ranked]],
+        )
+      ).rows
+      return { set, cleared }
+    })
+    expect(rows.set).toEqual([
+      { variation_id: fresh, owner_id: ada, manual_score: '7.5', ranked_score: null, score: '7.5' },
+      {
+        variation_id: ranked,
+        owner_id: ada,
+        manual_score: '9.1',
+        ranked_score: '6.2',
+        score: '9.1',
+      },
+    ])
+    expect(rows.cleared).toEqual([
+      { manual_score: null, ranked_score: '6.2', score: '6.2' },
+      { manual_score: null, ranked_score: null, score: null },
+    ])
+  })
+
   it('takes scores from 0 to 10 in steps of 0.1', async () => {
     const variationId = await addVariation(ada)
     for (const ok of [0, 0.1, 7.3, 10]) {

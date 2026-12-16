@@ -14,7 +14,8 @@ import {
 import { useData, useLoad } from '../lib/data-context'
 import type { DataBackend, PostDetail } from '../lib/data'
 import { rankDishes, type RankedDish } from '../lib/rankings'
-import { Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
+import { Loading, NoData, Retry } from './ProfilePages'
+import { ScoreEditor } from './ScoreEditor'
 
 interface Loaded {
   post: PostDetail
@@ -218,6 +219,10 @@ function Ranker({
         dishes={saving.dishes}
         data={data}
         onRedo={opponents.length > 0 ? () => redo(saving.dishes) : null}
+        onScoreSaved={async () => {
+          const fresh = await loadPostAndDishes(data, post.id)
+          setSaving(fresh ? { status: 'done', ...fresh } : { status: 'gone' })
+        }}
       />
     )
   } else {
@@ -390,11 +395,14 @@ function Result({
   dishes,
   data,
   onRedo,
+  onScoreSaved,
 }: {
   post: PostDetail
   dishes: RankedDish[]
   data: DataBackend
   onRedo: (() => void) | null
+  /** Reloads the dish and your list after you set the score yourself. */
+  onScoreSaved: () => Promise<void>
 }) {
   const category = post.dish.categoryName.toLowerCase()
   const { ranked } = rankDishes(dishes, post.dish.category)
@@ -436,24 +444,7 @@ function Result({
         </h1>
         <p className="rank-result-line">{line}</p>
       </div>
-      {post.score !== null && (
-        <div className="rank-score card">
-          <div className="rank-score-row">
-            <div>
-              <div className="rank-score-label">Score</div>
-              <div className="rank-score-source">
-                {post.manual ? 'Set by you' : 'From your rankings'}
-              </div>
-            </div>
-            <ScoreBadge score={post.score} />
-          </div>
-          <p className="rank-score-note">
-            {post.manual
-              ? 'You set this score yourself, so it stays as it is.'
-              : 'Your comparisons set this score.'}
-          </p>
-        </div>
-      )}
+      <ScoreEditor post={post} data={data} onSaved={onScoreSaved} />
       <div className="rank-actions">
         <Link className="button" to={`/p/${post.id}`} replace>
           See your dish

@@ -170,4 +170,101 @@ describe('the post page', () => {
     await screen.findByText('7.2')
     expect(screen.queryByRole('link', { name: 'Rank it' })).not.toBeInTheDocument()
   })
+
+  describe('setting your own score', () => {
+    it('changes the score on your own dish', async () => {
+      const user = userEvent.setup()
+      const mine = fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })
+      const { data, state } = setup('/p/p3', { postDetails: [mine] })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true')
+      const card = screen.getByRole('group', { name: 'Score' })
+      expect(within(card).getByText('From your rankings')).toBeInTheDocument()
+
+      await user.click(within(card).getByRole('button', { name: 'Lower score' }))
+      await user.click(within(card).getByRole('button', { name: 'Lower score' }))
+      expect(within(card).getByText('7.0')).toBeInTheDocument()
+      await user.click(within(card).getByRole('button', { name: 'Save score' }))
+
+      expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
+      expect(screen.queryByRole('group', { name: 'Score' })).not.toBeInTheDocument()
+      expect(screen.getByText('7.0')).toBeInTheDocument()
+      expect(data.setManualScore).toHaveBeenCalledWith('variation-1', 7)
+      expect(state.reranked).toEqual(['mains'])
+    })
+
+    it('shows where a score you set puts the dish', async () => {
+      const user = userEvent.setup()
+      const mine = fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })
+      const { data, state } = setup('/p/p3', {
+        postDetails: [mine],
+        dishes: { [MY_ID]: [fakeDish({ id: 'dish-1', score: 7.2 }), fakeDish({ score: 8 })] },
+      })
+      expect(await screen.findByText('#2 in mains')).toBeInTheDocument()
+      data.rerank.mockImplementation(async (category) => {
+        state.reranked.push(category)
+        state.dishes[MY_ID] = [fakeDish({ id: 'dish-1', score: 9 }), fakeDish({ score: 8 })]
+        return { error: null }
+      })
+      await user.click(screen.getByRole('button', { name: 'Change score' }))
+      for (let i = 0; i < 18; i++) {
+        await user.click(screen.getByRole('button', { name: 'Raise score' }))
+      }
+      await user.click(screen.getByRole('button', { name: 'Save score' }))
+      expect(await screen.findByText('#1 in mains')).toBeInTheDocument()
+      expect(screen.getByText('9.0')).toBeInTheDocument()
+    })
+
+    it('starts at 5.0 when your dish has no score yet', async () => {
+      const user = userEvent.setup()
+      const mine = fakePost({ id: 'p2', dish: { ...chili.dish, id: 'mine' } })
+      const { data } = setup('/p/p2', { postDetails: [mine] })
+      await user.click(await screen.findByRole('button', { name: 'Set a score' }))
+      const card = screen.getByRole('group', { name: 'Score' })
+      expect(within(card).getByText('No score yet')).toBeInTheDocument()
+      expect(within(card).getByText('5.0')).toBeInTheDocument()
+      await user.click(within(card).getByRole('button', { name: 'Save score' }))
+      expect(await screen.findByText('Set by hand')).toBeInTheDocument()
+      expect(data.setManualScore).toHaveBeenCalledWith('variation-1', 5)
+    })
+
+    it('stops at 10', async () => {
+      const user = userEvent.setup()
+      setup('/p/p3', { postDetails: [fakePost({ id: 'p3', score: 9.9, dishScore: 9.9 })] })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const raise = screen.getByRole('button', { name: 'Raise score' })
+      await user.click(raise)
+      expect(raise).toBeDisabled()
+      expect(screen.getByRole('group', { name: 'Score' })).toHaveTextContent('10.0')
+    })
+
+    it('stops at 0', async () => {
+      const user = userEvent.setup()
+      setup('/p/p3', { postDetails: [fakePost({ id: 'p3', score: 0.1, dishScore: 0.1 })] })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const lower = screen.getByRole('button', { name: 'Lower score' })
+      await user.click(lower)
+      expect(lower).toBeDisabled()
+      expect(screen.getByRole('group', { name: 'Score' })).toHaveTextContent('0.0')
+    })
+
+    it('goes back to the score from your rankings', async () => {
+      const user = userEvent.setup()
+      const mine = fakePost({ id: 'p3', score: 6, dishScore: 6, manual: true })
+      const { data } = setup('/p/p3', { postDetails: [mine] })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      expect(screen.getByText('Set by you')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Save score' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Use my rankings' }))
+      await waitFor(() => expect(data.setManualScore).toHaveBeenCalledWith('variation-1', null))
+      expect(data.rerank).toHaveBeenCalledWith('mains')
+    })
+
+    it('isn’t offered on someone else’s dish', async () => {
+      setup('/p/p1', { postDetails: [{ ...chili, score: 7, dishScore: 7 }] })
+      await screen.findByText('7.0')
+      expect(screen.queryByRole('button', { name: 'Change score' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Set a score' })).not.toBeInTheDocument()
+    })
+  })
 })

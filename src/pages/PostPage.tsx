@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -6,6 +6,7 @@ import { useData, useLoad } from '../lib/data-context'
 import type { DataBackend, PostDetail } from '../lib/data'
 import { formatDay, rankDishes } from '../lib/rankings'
 import { Avatar, FollowButton, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
+import { ScoreEditor } from './ScoreEditor'
 
 /** One post, at /p/:postId. Anyone can see it. */
 export function PostPage() {
@@ -41,10 +42,30 @@ export function PostPage() {
   return <PostView key={loaded.value.id} post={loaded.value} data={data} />
 }
 
-function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
+function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend }) {
   const { user } = useAuth()
+  // Setting the score reloads the post here, without a new page.
+  const [post, setPost] = useState(loaded)
+  const [editing, setEditing] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  // After a save the card closes, so focus goes back to the button that opened it.
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!editing && refocus.current) {
+      refocus.current = false
+      toggle.current?.focus()
+    }
+  }, [editing])
   const { author, dish } = post
   const isMine = user?.id === author.id
+
+  const scoreSaved = async () => {
+    const fresh = await data.post(post.id)
+    if (!fresh) throw new Error('The dish is gone.')
+    refocus.current = true
+    setPost(fresh)
+    setEditing(false)
+  }
 
   return (
     <article className="screen post">
@@ -72,7 +93,7 @@ function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
           {post.score !== null && (
             <div className="post-score">
               <ScoreBadge score={post.score} />
-              <ScoreNote post={post} data={data} />
+              <ScoreNote key={`${post.score}:${post.manual}`} post={post} data={data} />
             </div>
           )}
           {post.score === null && isMine && (
@@ -81,6 +102,23 @@ function PostView({ post, data }: { post: PostDetail; data: DataBackend }) {
             </Link>
           )}
         </div>
+
+        {isMine && (
+          <button
+            className="button button-quiet post-score-toggle"
+            type="button"
+            ref={toggle}
+            aria-expanded={editing}
+            onClick={() => setEditing((open) => !open)}
+          >
+            {editing ? 'Close' : post.score === null ? 'Set a score' : 'Change score'}
+          </button>
+        )}
+        {isMine && editing && (
+          <div className="post-score-editor">
+            <ScoreEditor post={post} data={data} onSaved={scoreSaved} />
+          </div>
+        )}
 
         {post.notes && <p className="post-notes">{post.notes}</p>}
 
