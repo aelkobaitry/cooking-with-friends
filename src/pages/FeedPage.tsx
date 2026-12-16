@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { CommentIcon } from '../components/Icons'
 import { Screen } from '../components/Screen'
 import { useData, useLoad } from '../lib/data-context'
 import type { DataBackend, FeedPage as FeedPageData, FeedPost } from '../lib/data'
@@ -206,6 +207,14 @@ function FeedCard({ post, data }: { post: FeedPost; data: DataBackend }) {
       </div>
       <p className="feed-foot">
         <span className="category-chip">{dish.categoryName}</span>
+        <Link
+          className="feed-comments"
+          to={`/p/${post.id}#comments`}
+          aria-label={post.commentCount === 1 ? '1 comment' : `${post.commentCount} comments`}
+        >
+          <CommentIcon />
+          {post.commentCount}
+        </Link>
       </p>
     </article>
   )

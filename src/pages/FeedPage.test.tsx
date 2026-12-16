@@ -84,6 +84,31 @@ describe('the feed', () => {
     expect(document.title).toBe('Feed · Cooking with Friends')
   })
 
+  it('links to each post’s comments with how many there are', async () => {
+    const user = userEvent.setup()
+    const { router } = setup('/', {
+      postDetails: [post(1), post(2, { commentCount: 1 }), post(3, { commentCount: 12 })],
+    })
+    const card = await screen.findByRole('article', { name: 'Dish 3' })
+    const link = within(card).getByRole('link', { name: '12 comments' })
+    expect(link).toHaveAttribute('href', '/p/p3#comments')
+    expect(link).toHaveTextContent('12')
+    expect(
+      within(screen.getByRole('article', { name: 'Dish 2' })).getByRole('link', {
+        name: '1 comment',
+      }),
+    ).toHaveAttribute('href', '/p/p2#comments')
+    expect(
+      within(screen.getByRole('article', { name: 'Dish 1' })).getByRole('link', {
+        name: '0 comments',
+      }),
+    ).toHaveTextContent('0')
+
+    await user.click(link)
+    expect(router.state.location.pathname).toBe('/p/p3')
+    expect(router.state.location.hash).toBe('#comments')
+  })
+
   it('says how long ago each post was made', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-03T14:00:00Z'))

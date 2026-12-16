@@ -234,3 +234,68 @@ describe('comments', () => {
     expect(left.rows[0].n).toBe(0)
   })
 })
+
+describe('what the post page reads and writes', () => {
+  it('posts a comment and reads it back with its writer, as the app does', async () => {
+    const { postId } = await addPost(ada)
+    const rows = await db.as('authenticated', ben, async (q) => {
+      const inserted = await q.query(
+        "insert into public.comments (post_id, body) values ($1, 'So good') returning id, body, author_id",
+        [postId],
+      )
+      const writer = await q.query('select username from public.profiles where id = $1', [
+        inserted.rows[0].author_id,
+      ])
+      return [inserted.rows[0].body, writer.rows[0].username]
+    })
+    expect(rows).toEqual(['So good', 'ben'])
+  })
+
+  it('lets anyone read a post’s comments, oldest first, their writers and how many there are', async () => {
+    const { postId } = await addPost(ada)
+    const first = await addComment(ben, { post_id: postId })
+    const second = await addComment(ada, { post_id: postId })
+    await db.client.query("update public.comments set created_at = '2026-12-01' where id = $1", [
+      second,
+    ])
+    for (const [role, user] of [
+      ['anon', null],
+      ['authenticated', ben],
+    ] as const) {
+      const result = await db.as(role, user, async (q) => {
+        const thread = await q.query(
+          `select c.id, p.username from public.comments c
+           join public.profiles p on p.id = c.author_id
+           where c.post_id = $1 order by c.created_at, c.id`,
+          [postId],
+        )
+        const counted = await q.query(
+          `select (select count(*)::int from public.comments c where c.post_id = posts.id) as n
+           from public.posts where id = $1`,
+          [postId],
+        )
+        return { thread: thread.rows, count: counted.rows[0].n }
+      })
+      expect(result).toEqual({
+        thread: [
+          { id: second, username: 'ada' },
+          { id: first, username: 'ben' },
+        ],
+        count: 2,
+      })
+    }
+  })
+
+  // The app's selects name these keys to embed a comment's writer and count a post's comments.
+  it('keeps the foreign key names', async () => {
+    const { rows } = await db.client.query(
+      `select conname from pg_constraint
+       where conrelid = 'public.comments'::regclass and contype = 'f' order by conname`,
+    )
+    expect(rows.map((r) => r.conname)).toEqual([
+      'comments_author_id_fkey',
+      'comments_post_id_fkey',
+      'comments_recipe_variation_id_fkey',
+    ])
+  })
+})
