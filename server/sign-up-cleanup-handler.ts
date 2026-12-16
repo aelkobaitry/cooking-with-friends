@@ -13,6 +13,11 @@ export class SignUpCleanupError extends Error {
 
 export const MAX_ROWS = 100
 export const MAX_ROUNDS = 5
+export const MAX_FAILURES_IN_A_ROW = 3
+
+function failureDetail(cause: unknown): string {
+  return cause instanceof SignUpCleanupError ? cause.message : 'unexpected error'
+}
 
 export async function handleSignUpCleanup(
   request: Request,
@@ -23,13 +28,28 @@ export async function handleSignUpCleanup(
   if (refused) return refused
 
   let removed = 0
+  const failedIds = new Set<string>()
+  let failedInARow = 0
+  let lastFailure = ''
   try {
     const store = openStore()
-    for (let round = 1; ; round++) {
+    rounds: for (let round = 1; ; round++) {
       const ids = await store.staleUserIds(MAX_ROWS)
       const before = removed
       for (const id of ids) {
-        if (await store.deleteUser(id)) removed++
+        if (failedIds.has(id)) continue
+        try {
+          if (await store.deleteUser(id)) removed++
+          failedInARow = 0
+        } catch (cause) {
+          failedIds.add(id)
+          failedInARow++
+          lastFailure = failureDetail(cause)
+          if (failedInARow === MAX_FAILURES_IN_A_ROW) {
+            console.error(`sign-up cleanup stopped after ${failedInARow} failures in a row`)
+            break rounds
+          }
+        }
       }
       if (ids.length < MAX_ROWS || removed === before) break
       if (round === MAX_ROUNDS) {
@@ -38,9 +58,18 @@ export async function handleSignUpCleanup(
       }
     }
   } catch (cause) {
-    const detail = cause instanceof SignUpCleanupError ? cause.message : 'unexpected error'
-    console.error(`sign-up cleanup failed after removing ${removed} sign-ups: ${detail}`)
-    return reply({ error: 'cleanup_failed', removed }, 500)
+    const failed = failedIds.size
+    console.error(
+      `sign-up cleanup failed after removing ${removed} sign-ups (${failed} failed): ${failureDetail(cause)}`,
+    )
+    return reply({ error: 'cleanup_failed', removed, failed }, 500)
+  }
+  const failed = failedIds.size
+  if (failed > 0) {
+    console.error(
+      `sign-up cleanup removed ${removed} sign-ups; ${failed} failed, last: ${lastFailure}`,
+    )
+    return reply({ error: 'cleanup_failed', removed, failed }, 500)
   }
   return reply({ removed })
 }

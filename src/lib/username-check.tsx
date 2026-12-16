@@ -49,7 +49,7 @@ export function usernameStatusText(status: UsernameStatus, username: string) {
     case 'available':
       return `${username} is available`
     case 'unknown':
-      return 'Couldn’t check that username. Try again.'
+      return 'Couldn’t check that username right now. You can still continue.'
     case 'taken':
       // The field error shows it; this copy is only for the announcement.
       return <span className="visually-hidden">{USERNAME_TAKEN}</span>

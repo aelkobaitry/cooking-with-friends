@@ -40,7 +40,7 @@ describe('GET /api/cleanup-sign-ups', () => {
     const res = await GET(cronRequest())
     expect(res.status).toBe(500)
     expect(res.headers.get('cache-control')).toBe('no-store')
-    expect(await res.json()).toEqual({ error: 'cleanup_failed', removed: 0 })
+    expect(await res.json()).toEqual({ error: 'cleanup_failed', removed: 0, failed: 0 })
     expect(logged.mock.calls.map((args) => format(...args)).join('\n')).toContain(
       'SUPABASE_SECRET_KEY',
     )

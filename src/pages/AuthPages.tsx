@@ -331,13 +331,15 @@ function SignUpEmailSent({
     setMessage(null)
     const result = await backend.resendConfirmation(email)
     setBusy(false)
+    if (result.error === null || result.rateLimited) {
+      const at = Date.now()
+      setNow(at)
+      setReadyAt(at + RESEND_WAIT_MS)
+    }
     if (result.error !== null) {
       setMessage({ text: result.error, error: true })
       return
     }
-    const sent = Date.now()
-    setNow(sent)
-    setReadyAt(sent + RESEND_WAIT_MS)
     setMessage({ text: 'Sent again. Check your inbox.', error: false })
   }
 

@@ -13,7 +13,7 @@ export interface AuthBackend {
   resetPassword(email: string): Promise<{ error: string | null }>
   updatePassword(password: string): Promise<UpdatePasswordResult>
   signUp(input: SignUpInput): Promise<SignUpResult>
-  resendConfirmation(email: string): Promise<{ error: string | null }>
+  resendConfirmation(email: string): Promise<ResendResult>
   signOut(): Promise<{ error: string | null }>
   // null when it couldn't check.
   isUsernameTaken(username: string): Promise<boolean | null>
@@ -29,6 +29,8 @@ export type SignUpResult =
   | { error: string }
   // renamedTo: someone took the username between the check and the sign-up.
   | { error: null; needsConfirmation: boolean; renamedTo?: string }
+
+export type ResendResult = { error: null } | { error: string; rateLimited: boolean }
 
 export type UpdatePasswordResult = { error: null } | { error: string; expired: boolean }
 
@@ -182,7 +184,11 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
       if (error) return { error: friendlyAuthError(error) }
       // No session means Supabase sent a confirmation email instead of signing in.
       const needsConfirmation = data.session === null
-      const renamedTo = data.user ? await usernameOf(client, data.user.id) : null
+      // An email already registered comes back with no identities, or with the metadata of its first sign-up.
+      const created =
+        (data.user?.identities?.length ?? 0) > 0 && data.user?.user_metadata?.username === username
+      if (!created || !data.user) return { error: null, needsConfirmation }
+      const renamedTo = await usernameOf(client, data.user.id)
       if (renamedTo && renamedTo !== username) return { error: null, needsConfirmation, renamedTo }
       return { error: null, needsConfirmation }
     },
@@ -194,7 +200,11 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
         options: { emailRedirectTo: confirmRedirect() },
       })
       if (!error || (error.code && RESEND_SAME_AS_SENT.has(error.code))) return { error: null }
-      return { error: friendlyAuthError(error) }
+      const rateLimited =
+        error.status === 429 ||
+        error.code === 'over_email_send_rate_limit' ||
+        error.code === 'over_request_rate_limit'
+      return { error: friendlyAuthError(error), rateLimited }
     },
 
     async signOut() {

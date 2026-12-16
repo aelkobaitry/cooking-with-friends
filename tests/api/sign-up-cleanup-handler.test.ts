@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { format } from 'node:util'
 import {
+  MAX_FAILURES_IN_A_ROW,
   MAX_ROUNDS,
   MAX_ROWS,
   SignUpCleanupError,
@@ -116,6 +117,61 @@ describe('GET /api/cleanup-sign-ups', () => {
     expect(openStore).not.toHaveBeenCalled()
   })
 
+  it('skips a sign-up that fails to delete and goes on with the others', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, deleted } = fakeStore([ids(4)], {
+      deleteUser: async (id) => {
+        deleted.push(id)
+        if (id === 'user-1')
+          throw new SignUpCleanupError('Deleting an unconfirmed sign-up failed: 500')
+        return true
+      },
+    })
+    const res = await handleSignUpCleanup(request(), () => store, ENV)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'cleanup_failed', removed: 3, failed: 1 })
+    expect(deleted).toEqual(ids(4))
+  })
+
+  it('doesn’t retry a failed sign-up when it is listed again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const first = ids(MAX_ROWS)
+    const attempts: string[] = []
+    const { store } = fakeStore([first, ['user-0', 'next']], {
+      deleteUser: async (id) => {
+        attempts.push(id)
+        if (id === 'user-0') throw new Error('boom')
+        return true
+      },
+    })
+    const res = await handleSignUpCleanup(request(), () => store, ENV)
+    expect(await res.json()).toEqual({ error: 'cleanup_failed', removed: MAX_ROWS, failed: 1 })
+    expect(attempts.filter((id) => id === 'user-0')).toHaveLength(1)
+    expect(attempts).toContain('next')
+  })
+
+  it('stops the run after failures in a row', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const attempts: string[] = []
+    const { store, listed } = fakeStore([ids(MAX_ROWS), ids(MAX_ROWS, 'b')], {
+      deleteUser: async (id) => {
+        attempts.push(id)
+        if (id !== 'user-0') throw new Error('boom')
+        return true
+      },
+    })
+    const res = await handleSignUpCleanup(request(), () => store, ENV)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({
+      error: 'cleanup_failed',
+      removed: 1,
+      failed: MAX_FAILURES_IN_A_ROW,
+    })
+    expect(attempts).toHaveLength(1 + MAX_FAILURES_IN_A_ROW)
+    expect(listed).toHaveLength(1)
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('failures in a row'))
+  })
+
   it('fails with counts only, never user ids or emails', async () => {
     const secretId = '5b1c3c1e-0000-4000-8000-ada-lovelace'
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -132,10 +188,24 @@ describe('GET /api/cleanup-sign-ups', () => {
       })
       const res = await handleSignUpCleanup(request(), () => store, ENV)
       expect(res.status).toBe(500)
-      expect(await res.json()).toEqual({ error: 'cleanup_failed', removed: 1 })
+      expect(await res.json()).toEqual({ error: 'cleanup_failed', removed: 1, failed: 1 })
+    }
+    for (const thrown of [
+      new SignUpCleanupError('Listing unconfirmed sign-ups failed: 503'),
+      new Error(`listing broke near ${secretId}`),
+    ]) {
+      const { store } = fakeStore([], {
+        staleUserIds: async () => {
+          throw thrown
+        },
+      })
+      const res = await handleSignUpCleanup(request(), () => store, ENV)
+      expect(res.status).toBe(500)
+      expect(await res.json()).toEqual({ error: 'cleanup_failed', removed: 0, failed: 0 })
     }
     const output = logged.mock.calls.map((args) => format(...args)).join('\n')
     expect(output).toContain('Deleting an unconfirmed sign-up failed: 500')
+    expect(output).toContain('Listing unconfirmed sign-ups failed: 503')
     expect(output).not.toContain(secretId)
     expect(output).not.toContain('ada@example.com')
     expect(output).not.toContain(SECRET)

@@ -4,18 +4,22 @@ interface FieldProps {
   label: string
   hint?: ReactNode
   error?: string
-  // Announced politely as it changes; pass '' to keep the live region ready.
+  // pass '' to keep the live region ready
   status?: ReactNode
 }
 
-function useFieldIds(hint: ReactNode, error: string | undefined) {
+function useFieldIds(hint: ReactNode, error: string | undefined, status?: ReactNode) {
   const id = useId()
   const hintId = `${id}-hint`
   const errorId = `${id}-error`
-  const describedBy = [error && errorId, hint && hintId].filter(Boolean).join(' ') || undefined
+  const statusId = `${id}-status`
+  const hasStatus = status !== undefined && status !== null && status !== '' && status !== false
+  const describedBy =
+    [error && errorId, hasStatus && statusId, hint && hintId].filter(Boolean).join(' ') || undefined
   return {
     hintId,
     errorId,
+    statusId,
     control: { id, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy },
   }
 }
@@ -38,7 +42,7 @@ function FieldShell({
         </p>
       )}
       {status !== undefined && (
-        <p className="hint field-status" aria-live="polite">
+        <p className="hint field-status" id={ids.statusId} aria-live="polite">
           {status}
         </p>
       )}
@@ -58,7 +62,7 @@ export function Field({
   status,
   ...input
 }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
-  const ids = useFieldIds(hint, error)
+  const ids = useFieldIds(hint, error, status)
   return (
     <FieldShell label={label} hint={hint} error={error} status={status} ids={ids}>
       <input {...input} {...ids.control} className="input" />

@@ -91,7 +91,7 @@ Files no post or profile uses (left by deleted dishes, posts or accounts, replac
 
 ### Unconfirmed sign-up cleanup
 
-Sign-ups whose email was never confirmed are deleted after 7 days, so they don't hold a username: `GET /api/cleanup-sign-ups` (`server/sign-up-cleanup-handler.ts`) runs daily at 12:00 UTC (on the Hobby plan, any time in that hour), lists them with `public.stale_unconfirmed_users()` and deletes each through the Auth admin API, which also removes their profile. It deletes up to 500 a run and answers with a count only. It uses the same `CRON_SECRET` and server environment variables as the photo cleanup.
+Sign-ups whose email was never confirmed are deleted after 7 days, so they don't hold a username: `GET /api/cleanup-sign-ups` (`server/sign-up-cleanup-handler.ts`) runs daily at 12:00 UTC (on the Hobby plan, any time in that hour), lists them with `public.stale_unconfirmed_users()` and deletes each through the Auth admin API, which also removes their profile. The 7 days count from the last confirmation email, so sending it again gives them another week. It only deletes email-and-password sign-ups: never invited users, anyone with a confirmed phone, anonymous users, anyone who signed in with OAuth or single sign-on, or anyone who has ever signed in. A sign-up that fails to delete is skipped and the others still go; the run stops after 3 failures in a row, and answers with an error whenever any failed. It deletes up to 500 a run and answers with counts only. It uses the same `CRON_SECRET` and server environment variables as the photo cleanup.
 
 ### Sign-in
 

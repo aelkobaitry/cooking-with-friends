@@ -574,7 +574,9 @@ describe('checking a username as it’s typed', () => {
     renderApp('/sign-up', backend)
     await screen.findByLabelText('Username')
     await fillSignUp(user)
-    expect(await screen.findByText('Couldn’t check that username. Try again.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Couldn’t check that username right now. You can still continue.'),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     await waitFor(() =>
       expect(screen.getByLabelText('Username')).toHaveAccessibleDescription(/is taken/),
@@ -590,7 +592,7 @@ describe('checking a username as it’s typed', () => {
     renderApp('/sign-up', backend)
     await screen.findByLabelText('Username')
     await fillSignUp(user)
-    await screen.findByText('Couldn’t check that username. Try again.')
+    await screen.findByText('Couldn’t check that username right now. You can still continue.')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     await screen.findByRole('heading', { name: 'Check your email', level: 1 })
     expect(backend.signUp).toHaveBeenCalled()
@@ -652,7 +654,34 @@ describe('after signing up', () => {
     try {
       const { backend } = fakeAuth()
       backend.resendConfirmation.mockResolvedValueOnce({
+        error: 'Couldn’t reach the server. Check your connection and try again.',
+        rateLimited: false,
+      })
+      const user = await signUp(backend)
+      vi.setSystemTime(Date.now() + 60_000)
+      const resend = await screen.findByRole(
+        'button',
+        { name: 'Send the email again' },
+        { timeout: 2000 },
+      )
+      await user.click(resend)
+      expect(await screen.findByRole('status')).toHaveTextContent('Couldn’t reach the server.')
+      expect(resend).toHaveAccessibleName('Send the email again')
+      await user.click(resend)
+      expect(await screen.findByRole('status')).toHaveTextContent('Sent again.')
+      expect(backend.resendConfirmation).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits another minute when Supabase says it sent one too recently', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const { backend } = fakeAuth()
+      backend.resendConfirmation.mockResolvedValueOnce({
         error: 'Too many tries. Wait a minute and try again.',
+        rateLimited: true,
       })
       const user = await signUp(backend)
       vi.setSystemTime(Date.now() + 60_000)
@@ -663,10 +692,10 @@ describe('after signing up', () => {
       )
       await user.click(resend)
       expect(await screen.findByRole('status')).toHaveTextContent('Too many tries.')
-      expect(resend).toHaveAccessibleName('Send the email again')
+      expect(resend).toHaveAccessibleName('Send again in 60s')
+      expect(resend).toHaveAttribute('aria-disabled', 'true')
       await user.click(resend)
-      expect(await screen.findByRole('status')).toHaveTextContent('Sent again.')
-      expect(backend.resendConfirmation).toHaveBeenCalledTimes(2)
+      expect(backend.resendConfirmation).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
