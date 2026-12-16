@@ -934,6 +934,7 @@ a.rank-row:hover {
 
 .header-action {
   margin-left: 0;
+  margin-right: -10px;
 }
 
 .post-author {

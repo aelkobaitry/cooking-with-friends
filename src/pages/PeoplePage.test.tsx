@@ -188,15 +188,30 @@ describe('finding people', () => {
   })
 
   it('says when there are more people than it shows', async () => {
-    const many = Array.from({ length: 25 }, (_, i) =>
-      fakeProfile({ id: crypto.randomUUID(), username: `cook_${String(i).padStart(2, '0')}` }),
+    const cooks = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        fakeProfile({ id: crypto.randomUUID(), username: `cook_${String(i).padStart(2, '0')}` }),
+      )
+    const more = renderApp(
+      '/people?q=cook',
+      fakeAuth(fakeSession()).backend,
+      fakeData({ profiles: cooks(21) }).data,
     )
-    const { data } = fakeData({ profiles: many })
-    renderApp('/people?q=cook', fakeAuth(fakeSession()).backend, data)
     expect(
       await screen.findByText('Showing the first 20. Type more to narrow it down.'),
     ).toBeInTheDocument()
     expect(names()).toHaveLength(20)
+    expect(names()).not.toContain('cook_20')
+    more.unmount()
+
+    renderApp(
+      '/people?q=cook',
+      fakeAuth(fakeSession()).backend,
+      fakeData({ profiles: cooks(20) }).data,
+    )
+    expect(await screen.findByText('20 people found.')).toBeInTheDocument()
+    expect(names()).toHaveLength(20)
+    expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument()
   })
 
   it('searches for nothing when only spaces or an @ are typed', async () => {
@@ -217,5 +232,32 @@ describe('finding people', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('link', { name: 'ben' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('clears the failure once the same search works later', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { data } = setup('/people?q=ben', {
+      before: (backend) => backend.searchProfiles.mockRejectedValueOnce(new Error('down')),
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t search right now.')
+    await user.type(box(), 'x')
+    await waitFor(() => expect(data.searchProfiles).toHaveBeenCalledWith('benx'))
+    await user.type(box(), '{Backspace}')
+    await waitFor(() => expect(data.searchProfiles).toHaveBeenCalledTimes(3))
+    expect(await screen.findByRole('link', { name: 'ben' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('1 person found.')).toBeInTheDocument()
+  })
+
+  it('keeps the results when Enter is pressed on the same search', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/people?q=ben')
+    expect(await screen.findByText('1 person found.')).toBeInTheDocument()
+    await user.type(box(), '{Enter}')
+    expect(screen.queryByText('Searching…')).not.toBeInTheDocument()
+    expect(screen.getByText('1 person found.')).toBeInTheDocument()
+    expect(names()).toEqual(['ben'])
+    expect(data.searchProfiles).toHaveBeenCalledTimes(1)
   })
 })

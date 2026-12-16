@@ -266,7 +266,7 @@ export function fakeData({
       return state.profiles
         .filter((p) => p.username.includes(query))
         .sort(byUsernameMatch(query))
-        .slice(0, PEOPLE_SEARCH_LIMIT)
+        .slice(0, PEOPLE_SEARCH_LIMIT + 1)
     }),
     createDishPost: vi.fn<DataBackend['createDishPost']>(async (userId, post) => {
       const postId = `post-${state.posts.length + 1}`

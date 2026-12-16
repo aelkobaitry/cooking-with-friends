@@ -536,12 +536,12 @@ describe('supabaseData', () => {
   describe('searchProfiles', () => {
     const named = (username: string) => ({ ...row, id: crypto.randomUUID(), username })
 
-    it('asks for 20 profiles matching the trimmed, lowercased search, starts of names first', async () => {
+    it('asks for 21 profiles matching the trimmed, lowercased search, starts of names first', async () => {
       const { client, rpc, queries } = fakeClient({
         'rpc:search_profiles': [{ data: [named('mojess'), named('jessie'), named('jess')] }],
       })
       const people = await supabaseData(client).searchProfiles('  @JeSS ')
-      expect(rpc).toHaveBeenCalledWith('search_profiles', { p_query: 'jess', p_limit: 20 })
+      expect(rpc).toHaveBeenCalledWith('search_profiles', { p_query: 'jess', p_limit: 21 })
       const calls = queries.find((q) => q.table === 'rpc:search_profiles')!.calls
       expect(calls).toContainEqual(['select', ['id, username, bio, avatar_path']])
       expect(people.map((p) => p.username)).toEqual(['jess', 'jessie', 'mojess'])

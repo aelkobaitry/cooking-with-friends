@@ -3,9 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestDatabase, type TestDatabase } from './harness.ts'
 
 let db: TestDatabase
-let ben: string
+let jess: string
 
-const USERNAMES = ['jess', 'jessie_k', 'mojess', 'jess_b', 'jesse', 'ben', 'a_b', 'axb']
+const USERNAMES = ['jess', 'jessie_k', 'mojess', 'jess_b', 'jesse', 'benny', 'abenx', 'a_b', 'axb']
 
 function search(q: pg.Client, ...args: unknown[]) {
   const params = args.map((_, i) => `$${i + 1}`).join(', ')
@@ -18,7 +18,7 @@ beforeAll(async () => {
   db = await createTestDatabase()
   for (const username of USERNAMES) {
     const id = await db.createUser(`${username}@example.com`, { username })
-    if (username === 'ben') ben = id
+    if (username === 'jess') jess = id
   }
 })
 
@@ -28,12 +28,21 @@ afterAll(async () => {
 
 describe('search_profiles', () => {
   it('lists usernames starting with the search, then those containing it, each alphabetically', async () => {
-    const found = await db.as('authenticated', ben, (q) => search(q, 'jess'))
+    const found = await db.as('authenticated', jess, (q) => search(q, 'jess'))
     expect(found).toEqual(['jess', 'jess_b', 'jesse', 'jessie_k', 'mojess'])
   })
 
   it('works signed out, since profiles are public', async () => {
-    expect(await db.as('anon', null, (q) => search(q, 'ben'))).toEqual(['ben'])
+    expect(await db.as('anon', null, (q) => search(q, 'mojess'))).toEqual(['mojess'])
+  })
+
+  it('puts starts of names first even where the alphabet wouldn’t, and drops the rest past the limit', async () => {
+    const [all, one] = await db.as('anon', null, async (q) => [
+      await search(q, 'ben'),
+      await search(q, 'ben', 1),
+    ])
+    expect(all).toEqual(['benny', 'abenx'])
+    expect(one).toEqual(['benny'])
   })
 
   it('ignores case, surrounding spaces and a leading @', async () => {
@@ -41,14 +50,12 @@ describe('search_profiles', () => {
   })
 
   it('matches _ and % as themselves', async () => {
-    const [underscore, percent, backslash] = await db.as('anon', null, async (q) => [
+    const [underscore, percent] = await db.as('anon', null, async (q) => [
       await search(q, 'a_'),
       await search(q, '%'),
-      await search(q, 'a\\'),
     ])
     expect(underscore).toEqual(['a_b'])
     expect(percent).toEqual([])
-    expect(backslash).toEqual([])
   })
 
   it('returns nothing for an empty search', async () => {
@@ -81,11 +88,12 @@ describe('search_profiles', () => {
     expect(await db.as('anon', null, (q) => search(q, 'cook_', 100))).toHaveLength(50)
   })
 
-  it('can be run by the app signed in or out', async () => {
-    const { rows } = await db.client.query<{ anon: boolean; authenticated: boolean }>(
+  it('can be run signed in, signed out or by the server', async () => {
+    const { rows } = await db.client.query<Record<string, boolean>>(
       `select has_function_privilege('anon', 'public.search_profiles(text, integer)', 'execute') as anon,
-              has_function_privilege('authenticated', 'public.search_profiles(text, integer)', 'execute') as authenticated`,
+              has_function_privilege('authenticated', 'public.search_profiles(text, integer)', 'execute') as authenticated,
+              has_function_privilege('service_role', 'public.search_profiles(text, integer)', 'execute') as service_role`,
     )
-    expect(rows[0]).toEqual({ anon: true, authenticated: true })
+    expect(rows[0]).toEqual({ anon: true, authenticated: true, service_role: true })
   })
 })

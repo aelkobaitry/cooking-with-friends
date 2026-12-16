@@ -142,7 +142,7 @@ export interface DataBackend {
   unfollow(followerId: string, followeeId: string): Promise<{ error: string | null }>
   followersOf(id: string): Promise<Profile[]>
   followingOf(id: string): Promise<Profile[]>
-  // Up to PEOPLE_SEARCH_LIMIT, usernames starting with the search before those containing it.
+  // Up to PEOPLE_SEARCH_LIMIT + 1, so a caller can tell when there are more.
   searchProfiles(query: string): Promise<Profile[]>
   createDishPost(
     userId: string,
@@ -753,7 +753,7 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       const query = usernameQuery(text)
       if (!query) return []
       const { data, error } = await client
-        .rpc('search_profiles', { p_query: query, p_limit: PEOPLE_SEARCH_LIMIT })
+        .rpc('search_profiles', { p_query: query, p_limit: PEOPLE_SEARCH_LIMIT + 1 })
         .select(PROFILE_COLUMNS)
       if (error) fail('the search', error)
       // The function returns them in order, but PostgREST's select doesn't promise to keep it.

@@ -9,6 +9,8 @@ import { NoData, Retry } from './ProfilePages'
 
 export const SEARCH_DELAY_MS = 300
 
+type Outcome = { query: string; attempt: number } & ({ people: Profile[] } | { failed: true })
+
 export function PeoplePage() {
   const data = useData()
   return <Screen title="Find people">{data ? <PeopleSearch data={data} /> : <NoData />}</Screen>
@@ -21,9 +23,9 @@ function PeopleSearch({ data }: { data: DataBackend }) {
   const [text, setText] = useState(typed)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
-  const [found, setFound] = useState<{ query: string; people: Profile[] } | null>(null)
-  const [failed, setFailed] = useState<{ query: string; attempt: number } | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [lastShown, setLastShown] = useState<Profile[]>([])
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -32,11 +34,13 @@ function PeopleSearch({ data }: { data: DataBackend }) {
     let active = true
     data.searchProfiles(query).then(
       (people) => {
-        if (active) setFound({ query, people })
+        if (!active) return
+        setOutcome({ query, attempt, people })
+        setLastShown(people)
       },
       (error: unknown) => {
         console.error(error)
-        if (active) setFailed({ query, attempt })
+        if (active) setOutcome({ query, attempt, failed: true })
       },
     )
     return () => {
@@ -46,6 +50,7 @@ function PeopleSearch({ data }: { data: DataBackend }) {
 
   function showResultsFor(value: string) {
     clearTimeout(timer.current)
+    if (!usernameQuery(value)) setLastShown([])
     // Each keystroke isn't a page to go back through.
     setParams(value.trim() ? { q: value } : {}, { replace: true })
   }
@@ -61,19 +66,19 @@ function PeopleSearch({ data }: { data: DataBackend }) {
     showResultsFor(text)
   }
 
-  const error = !!query && failed?.query === query && failed.attempt === attempt
-  const done = !!query && !error && found?.query === query
-  const searching = !!query && !error && !done
-  // While a new search runs, the last results stay put instead of flashing away.
-  const people = query && !error ? (found?.people ?? []) : []
+  const current = query && outcome?.query === query && outcome.attempt === attempt ? outcome : null
+  const error = !!current && 'failed' in current
+  const found = current && 'people' in current ? current.people : null
+  const searching = !!query && !current
+  const people = (found ?? (searching ? lastShown : [])).slice(0, PEOPLE_SEARCH_LIMIT)
 
   let status = ''
   if (searching) status = 'Searching…'
-  else if (done && people.length === 0) status = 'No one goes by that yet.'
-  else if (done && people.length >= PEOPLE_SEARCH_LIMIT) {
-    status = `Showing the first ${people.length}. Type more to narrow it down.`
-  } else if (done)
-    status = people.length === 1 ? '1 person found.' : `${people.length} people found.`
+  else if (found?.length === 0) status = 'No one goes by that yet.'
+  else if (found && found.length > PEOPLE_SEARCH_LIMIT) {
+    status = `Showing the first ${PEOPLE_SEARCH_LIMIT}. Type more to narrow it down.`
+  } else if (found)
+    status = found.length === 1 ? '1 person found.' : `${found.length} people found.`
 
   return (
     <>
