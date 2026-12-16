@@ -61,7 +61,7 @@ export async function handleSignIn(request: Request, store: SignInStore): Promis
   const handle = username.trim().toLowerCase()
   const email = /^[a-z0-9_]{1,30}$/.test(handle) ? await store.emailForUsername(handle) : null
   if (!email) {
-    // Still ask Supabase, so an unknown username takes as long and meets the same rate limit.
+    // Still ask Supabase, so an unknown username meets the same per-IP rate limit.
     const result = await store.signIn(NO_ACCOUNT_EMAIL, password)
     return fail(result === 'over_request_rate_limit' ? result : 'invalid_credentials')
   }
