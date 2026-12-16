@@ -93,7 +93,9 @@ export async function expectFeed(page: Page) {
 }
 
 export async function signIn(page: Page, identifier: string, password = PASSWORD) {
-  await page.goto('/sign-in')
+  // From /, the redirect replaces any earlier page the sign-in would return to.
+  await page.goto('/')
+  await expect(page).toHaveTitle('Sign in · Cooking with Friends')
   await page.getByLabel('Email or username').fill(identifier)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
