@@ -17,6 +17,7 @@
   --font-display: Fraunces, Georgia, serif;
   --radius-card: 20px;
   --tab-bar-height: 78px;
+  --comment-bar-height: 65px;
 
   font-family: var(--font-body);
   color: var(--ink);
@@ -34,6 +35,12 @@
 html {
   /* Keep focused items clear of the tab bar when tabbing down a page. */
   scroll-padding-bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom) + 8px);
+}
+
+html:has(.comment-bar) {
+  scroll-padding-bottom: calc(
+    var(--tab-bar-height) + var(--comment-bar-height) + env(safe-area-inset-bottom) + 8px
+  );
 }
 
 body {
@@ -1296,8 +1303,35 @@ a.rank-row:hover {
 .feed-foot {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
   padding: 10px 14px 14px;
+}
+
+/* Above the card-wide post link, like the author link. */
+.feed-comments {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -10px -8px -10px 0;
+  padding: 0 8px;
+  border-radius: 22px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.feed-comments:hover {
+  color: var(--ink);
+}
+
+.feed-comments:focus-visible {
+  outline-offset: -2px;
 }
 
 .category-chip {
@@ -1968,4 +2002,204 @@ a.versions-card:hover {
 
 .compare-repick {
   align-self: center;
+}
+
+.button-small {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 13px;
+}
+
+.button-danger {
+  background: var(--tomato-dark);
+}
+
+.button-danger:hover {
+  background: var(--ink);
+}
+
+.button-danger[aria-disabled='true']:hover {
+  background: var(--tomato-dark);
+}
+
+.comments {
+  padding-bottom: var(--comment-bar-height);
+}
+
+.comments-count {
+  margin-left: 4px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.comments .post-section-title:focus {
+  outline: none;
+}
+
+.comments-empty {
+  margin: 0;
+  font-size: 14px;
+}
+
+.comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.comment-avatar {
+  flex: none;
+  display: flex;
+}
+
+.comment-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.comment-author {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.comment-author:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.comment-when {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-action {
+  min-height: 32px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.comment-action:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.comment-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.comment-confirm:focus {
+  outline: none;
+}
+
+.comment-confirm:focus-visible {
+  outline: 2px solid var(--tomato);
+}
+
+.comment-confirm-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.comment-confirm-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+/* Sits on top of the tab bar, which is fixed too. */
+.comment-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom));
+  max-width: 480px;
+  min-height: var(--comment-bar-height);
+  margin: 0 auto;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+  z-index: 4;
+}
+
+.comment-bar:empty {
+  display: none;
+}
+
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comment-compose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.comment-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  /* 16px stops phones from zooming in on focus. */
+  font-size: 16px;
+}
+
+.comment-input:focus-visible {
+  border-color: var(--tomato);
+  outline-offset: 1px;
+}
+
+.comment-post {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  font-size: 14px;
+}
+
+.comment-sign-in {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
 }

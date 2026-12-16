@@ -316,6 +316,7 @@ describe('supabaseData', () => {
           ],
         },
       },
+      comments: [{ count: 3 }],
     }
 
     it('reads one post with its dish, recipe, photos and scores', async () => {
@@ -340,9 +341,11 @@ describe('supabaseData', () => {
         dishScore: 7.9,
         bestVariationId: 'v2',
         previous: { version: 1, score: 6 },
+        commentCount: 3,
       })
       const [select] = queries[0].calls.find(([method]) => method === 'select')![1] as string[]
       expect(select).toContain('author:profiles!posts_author_id_fkey(')
+      expect(select).toContain('comments!comments_post_id_fkey(count)')
       expect(select).toContain('variation:variations!posts_variation_fkey(')
       expect(select).toContain('dish:dishes!variations_dish_fkey(')
       expect(queries[0].calls).toContainEqual(['eq', ['id', POST_ID]])
@@ -352,6 +355,7 @@ describe('supabaseData', () => {
       const bare = {
         ...postRow,
         post_photos: null,
+        comments: null,
         variation: {
           ...postRow.variation,
           recipes: [],
@@ -375,6 +379,7 @@ describe('supabaseData', () => {
         dishScore: null,
         bestVariationId: null,
         previous: null,
+        commentCount: 0,
       })
     })
 
@@ -463,6 +468,7 @@ describe('supabaseData', () => {
           variations: [{ id: `v${n}`, version: 1, variation_scores: [] }],
         },
       },
+      comments: [{ count: n }],
     })
 
     it('asks for one more than a page, newest first, and returns where to go on', async () => {
@@ -479,10 +485,12 @@ describe('supabaseData', () => {
       const [select] = calls.find(([method]) => method === 'select')![1] as string[]
       expect(select).toContain('variation:variations!posts_variation_fkey(')
       expect(select).not.toContain('recipes')
+      expect(select).toContain('comments!comments_post_id_fkey(count)')
       expect(calls).toContainEqual(['order', ['created_at', { ascending: false }]])
       expect(calls).toContainEqual(['order', ['id', { ascending: false }]])
       expect(page.posts).toHaveLength(20)
       expect(page.posts[0]).not.toHaveProperty('ingredients')
+      expect(page.posts[0].commentCount).toBe(21)
       expect(page.next).toEqual({ createdAt: rows[19].created_at, id: rows[19].id })
     })
 
@@ -504,6 +512,113 @@ describe('supabaseData', () => {
       await expect(supabaseData(client).feed({ category: null, after: null })).rejects.toThrow(
         /boom/,
       )
+    })
+  })
+
+  describe('comments', () => {
+    const POST_ID = '00000000-0000-0000-0000-0000000000aa'
+    const COMMENT_ID = '00000000-0000-0000-0000-0000000000c1'
+    const commentRow = (id: string, author: unknown = row) => ({
+      id,
+      body: `Comment ${id}`,
+      created_at: '2026-12-14T09:00:00Z',
+      author,
+    })
+
+    it('reads every page of a post’s comments, oldest first, with their writers', async () => {
+      const { client, queries } = fakeClient({
+        comments: [
+          { data: [commentRow('a'), commentRow('b', null)] },
+          { data: [commentRow('c', [row]), commentRow('a')] },
+          { data: [] },
+        ],
+      })
+      const comments = await supabaseData(client).comments(POST_ID)
+      expect(comments).toEqual([
+        {
+          id: 'a',
+          body: 'Comment a',
+          createdAt: '2026-12-14T09:00:00Z',
+          author: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
+        },
+        expect.objectContaining({ id: 'c', author: expect.objectContaining({ username: 'ada' }) }),
+      ])
+      expect(queries.map((q) => q.calls.find(([m]) => m === 'range')?.[1])).toEqual([
+        [0, 999],
+        [2, 1001],
+        [4, 1003],
+      ])
+      expect(String(queries[0].calls[0][1][0])).toContain(
+        'author:profiles!comments_author_id_fkey(',
+      )
+      expect(queries[0].calls).toContainEqual(['eq', ['post_id', POST_ID]])
+      expect(queries[0].calls.filter(([m]) => m === 'order')).toEqual([
+        ['order', ['created_at']],
+        ['order', ['id']],
+      ])
+    })
+
+    it('throws when the comments can’t load, and skips a post id that isn’t an id', async () => {
+      const { client, queries } = fakeClient({ comments: [{ error: { message: 'boom' } }] })
+      const data = supabaseData(client)
+      await expect(data.comments(POST_ID)).rejects.toThrow(/boom/)
+      expect(await data.comments('p1')).toEqual([])
+      expect(queries).toHaveLength(1)
+    })
+
+    it('posts a trimmed comment and reads it back with its writer', async () => {
+      const { client, queries } = fakeClient({ comments: [{ data: commentRow(COMMENT_ID) }] })
+      const result = await supabaseData(client).addComment(POST_ID, '  So good \n')
+      expect(result).toEqual({
+        error: null,
+        comment: expect.objectContaining({ id: COMMENT_ID, author: expect.any(Object) }),
+      })
+      expect(queries[0].calls[0]).toEqual(['insert', [{ post_id: POST_ID, body: 'So good' }]])
+      expect(String(queries[0].calls[1][1][0])).toContain('profiles!comments_author_id_fkey')
+      expect(queries[0].calls[2][0]).toBe('single')
+    })
+
+    it('explains why a comment wasn’t posted', async () => {
+      const { client, queries } = fakeClient({
+        comments: [
+          { error: { code: '23503', message: 'fk' } },
+          { error: { code: '', message: 'fetch failed' } },
+          { error: { code: '42501', message: 'denied' } },
+          { error: { code: '23514', message: 'check' } },
+          { error: { code: 'x', message: 'x' } },
+          { data: commentRow(COMMENT_ID, null) },
+        ],
+      })
+      const data = supabaseData(client)
+      const errors = []
+      for (let i = 0; i < 6; i++) errors.push((await data.addComment(POST_ID, 'Hi')).error)
+      expect(errors).toEqual([
+        'This post has been deleted.',
+        expect.stringMatching(/^Couldn’t tell whether your comment was posted/),
+        'Sign in again to comment.',
+        'Comments can be up to 1,000 characters.',
+        'Couldn’t post your comment. Try again.',
+        expect.stringMatching(/^Your comment was posted, but this page didn’t update/),
+      ])
+      expect((await data.addComment(POST_ID, '   ')).error).toMatch(/Try again/)
+      expect(queries).toHaveLength(6)
+    })
+
+    it('deletes a comment, and says when it can’t', async () => {
+      const { client, queries } = fakeClient({
+        comments: [{ error: null }, { error: { code: 'x', message: 'x' } }],
+      })
+      const data = supabaseData(client)
+      expect(await data.deleteComment(COMMENT_ID)).toEqual({ error: null })
+      expect(queries[0].calls).toEqual([
+        ['delete', []],
+        ['eq', ['id', COMMENT_ID]],
+      ])
+      expect(await data.deleteComment(COMMENT_ID)).toEqual({
+        error: 'Couldn’t delete your comment. Try again.',
+      })
+      expect((await data.deleteComment('c1')).error).toMatch(/Try again/)
+      expect(queries).toHaveLength(2)
     })
   })
 

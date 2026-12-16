@@ -2,9 +2,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
-import { fakeData, fakeDish, fakePost, fakeProfile, MY_ID } from '../test/fake-data'
+import { fakeComment, fakeData, fakeDish, fakePost, fakeProfile, MY_ID } from '../test/fake-data'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -554,6 +555,217 @@ describe('the post page', () => {
       await screen.findByText('7.0')
       expect(screen.queryByRole('button', { name: 'Change score' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Set a score' })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('comments', () => {
+    const ben = fakeProfile({
+      id: '00000000-0000-0000-0000-000000000003',
+      username: 'ben',
+      displayName: 'Ben Okafor',
+    })
+    const thread = [
+      fakeComment({
+        id: 'c2',
+        body: 'Saving this one.',
+        createdAt: '2026-12-14T10:00:00Z',
+        author: ben,
+      }),
+      fakeComment({
+        id: 'c1',
+        body: 'How hot was it?\nAsking for a friend.',
+        createdAt: '2026-12-14T09:00:00Z',
+        author: jess,
+      }),
+    ]
+    const region = () => screen.getByRole('region', { name: /^Comments/ })
+
+    it('lists them oldest first, with who wrote them and when', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-14T12:00:00Z'))
+      setup('/p/p1', {
+        signedIn: false,
+        postDetails: [{ ...chili, commentCount: 2 }],
+        comments: { p1: thread },
+      })
+      await screen.findByText('Saving this one.')
+      expect(screen.getByRole('heading', { name: 'Comments 2', level: 2 })).toBeInTheDocument()
+      const items = within(region()).getAllByRole('listitem')
+      expect(items.map((item) => within(item).getByRole('link').textContent)).toEqual([
+        'Jess Rivera',
+        'Ben Okafor',
+      ])
+      expect(within(items[0]).getByRole('link')).toHaveAttribute('href', '/u/jess')
+      expect(within(items[0]).getByText('3h')).toHaveAttribute('datetime', '2026-12-14T09:00:00Z')
+      expect(within(items[1]).getByText('2h')).toBeInTheDocument()
+      expect(within(items[0]).getByText(/How hot was it\?/).textContent).toBe(
+        'How hot was it?\nAsking for a friend.',
+      )
+      expect(screen.queryByRole('button', { name: 'Delete your comment' })).not.toBeInTheDocument()
+    })
+
+    it('says when there are none yet', async () => {
+      setup('/p/p1', { postDetails: [chili] })
+      expect(await screen.findByText('No comments yet.')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Comments 0', level: 2 })).toBeInTheDocument()
+    })
+
+    it('sends you to sign in to comment, then back to the comments', async () => {
+      const user = userEvent.setup()
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+      const { router } = setup('/p/p1', { signedIn: false, postDetails: [chili] })
+      await user.click(await screen.findByRole('link', { name: 'Sign in to comment' }))
+      expect(screen.queryByRole('textbox', { name: 'Add a comment' })).not.toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/sign-in')
+
+      await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+      await user.type(screen.getByLabelText('Password'), 'secret123')
+      await user.click(screen.getByRole('button', { name: 'Sign in' }))
+      expect(await screen.findByRole('textbox', { name: 'Add a comment' })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/p/p1')
+      expect(router.state.location.hash).toBe('#comments')
+      expect(scroll.mock.contexts).toContain(document.getElementById('comments'))
+    })
+
+    it('posts a comment, keeping you in the box for the next one', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p1', {
+        postDetails: [{ ...chili, commentCount: 2 }],
+        comments: { p1: thread },
+      })
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      await screen.findByText('Saving this one.')
+      await user.type(box, '  Made it too!  ')
+      await user.click(screen.getByRole('button', { name: 'Post' }))
+
+      const mine = await within(region()).findByText('Made it too!')
+      expect(within(mine.closest('li')!).getByRole('link')).toHaveTextContent('Ada Lovelace')
+      expect(within(mine.closest('li')!).getByText('Just now')).toBeInTheDocument()
+      expect(data.addComment).toHaveBeenCalledWith('p1', '  Made it too!  ')
+      expect(box).toHaveValue('')
+      expect(box).toHaveFocus()
+      expect(screen.getByText('Comment posted')).toHaveAttribute('aria-live', 'polite')
+      expect(screen.getByRole('heading', { name: 'Comments 3', level: 2 })).toBeInTheDocument()
+
+      await user.type(box, 'And again{Enter}')
+      expect(await within(region()).findByText('And again')).toBeInTheDocument()
+      expect(
+        within(region())
+          .getAllByRole('listitem')
+          .map((item) => item.querySelector('.comment-body')?.textContent),
+      ).toEqual([
+        'How hot was it?\nAsking for a friend.',
+        'Saving this one.',
+        'Made it too!',
+        'And again',
+      ])
+    })
+
+    it('won’t post an empty comment', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p1', { postDetails: [chili] })
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      const post = screen.getByRole('button', { name: 'Post' })
+      expect(post).toHaveAttribute('aria-disabled', 'true')
+      await user.type(box, '   ')
+      expect(post).toHaveAttribute('aria-disabled', 'true')
+      await user.click(post)
+      await user.type(box, '{Enter}')
+      expect(data.addComment).not.toHaveBeenCalled()
+      await user.type(box, 'Yum')
+      expect(post).not.toHaveAttribute('aria-disabled')
+    })
+
+    it('keeps what you wrote when posting fails', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p1', { postDetails: [chili] })
+      data.addComment.mockResolvedValueOnce({ error: 'This post has been deleted.' })
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      await user.type(box, 'Looks great{Enter}')
+      expect(await screen.findByRole('alert')).toHaveTextContent('This post has been deleted.')
+      expect(box).toHaveValue('Looks great')
+      expect(box).toHaveAccessibleDescription('This post has been deleted.')
+      expect(screen.getByText('No comments yet.')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Post' }))
+      expect(await within(region()).findByText('Looks great')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('deletes your own comment after asking', async () => {
+      const user = userEvent.setup()
+      const own = fakeComment({ id: 'c3', body: 'Mine', createdAt: '2026-12-14T11:00:00Z' })
+      const { data, state } = setup('/p/p1', {
+        postDetails: [{ ...chili, commentCount: 3 }],
+        comments: { p1: [...thread, own] },
+      })
+      const remove = await screen.findByRole('button', { name: 'Delete your comment' })
+      expect(screen.getAllByRole('button', { name: 'Delete your comment' })).toHaveLength(1)
+
+      await user.click(remove)
+      const ask = screen.getByRole('group', { name: 'Delete this comment?' })
+      expect(ask).toHaveFocus()
+      await user.click(within(ask).getByRole('button', { name: 'Keep' }))
+      expect(screen.queryByRole('group')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Delete your comment' })).toHaveFocus()
+      expect(data.deleteComment).not.toHaveBeenCalled()
+
+      await user.click(screen.getByRole('button', { name: 'Delete your comment' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(screen.queryByText('Mine')).not.toBeInTheDocument())
+      expect(data.deleteComment).toHaveBeenCalledWith('c3')
+      expect(state.comments.p1.map((c) => c.id)).toEqual(['c2', 'c1'])
+      const heading = screen.getByRole('heading', { name: 'Comments 2', level: 2 })
+      expect(heading).toHaveFocus()
+      expect(screen.getByText('Comment deleted')).toHaveAttribute('aria-live', 'polite')
+    })
+
+    it('says when a comment couldn’t be deleted', async () => {
+      const user = userEvent.setup()
+      const own = fakeComment({ id: 'c3', body: 'Mine' })
+      const { data } = setup('/p/p1', { postDetails: [chili], comments: { p1: [own] } })
+      data.deleteComment.mockResolvedValueOnce({
+        error: 'Couldn’t delete your comment. Try again.',
+      })
+      await user.click(await screen.findByRole('button', { name: 'Delete your comment' }))
+      const confirm = screen.getByRole('button', { name: 'Delete' })
+      await user.click(confirm)
+      const ask = screen.getByRole('group', { name: 'Delete this comment?' })
+      expect(await within(ask).findByRole('alert')).toHaveTextContent(
+        'Couldn’t delete your comment. Try again.',
+      )
+      expect(screen.getByText('Mine')).toBeInTheDocument()
+      expect(confirm).toHaveFocus()
+
+      await user.click(confirm)
+      await waitFor(() => expect(screen.queryByText('Mine')).not.toBeInTheDocument())
+      expect(screen.getByText('No comments yet.')).toBeInTheDocument()
+    })
+
+    it('offers to try again when the comments can’t load, still showing the dish', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const user = userEvent.setup()
+      const { data } = setup('/p/p1', {
+        postDetails: [{ ...chili, commentCount: 2 }],
+        comments: { p1: thread },
+      })
+      data.comments.mockRejectedValueOnce(new Error('offline'))
+      await screen.findByText('Couldn’t load the comments.')
+      expect(within(region()).getByRole('alert')).toHaveTextContent('Couldn’t load the comments.')
+      expect(screen.getByRole('heading', { name: 'Chili, take three', level: 1 })).toBeVisible()
+      expect(screen.getByRole('heading', { name: 'Comments 2', level: 2 })).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Add a comment' })).toBeInTheDocument()
+
+      await user.click(within(region()).getByRole('button', { name: 'Try again' }))
+      expect(await screen.findByText('Saving this one.')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('scrolls to them when the link asks for them', async () => {
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+      setup('/p/p1#comments', { postDetails: [chili] })
+      await screen.findByText('No comments yet.')
+      expect(scroll.mock.contexts).toContain(document.getElementById('comments'))
     })
   })
 })

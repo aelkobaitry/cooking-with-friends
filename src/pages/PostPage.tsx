@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { BackLink } from '../components/BackLink'
 import { VersionsIcon } from '../components/Icons'
 import { Screen } from '../components/Screen'
@@ -9,6 +9,7 @@ import type { DataBackend, PostDetail } from '../lib/data'
 import { formatDay, rankDishes } from '../lib/rankings'
 import { comparedWithPrevious } from '../lib/versions'
 import { Avatar, FollowButton, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
+import { Comments } from './Comments'
 import { ScoreEditor } from './ScoreEditor'
 
 export function PostPage() {
@@ -61,6 +62,11 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
       toggle.current?.focus()
     }
   }, [editing])
+  const { hash } = useLocation()
+  // The router scrolls to a #fragment on arrival, but the post loads after that.
+  useEffect(() => {
+    if (hash === '#comments') document.getElementById('comments')?.scrollIntoView()
+  }, [hash])
   const { author, dish } = post
   const isMine = user?.id === author.id
 
@@ -195,6 +201,8 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
             </ol>
           </section>
         )}
+
+        <Comments post={post} data={data} />
       </div>
     </article>
   )

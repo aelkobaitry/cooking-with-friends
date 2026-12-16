@@ -6,6 +6,7 @@ import type {
   DishVersion,
   NewDishPost,
   NewVersionPost,
+  PostComment,
   PostDetail,
   Profile,
 } from '../lib/data'
@@ -65,6 +66,17 @@ export function fakePost(overrides: Partial<PostDetail> = {}): PostDetail {
     dishScore: null,
     bestVariationId: null,
     previous: null,
+    commentCount: 0,
+    ...overrides,
+  }
+}
+
+export function fakeComment(overrides: Partial<PostComment> = {}): PostComment {
+  return {
+    id: crypto.randomUUID(),
+    body: 'Looks great!',
+    createdAt: '2026-12-14T09:00:00Z',
+    author: fakeProfile(),
     ...overrides,
   }
 }
@@ -102,6 +114,7 @@ export function fakeData({
   postDetails = [] as PostDetail[],
   histories = [] as DishHistory[],
   feedPageSize = 20,
+  comments = {} as Record<string, PostComment[]>,
 } = {}) {
   const state = {
     profiles: [...profiles],
@@ -114,6 +127,9 @@ export function fakeData({
     comparisons: {} as Record<string, { otherVariationId: string; newWasBetter: boolean }[]>,
     reranked: [] as string[],
     manualScores: {} as Record<string, number | null>,
+    comments: Object.fromEntries(
+      Object.entries(comments).map(([postId, list]) => [postId, [...list]]),
+    ),
   }
   const byId = (id: string) => state.profiles.find((p) => p.id === id)
   const newestFirst = (ids: string[]) =>
@@ -275,6 +291,27 @@ export function fakeData({
     }),
     rerank: vi.fn<DataBackend['rerank']>(async (category) => {
       state.reranked.push(category)
+      return { error: null }
+    }),
+    comments: vi.fn<DataBackend['comments']>(async (postId) =>
+      [...(state.comments[postId] ?? [])].sort(
+        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+      ),
+    ),
+    addComment: vi.fn<DataBackend['addComment']>(async (postId, body) => {
+      const author = byId(MY_ID) ?? fakeProfile()
+      const comment = fakeComment({
+        body: body.trim(),
+        createdAt: new Date().toISOString(),
+        author,
+      })
+      state.comments[postId] = [...(state.comments[postId] ?? []), comment]
+      return { error: null, comment }
+    }),
+    deleteComment: vi.fn<DataBackend['deleteComment']>(async (id) => {
+      for (const [postId, list] of Object.entries(state.comments)) {
+        state.comments[postId] = list.filter((comment) => comment.id !== id)
+      }
       return { error: null }
     }),
     avatarUrl: vi.fn<DataBackend['avatarUrl']>((path) => `https://cdn.test/avatars/${path}`),

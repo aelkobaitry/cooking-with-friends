@@ -90,6 +90,14 @@ export interface PostDetail {
   dishScore: number | null
   bestVariationId: string | null
   previous: { version: number; score: number | null } | null
+  commentCount: number
+}
+
+export interface PostComment {
+  id: string
+  body: string
+  createdAt: string
+  author: Profile
 }
 
 export type FeedPost = Omit<PostDetail, 'ingredients' | 'steps'>
@@ -149,6 +157,13 @@ export interface DataBackend {
   // Call rerank afterwards: the other dishes in the category move around a hand-set score.
   setManualScore(variationId: string, score: number | null): Promise<{ error: string | null }>
   rerank(category: string): Promise<{ error: string | null }>
+  comments(postId: string): Promise<PostComment[]>
+  addComment(
+    postId: string,
+    body: string,
+  ): Promise<{ error: string; comment?: undefined } | { error: null; comment: PostComment }>
+  // A comment that's already gone counts as deleted.
+  deleteComment(id: string): Promise<{ error: string | null }>
   avatarUrl(path: string): string
   photoUrl(path: string): string
 }
@@ -234,6 +249,7 @@ interface PostDetailRow {
       }>
     }>
   }>
+  comments: OneOrMany<{ count: number | string | null }>
 }
 
 const FEED_PAGE_SIZE = 20
@@ -248,7 +264,8 @@ const POST_COLUMNS = `id, notes, created_at,
     dish:dishes!variations_dish_fkey(
       id, name, category, categories(name), variations(id, version, variation_scores(score))
     )
-  )`.replace(/\s+/g, ' ')
+  ),
+  comments!comments_post_id_fkey(count)`.replace(/\s+/g, ' ')
 
 // The feed skips the recipe, which can be long.
 const FEED_COLUMNS = POST_COLUMNS.replace('recipes(ingredients, steps),', '')
@@ -312,7 +329,23 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
           score: toNumber(one(previous.variation_scores)?.score),
         }
       : null,
+    commentCount: toNumber(one(row.comments)?.count) ?? 0,
   }
+}
+
+interface CommentRow {
+  id: string
+  body: string
+  created_at: string
+  author: OneOrMany<ProfileRow>
+}
+
+const COMMENT_COLUMNS = `id, body, created_at, author:profiles!comments_author_id_fkey(${PROFILE_COLUMNS})`
+
+function toComment(row: CommentRow): PostComment | null {
+  const author = one(row.author)
+  if (!author) return null
+  return { id: row.id, body: row.body, createdAt: row.created_at, author: toProfile(author) }
 }
 
 interface DishHistoryRow {
@@ -779,6 +812,65 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       } catch {
         return failed
       }
+    },
+
+    async comments(postId) {
+      if (!UUID.test(postId)) return []
+      // Keyed by id: a comment posted while a long thread is read can push a row onto the next page.
+      const found = new Map<string, PostComment>()
+      for (let read = 0; ;) {
+        const { data, error } = await client
+          .from('comments')
+          .select(COMMENT_COLUMNS)
+          .eq('post_id', postId)
+          .order('created_at')
+          .order('id')
+          .range(read, read + PAGE_SIZE - 1)
+        if (error) fail('the comments', error)
+        const rows = (data ?? []) as unknown as CommentRow[]
+        if (rows.length === 0) return [...found.values()]
+        read += rows.length
+        for (const row of rows) {
+          const comment = toComment(row)
+          if (comment && !found.has(comment.id)) found.set(comment.id, comment)
+        }
+      }
+    },
+
+    async addComment(postId, body) {
+      const failed = { error: 'Couldn’t post your comment. Try again.' }
+      const text = body.trim()
+      if (!UUID.test(postId) || !text) return failed
+      // The database fills author_id with whoever is signed in.
+      const { data, error } = await client
+        .from('comments')
+        .insert({ post_id: postId, body: text })
+        .select(COMMENT_COLUMNS)
+        .single<CommentRow>()
+      if (error) {
+        if (!error.code) {
+          return {
+            error:
+              'Couldn’t tell whether your comment was posted. Reload the page to check before posting it again.',
+          }
+        }
+        if (error.code === '23503') return { error: 'This post has been deleted.' }
+        if (error.code === '23514') return { error: 'Comments can be up to 1,000 characters.' }
+        if (error.code === '42501') return { error: 'Sign in again to comment.' }
+        return failed
+      }
+      const comment = toComment(data)
+      if (!comment) {
+        return { error: 'Your comment was posted, but this page didn’t update. Reload to see it.' }
+      }
+      return { error: null, comment }
+    },
+
+    async deleteComment(id) {
+      const failed = { error: 'Couldn’t delete your comment. Try again.' }
+      if (!UUID.test(id)) return failed
+      const { error } = await client.from('comments').delete().eq('id', id)
+      return error ? failed : { error: null }
     },
 
     avatarUrl: (path) => client.storage.from(AVATARS_BUCKET).getPublicUrl(path).data.publicUrl,
