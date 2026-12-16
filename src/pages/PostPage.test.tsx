@@ -568,6 +568,65 @@ describe('the post page', () => {
     })
   })
 
+  describe('likes', () => {
+    it('shows how many people like the dish and whether you do', async () => {
+      setup('/p/p1', { postDetails: [{ ...chili, likeCount: 3, likedByMe: true }] })
+      const button = await screen.findByRole('button', { name: 'Like, 3 likes' })
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(button).toHaveTextContent('3')
+    })
+
+    it('likes and unlikes the dish', async () => {
+      const user = userEvent.setup()
+      const { data, state } = setup('/p/p1', { postDetails: [chili] })
+      await user.click(await screen.findByRole('button', { name: 'Like, 0 likes' }))
+      expect(screen.getByRole('button', { name: 'Like, 1 like' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      expect(data.like).toHaveBeenCalledWith('p1')
+      await waitFor(() => expect(state.liked.has('p1')).toBe(true))
+
+      await user.click(screen.getByRole('button', { name: 'Like, 1 like' }))
+      expect(screen.getByRole('button', { name: 'Like, 0 likes' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      )
+      expect(data.unlike).toHaveBeenCalledWith('p1')
+    })
+
+    it('takes a like back and says so when it can’t be saved', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p1', { postDetails: [{ ...chili, likeCount: 7 }] })
+      data.like.mockResolvedValueOnce({ error: 'This post has been deleted.' })
+      await user.click(await screen.findByRole('button', { name: 'Like, 7 likes' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('This post has been deleted.')
+      expect(screen.getByRole('button', { name: 'Like, 7 likes' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      )
+    })
+
+    it('sends you to sign in to like, then back to the dish', async () => {
+      const user = userEvent.setup()
+      const { data, router } = setup('/p/p1', {
+        signedIn: false,
+        postDetails: [{ ...chili, likeCount: 2 }],
+      })
+      const link = await screen.findByRole('link', { name: 'Sign in to like, 2 likes' })
+      expect(screen.queryByRole('button', { name: /^Like/ })).not.toBeInTheDocument()
+      await user.click(link)
+      expect(router.state.location.pathname).toBe('/sign-in')
+      expect(data.like).not.toHaveBeenCalled()
+
+      await user.type(screen.getByLabelText('Email or username'), 'ada@example.com')
+      await user.type(screen.getByLabelText('Password'), 'secret123')
+      await user.click(screen.getByRole('button', { name: 'Sign in' }))
+      expect(await screen.findByRole('button', { name: 'Like, 2 likes' })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/p/p1')
+    })
+  })
+
   describe('comments', () => {
     const ben = fakeProfile({
       id: '00000000-0000-0000-0000-000000000003',

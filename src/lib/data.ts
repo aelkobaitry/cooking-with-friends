@@ -90,6 +90,8 @@ export interface PostDetail {
   bestVariationId: string | null
   previous: { version: number; score: number | null } | null
   commentCount: number
+  likeCount: number
+  likedByMe: boolean
 }
 
 export interface PostComment {
@@ -165,6 +167,8 @@ export interface DataBackend {
   >
   // A comment that's already gone counts as deleted.
   deleteComment(id: string): Promise<{ error: string | null }>
+  like(postId: string): Promise<{ error: string | null }>
+  unlike(postId: string): Promise<{ error: string | null }>
   avatarUrl(path: string): string
   photoUrl(path: string): string
 }
@@ -249,11 +253,13 @@ interface PostDetailRow {
     }>
   }>
   comments: OneOrMany<{ count: number | string | null }>
+  likes: OneOrMany<{ count: number | string | null }>
+  liked_by_me: boolean | null
 }
 
 const FEED_PAGE_SIZE = 20
 
-const POST_COLUMNS = `id, notes, created_at,
+const POST_COLUMNS = `id, notes, created_at, liked_by_me,
   author:profiles!posts_author_id_fkey(${PROFILE_COLUMNS}),
   post_photos(full_path, thumb_path, width, height, position),
   variation:variations!posts_variation_fkey(
@@ -264,7 +270,8 @@ const POST_COLUMNS = `id, notes, created_at,
       id, name, category, categories(name), variations(id, version, variation_scores(score))
     )
   ),
-  comments!comments_post_id_fkey(count)`.replace(/\s+/g, ' ')
+  comments!comments_post_id_fkey(count),
+  likes!likes_post_id_fkey(count)`.replace(/\s+/g, ' ')
 
 // The feed skips the recipe, which can be long.
 const FEED_COLUMNS = POST_COLUMNS.replace('recipes(ingredients, steps),', '')
@@ -329,6 +336,8 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
         }
       : null,
     commentCount: toNumber(one(row.comments)?.count) ?? 0,
+    likeCount: toNumber(one(row.likes)?.count) ?? 0,
+    likedByMe: row.liked_by_me === true,
   }
 }
 
@@ -884,6 +893,26 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       const failed = { error: 'Couldn’t delete your comment. Try again.' }
       if (!UUID.test(id)) return failed
       const { error } = await client.from('comments').delete().eq('id', id)
+      return error ? failed : { error: null }
+    },
+
+    async like(postId) {
+      const failed = { error: 'Couldn’t like this dish. Try again.' }
+      if (!UUID.test(postId)) return failed
+      // The database fills user_id with whoever is signed in.
+      const { error } = await client.from('likes').insert({ post_id: postId })
+      // 23505: already liked, perhaps from another tab.
+      if (!error || error.code === '23505') return { error: null }
+      if (error.code === '23503') return { error: 'This post has been deleted.' }
+      if (error.code === '42501') return { error: 'Sign in again to like this dish.' }
+      return failed
+    },
+
+    async unlike(postId) {
+      const failed = { error: 'Couldn’t unlike this dish. Try again.' }
+      if (!UUID.test(postId)) return failed
+      // Row-level security limits this to your own like; one that's already gone is no error.
+      const { error } = await client.from('likes').delete().eq('post_id', postId)
       return error ? failed : { error: null }
     },
 

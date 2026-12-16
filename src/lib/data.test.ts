@@ -316,6 +316,8 @@ describe('supabaseData', () => {
         },
       },
       comments: [{ count: 3 }],
+      likes: [{ count: '5' }],
+      liked_by_me: true,
     }
 
     it('reads one post with its dish, recipe, photos and scores', async () => {
@@ -341,10 +343,14 @@ describe('supabaseData', () => {
         bestVariationId: 'v2',
         previous: { version: 1, score: 6 },
         commentCount: 3,
+        likeCount: 5,
+        likedByMe: true,
       })
       const [select] = queries[0].calls.find(([method]) => method === 'select')![1] as string[]
       expect(select).toContain('author:profiles!posts_author_id_fkey(')
       expect(select).toContain('comments!comments_post_id_fkey(count)')
+      expect(select).toContain('likes!likes_post_id_fkey(count)')
+      expect(select).toContain('liked_by_me')
       expect(select).toContain('variation:variations!posts_variation_fkey(')
       expect(select).toContain('dish:dishes!variations_dish_fkey(')
       expect(queries[0].calls).toContainEqual(['eq', ['id', POST_ID]])
@@ -355,6 +361,8 @@ describe('supabaseData', () => {
         ...postRow,
         post_photos: null,
         comments: null,
+        likes: null,
+        liked_by_me: null,
         variation: {
           ...postRow.variation,
           recipes: [],
@@ -379,6 +387,8 @@ describe('supabaseData', () => {
         bestVariationId: null,
         previous: null,
         commentCount: 0,
+        likeCount: 0,
+        likedByMe: false,
       })
     })
 
@@ -468,6 +478,8 @@ describe('supabaseData', () => {
         },
       },
       comments: [{ count: n }],
+      likes: [{ count: n * 2 }],
+      liked_by_me: n % 2 === 0,
     })
 
     it('asks for one more than a page, newest first, and returns where to go on', async () => {
@@ -485,11 +497,15 @@ describe('supabaseData', () => {
       expect(select).toContain('variation:variations!posts_variation_fkey(')
       expect(select).not.toContain('recipes')
       expect(select).toContain('comments!comments_post_id_fkey(count)')
+      expect(select).toContain('likes!likes_post_id_fkey(count)')
+      expect(select).toContain('liked_by_me')
       expect(calls).toContainEqual(['order', ['created_at', { ascending: false }]])
       expect(calls).toContainEqual(['order', ['id', { ascending: false }]])
       expect(page.posts).toHaveLength(20)
       expect(page.posts[0]).not.toHaveProperty('ingredients')
       expect(page.posts[0].commentCount).toBe(21)
+      expect(page.posts[0]).toMatchObject({ likeCount: 42, likedByMe: false })
+      expect(page.posts[1]).toMatchObject({ likeCount: 40, likedByMe: true })
       expect(page.next).toEqual({ createdAt: rows[19].created_at, id: rows[19].id })
     })
 
@@ -632,6 +648,53 @@ describe('supabaseData', () => {
         error: 'Couldn’t delete your comment. Try again.',
       })
       expect((await data.deleteComment('c1')).error).toMatch(/Try again/)
+      expect(queries).toHaveLength(2)
+    })
+  })
+
+  describe('likes', () => {
+    const POST_ID = '00000000-0000-0000-0000-0000000000aa'
+
+    it('likes a post as whoever is signed in, and a second like is no error', async () => {
+      const { client, queries } = fakeClient({
+        likes: [{ error: null }, { error: { code: '23505', message: 'duplicate' } }],
+      })
+      const data = supabaseData(client)
+      expect(await data.like(POST_ID)).toEqual({ error: null })
+      expect(await data.like(POST_ID)).toEqual({ error: null })
+      expect(queries[0].calls).toEqual([['insert', [{ post_id: POST_ID }]]])
+    })
+
+    it('explains why a like didn’t work', async () => {
+      const { client, queries } = fakeClient({
+        likes: [
+          { error: { code: '23503', message: 'fk' } },
+          { error: { code: '42501', message: 'denied' } },
+          { error: { code: '', message: 'fetch failed' } },
+        ],
+      })
+      const data = supabaseData(client)
+      expect(await data.like(POST_ID)).toEqual({ error: 'This post has been deleted.' })
+      expect(await data.like(POST_ID)).toEqual({ error: 'Sign in again to like this dish.' })
+      expect(await data.like(POST_ID)).toEqual({ error: 'Couldn’t like this dish. Try again.' })
+      expect((await data.like('p1')).error).toMatch(/Try again/)
+      expect(queries).toHaveLength(3)
+    })
+
+    it('unlikes a post, counting one that’s already gone as done', async () => {
+      const { client, queries } = fakeClient({
+        likes: [{ data: null, error: null }, { error: { code: 'x', message: 'x' } }],
+      })
+      const data = supabaseData(client)
+      expect(await data.unlike(POST_ID)).toEqual({ error: null })
+      expect(queries[0].calls).toEqual([
+        ['delete', []],
+        ['eq', ['post_id', POST_ID]],
+      ])
+      expect(await data.unlike(POST_ID)).toEqual({
+        error: 'Couldn’t unlike this dish. Try again.',
+      })
+      expect((await data.unlike('p1')).error).toMatch(/Try again/)
       expect(queries).toHaveLength(2)
     })
   })

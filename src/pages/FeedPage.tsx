@@ -5,6 +5,7 @@ import { Screen } from '../components/Screen'
 import { useData, useLoad } from '../lib/data-context'
 import type { DataBackend, FeedPage as FeedPageData, FeedPost } from '../lib/data'
 import { timeAgo } from '../lib/time'
+import { LikeButton } from './LikeButton'
 import { Avatar, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 
 export function FeedPage() {
@@ -205,8 +206,9 @@ function FeedCard({ post, data }: { post: FeedPost; data: DataBackend }) {
         </div>
         {post.score !== null && <ScoreBadge score={post.score} />}
       </div>
-      <p className="feed-foot">
+      <div className="feed-foot">
         <span className="category-chip">{dish.categoryName}</span>
+        <LikeButton post={post} data={data} />
         <Link
           className="feed-comments"
           to={`/p/${post.id}#comments`}
@@ -215,7 +217,7 @@ function FeedCard({ post, data }: { post: FeedPost; data: DataBackend }) {
           <CommentIcon />
           {post.commentCount}
         </Link>
-      </p>
+      </div>
     </article>
   )
 }

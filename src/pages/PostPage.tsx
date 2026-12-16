@@ -10,6 +10,7 @@ import { formatDay, rankDishes } from '../lib/rankings'
 import { comparedWithPrevious } from '../lib/versions'
 import { Avatar, FollowButton, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 import { Comments } from './Comments'
+import { LikeButton } from './LikeButton'
 import { ScoreEditor } from './ScoreEditor'
 
 export function PostPage() {
@@ -153,6 +154,10 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
         )}
 
         {post.notes && <p className="post-notes">{post.notes}</p>}
+
+        <div className="post-actions">
+          <LikeButton post={post} data={data} />
+        </div>
 
         {post.versions > 1 && <VersionsCard post={post} />}
         {isMine && (
