@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
@@ -268,6 +268,155 @@ describe('the post page', () => {
       expect(data.setManualScore).toHaveBeenCalledWith('variation-1', 7)
       expect(state.reranked).toEqual(['mains'])
       expect(screen.getByText('Score saved: 7.0.')).toHaveAttribute('aria-live', 'polite')
+    })
+
+    it('takes a typed score', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const card = screen.getByRole('group', { name: 'Score' })
+      const box = within(card).getByRole('textbox', { name: 'Type a score' })
+      expect(box).toHaveValue('7.2')
+
+      await user.clear(box)
+      await user.type(box, '8.4')
+      expect(within(card).getByText('8.4')).toBeInTheDocument()
+      expect(within(card).getByRole('slider', { name: 'Set score' })).toHaveValue('8.4')
+      await user.click(within(card).getByRole('button', { name: 'Save score' }))
+      await screen.findByRole('button', { name: 'Change score' })
+      expect(data.setManualScore).toHaveBeenCalledWith(expect.any(String), 8.4)
+    })
+
+    it('won’t save a typed score outside 0 to 10', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const box = screen.getByRole('textbox', { name: 'Type a score' })
+      await user.clear(box)
+      await user.type(box, '8')
+      await user.type(box, '5')
+      expect(box).toHaveAttribute('aria-invalid', 'true')
+      expect(box).toHaveAccessibleDescription(
+        'Type a number from 0 to 10, with at most one decimal.',
+      )
+      const save = screen.getByRole('button', { name: 'Save score' })
+      expect(save).toHaveAttribute('aria-disabled', 'true')
+      await user.click(save)
+      expect(data.setManualScore).not.toHaveBeenCalled()
+
+      expect(box).toHaveValue('85')
+
+      await user.clear(box)
+      await user.type(box, '6')
+      await user.tab()
+      expect(box).toHaveValue('6.0')
+      expect(box).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('takes a decimal comma and saves on Enter', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const box = screen.getByRole('textbox', { name: 'Type a score' })
+      await user.clear(box)
+      await user.type(box, '7,5{Enter}')
+      await screen.findByRole('button', { name: 'Change score' })
+      expect(data.setManualScore).toHaveBeenCalledWith(expect.any(String), 7.5)
+    })
+
+    it('saves nothing on Enter with a mistake or an unchanged score', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const box = screen.getByRole('textbox', { name: 'Type a score' })
+      await user.type(box, '{Enter}')
+      await user.clear(box)
+      expect(box).not.toHaveAttribute('aria-invalid')
+      expect(screen.queryByText(/Type a number from 0 to 10/)).not.toBeInTheDocument()
+      await user.tab()
+      expect(box).toHaveValue('7.2')
+      await user.clear(box)
+      await user.type(box, '85{Enter}')
+      expect(box).toHaveAttribute('aria-invalid', 'true')
+      expect(data.setManualScore).not.toHaveBeenCalled()
+    })
+
+    it('clears a typed mistake when the slider moves', async () => {
+      const user = userEvent.setup()
+      setup('/p/p3', { postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })] })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const box = screen.getByRole('textbox', { name: 'Type a score' })
+      await user.clear(box)
+      await user.type(box, '1e1')
+      expect(box).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByText(/Type a number from 0 to 10/)).toHaveAttribute('aria-live', 'polite')
+      fireEvent.change(screen.getByRole('slider', { name: 'Set score' }), {
+        target: { value: '4.1' },
+      })
+      expect(box).toHaveValue('4.1')
+      expect(box).not.toHaveAttribute('aria-invalid')
+      expect(screen.queryByText(/Type a number from 0 to 10/)).not.toBeInTheDocument()
+    })
+
+    it('locks the slider and the box while a save runs', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      let finish = () => {}
+      data.rerank.mockImplementationOnce(
+        () => new Promise((resolve) => (finish = () => resolve({ error: null }))),
+      )
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      await user.click(screen.getByRole('button', { name: 'Raise score' }))
+      await user.click(screen.getByRole('button', { name: 'Save score' }))
+      await screen.findByRole('button', { name: 'Saving…' })
+      const slider = screen.getByRole('slider', { name: 'Set score' })
+      const box = screen.getByRole('textbox', { name: 'Type a score' })
+      expect(slider).toHaveAttribute('aria-disabled', 'true')
+      expect(box).toHaveAttribute('readonly')
+      fireEvent.change(slider, { target: { value: '2.0' } })
+      expect(slider).toHaveValue('7.3')
+      finish()
+      await screen.findByRole('button', { name: 'Change score' })
+    })
+
+    it('starts a new save after a failed one when the score changes', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      data.setManualScore.mockResolvedValueOnce({ error: 'Couldn’t save your score.' })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      await user.click(screen.getByRole('button', { name: 'Raise score' }))
+      await user.click(screen.getByRole('button', { name: 'Save score' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your score.')
+      const box = screen.getByRole('textbox', { name: 'Type a score' })
+      await user.clear(box)
+      await user.type(box, '6')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('moves the score with the slider', async () => {
+      const user = userEvent.setup()
+      setup('/p/p3', { postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })] })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const card = screen.getByRole('group', { name: 'Score' })
+      const slider = within(card).getByRole('slider', { name: 'Set score' })
+      expect(slider).toHaveAttribute('aria-valuetext', '7.2')
+      fireEvent.change(slider, { target: { value: '3.5' } })
+      expect(within(card).getByText('3.5')).toBeInTheDocument()
+      expect(within(card).getByRole('textbox', { name: 'Type a score' })).toHaveValue('3.5')
+      expect(slider).toHaveAttribute('aria-valuetext', '3.5')
     })
 
     it('saves once and stays open while a save is running', async () => {

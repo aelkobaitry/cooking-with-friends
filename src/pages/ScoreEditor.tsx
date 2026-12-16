@@ -10,6 +10,12 @@ function tenths(score: number) {
   return Math.round(score * 10) / 10
 }
 
+/** Phone keypads in many regions offer only a decimal comma. */
+function parseTyped(text: string) {
+  const trimmed = text.trim().replace(',', '.')
+  return /^(\d{1,2}(\.\d?)?|\.\d)$/.test(trimmed) ? Number(trimmed) : NaN
+}
+
 /** What a save does: set your own score, or go back to the one from your rankings. */
 type Action = { kind: 'set'; score: number } | { kind: 'clear' }
 
@@ -44,6 +50,7 @@ export function ScoreEditor({
 }) {
   const shown = post.score === null ? null : tenths(post.score)
   const [draft, setDraft] = useState(shown ?? START)
+  const [typed, setTyped] = useState((shown ?? START).toFixed(1))
   // The badge reads out the score only while you're changing it.
   const [stepAnnounce, setStepAnnounce] = useState('')
   const [status, setStatus] = useState<Status>({ state: 'idle' })
@@ -53,10 +60,12 @@ export function ScoreEditor({
   if (seen.score !== post.score || seen.manual !== post.manual) {
     setSeen({ score: post.score, manual: post.manual })
     setDraft(shown ?? START)
+    setTyped((shown ?? START).toFixed(1))
     setStepAnnounce('')
   }
   const card = useRef<HTMLFieldSetElement>(null)
   const label = useId()
+  const typedHint = useId()
   const busy = status.state === 'saving'
   // Two quick presses both see busy as false, so the ref keeps it to one save.
   const inFlight = useRef(false)
@@ -104,8 +113,10 @@ export function ScoreEditor({
       if (!mounted.current) return
       setStatus({ state: 'idle' })
       setAnnounce(message)
-      // The Save button is gone now, so keep focus on the card.
-      card.current?.focus()
+      // The Save button is gone now; the slider and box stay, so focus on them can too.
+      const active = document.activeElement
+      const onGoneButton = card.current?.contains(active) && !(active instanceof HTMLInputElement)
+      if (active === document.body || onGoneButton) card.current?.focus()
     } catch (error) {
       console.error(error)
       if (!mounted.current) return
@@ -117,13 +128,27 @@ export function ScoreEditor({
     }
   }
 
-  const step = (by: number) => {
+  const choose = (score: number, readOut: boolean) => {
     if (busy || status.state === 'saved-only') return
-    const next = tenths(Math.min(10, Math.max(0, draft + by)))
+    const next = tenths(Math.min(10, Math.max(0, score)))
     if (next === draft || !isManualScore(next)) return
     setDraft(next)
-    setStepAnnounce(`Score ${next.toFixed(1)}`)
+    setTyped(next.toFixed(1))
+    setStepAnnounce(readOut ? `Score ${next.toFixed(1)}` : '')
     // A changed number is a new save, not a retry of the one that failed.
+    if (status.state === 'failed') setStatus({ state: 'idle' })
+  }
+  const step = (by: number) => choose(draft + by, true)
+
+  const typedValid = isManualScore(parseTyped(typed))
+  const showHint = typed.trim() !== '' && !typedValid
+  const type = (text: string) => {
+    if (busy || status.state === 'saved-only') return
+    setTyped(text)
+    const score = parseTyped(text)
+    if (!isManualScore(score) || tenths(score) === draft) return
+    setDraft(tenths(score))
+    setStepAnnounce('')
     if (status.state === 'failed') setStatus({ state: 'idle' })
   }
 
@@ -174,6 +199,43 @@ export function ScoreEditor({
           </button>
         </div>
       </div>
+      <div>
+        <div className="score-quick">
+          <input
+            className="score-slider"
+            type="range"
+            min={0}
+            max={10}
+            step={0.1}
+            value={draft}
+            aria-label="Set score"
+            aria-valuetext={draft.toFixed(1)}
+            aria-disabled={locked || undefined}
+            onChange={(event) => choose(Number(event.target.value), false)}
+          />
+          <input
+            className="score-typed"
+            type="text"
+            inputMode="decimal"
+            value={typed}
+            aria-label="Type a score"
+            aria-invalid={showHint || undefined}
+            aria-describedby={showHint ? typedHint : undefined}
+            readOnly={locked}
+            onChange={(event) => type(event.target.value)}
+            onBlur={() => {
+              if (typedValid || typed.trim() === '') setTyped(draft.toFixed(1))
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && typedValid && changed && !locked)
+                void save({ kind: 'set', score: draft }, 'start')
+            }}
+          />
+        </div>
+        <p className="score-typed-hint" id={typedHint} aria-live="polite">
+          {showHint ? 'Type a number from 0 to 10, with at most one decimal.' : ''}
+        </p>
+      </div>
       <p className="rank-score-note">{note}</p>
       {(status.state === 'failed' || status.state === 'saved-only') && (
         <div className="score-error">
@@ -199,8 +261,11 @@ export function ScoreEditor({
             <button
               className="button"
               type="button"
-              aria-disabled={busy || undefined}
-              onClick={() => void save({ kind: 'set', score: draft }, 'start')}
+              aria-disabled={busy || !typedValid || undefined}
+              aria-describedby={showHint ? typedHint : undefined}
+              onClick={() => {
+                if (typedValid) void save({ kind: 'set', score: draft }, 'start')
+              }}
             >
               {status.state === 'saving' && status.action.kind === 'set' ? 'Saving…' : 'Save score'}
             </button>

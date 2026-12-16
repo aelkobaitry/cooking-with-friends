@@ -1600,6 +1600,50 @@ a.rank-row:hover {
   background: none;
 }
 
+.score-quick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.score-slider {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  accent-color: var(--tomato);
+}
+
+.score-slider[aria-disabled='true'],
+.score-typed:read-only {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.score-typed {
+  width: 4.5em;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+  text-align: center;
+}
+
+.score-typed[aria-invalid='true'] {
+  border-color: var(--tomato-dark);
+}
+
+.score-typed-hint {
+  margin: 6px 0 0;
+  color: var(--tomato-dark);
+  font-size: 14px;
+}
+
+.score-typed-hint:empty {
+  margin: 0;
+}
+
 .score-actions,
 .score-error {
   display: grid;
