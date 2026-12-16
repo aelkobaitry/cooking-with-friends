@@ -327,7 +327,12 @@ describe('the post page', () => {
 
     it('shows where a score you set puts the dish', async () => {
       const user = userEvent.setup()
-      const mine = fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })
+      const mine = fakePost({
+        id: 'p3',
+        score: 7.2,
+        dishScore: 7.2,
+        bestVariationId: 'variation-1',
+      })
       const { data, state } = setup('/p/p3', {
         postDetails: [mine],
         dishes: { [MY_ID]: [fakeDish({ id: 'dish-1', score: 7.2 }), fakeDish({ score: 8 })] },
