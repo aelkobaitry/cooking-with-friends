@@ -69,8 +69,13 @@ export async function confirmationLink(email: string): Promise<string> {
         if (!id) return undefined
         const message = (await (await fetch(`${mailpitUrl}/api/v1/message/${id}`)).json()) as {
           Text: string
+          HTML: string
         }
-        link = /https?:\/\/\S+\/auth\/v1\/verify\?[^\s)]+/.exec(message.Text)?.[0]
+        link =
+          /https?:\/\/\S+\/auth\/v1\/verify\?[^\s)]+/.exec(message.Text)?.[0] ??
+          /href="(https?:\/\/[^"]+\/auth\/v1\/verify\?[^"]+)"/
+            .exec(message.HTML)?.[1]
+            ?.replaceAll('&amp;', '&')
         return link
       },
       { message: `confirmation email to ${email}`, timeout: 15_000 },

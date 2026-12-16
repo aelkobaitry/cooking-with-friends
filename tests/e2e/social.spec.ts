@@ -41,10 +41,10 @@ test('find and follow a cook, then like and comment on their dish from the feed'
   await expect(card).toContainText(cook.username)
   await expect(card).toContainText(notes)
   await card.getByRole('button', { name: 'Like, 0 likes' }).click()
-  await expect(card.getByRole('button', { name: 'Like, 1 like' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  const liked = card.getByRole('button', { name: 'Like, 1 like' })
+  await expect(liked).toHaveAttribute('aria-pressed', 'true')
+  // The count shows before the save finishes; reloading early would cancel it.
+  await expect(liked).not.toHaveAttribute('aria-disabled')
   await page.reload()
   await expect(card.getByRole('button', { name: 'Like, 1 like' })).toHaveAttribute(
     'aria-pressed',
@@ -62,7 +62,6 @@ test('find and follow a cook, then like and comment on their dish from the feed'
   await expect(comments.getByRole('listitem')).toContainText(friend.username)
   await expect(comments.getByRole('listitem')).toContainText(comment)
 
-  // The cook sees the like and the comment on their own dish.
   await cookPage.goto(`/p/${postId}`)
   await expect(cookPage.getByRole('button', { name: 'Like, 1 like' })).toHaveAttribute(
     'aria-pressed',

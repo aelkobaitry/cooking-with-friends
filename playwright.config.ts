@@ -10,10 +10,10 @@ if (!process.env.E2E_SUPABASE_URL) {
   try {
     const status = execFileSync('npx', ['supabase', 'status', '-o', 'env'], {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'inherit'],
     })
     const found = new Map(
-      [...status.matchAll(/^([A-Z0-9_]+)="(.*)"$/gm)].map((match) => [match[1], match[2]]),
+      [...status.matchAll(/^([A-Z0-9_]+)="?(.*?)"?$/gm)].map((match) => [match[1], match[2]]),
     )
     const names = {
       E2E_SUPABASE_URL: 'API_URL',
