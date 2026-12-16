@@ -187,7 +187,9 @@ describe('the post page', () => {
       expect(within(card).getByText('Score 7.0')).toHaveAttribute('aria-live', 'polite')
       await user.click(within(card).getByRole('button', { name: 'Save score' }))
 
-      expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
+      // Focus moves in an effect that can run a moment after the button appears.
+      const toggle = await screen.findByRole('button', { name: 'Change score' })
+      await waitFor(() => expect(toggle).toHaveFocus())
       expect(screen.queryByRole('group', { name: 'Score' })).not.toBeInTheDocument()
       expect(screen.getByText('7.0')).toBeInTheDocument()
       expect(data.setManualScore).toHaveBeenCalledWith('variation-1', 7)
@@ -216,7 +218,10 @@ describe('the post page', () => {
       expect(screen.getByRole('group', { name: 'Score' })).toBeInTheDocument()
 
       finish()
-      expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
+      // Focus moves in an effect that can run a moment after the button appears.
+      const toggle = await screen.findByRole('button', { name: 'Change score' })
+      await waitFor(() => expect(toggle).toHaveFocus())
+      expect(toggle).not.toHaveAttribute('aria-disabled')
       expect(data.setManualScore).toHaveBeenCalledTimes(1)
     })
 
@@ -242,7 +247,9 @@ describe('the post page', () => {
       expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-disabled', 'true')
 
       await user.click(screen.getByRole('button', { name: 'Try again' }))
-      expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
+      // Focus moves in an effect that can run a moment after the button appears.
+      const toggle = await screen.findByRole('button', { name: 'Change score' })
+      await waitFor(() => expect(toggle).toHaveFocus())
       // The score was saved the first time; only the rankings ran again.
       expect(data.setManualScore).toHaveBeenCalledTimes(1)
       expect(data.rerank).toHaveBeenCalledTimes(2)
