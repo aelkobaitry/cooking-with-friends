@@ -1,11 +1,14 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import { safeRedirect } from './auth'
 
 // An interface so tests can swap in a fake.
 export interface AuthBackend {
   // Supabase keeps the session in localStorage, so it survives a reload.
   getSession(): Promise<Session | null>
   onChange(listener: (session: Session | null) => void): () => void
-  signIn(email: string, password: string): Promise<{ error: string | null }>
+  // An identifier without "@" is a username, signed in through /api/sign-in.
+  signIn(identifier: string, password: string): Promise<{ error: string | null }>
+  sendSignInLink(email: string, next: string): Promise<{ error: string | null }>
   signUp(input: SignUpInput): Promise<SignUpResult>
   signOut(): Promise<{ error: string | null }>
   isUsernameTaken(username: string): Promise<boolean>
@@ -21,6 +24,17 @@ export interface SignUpInput {
 export type SignUpResult = { error: string } | { error: null; needsConfirmation: boolean }
 
 const GENERIC_ERROR = 'Something went wrong. Try again.'
+const NETWORK_ERROR = 'Couldn’t reach the server. Check your connection and try again.'
+const USERNAME_MISMATCH = "That username and password don't match. Check them and try again."
+
+// With shouldCreateUser off, Supabase answers these for an email with no account.
+const NO_ACCOUNT = new Set(['otp_disabled', 'user_not_found', 'signup_disabled'])
+
+interface SignInReply {
+  access_token?: unknown
+  refresh_token?: unknown
+  error?: unknown
+}
 
 export function friendlyAuthError(error: { code?: string; message?: string; status?: number }) {
   switch (error.code) {
@@ -42,6 +56,8 @@ export function friendlyAuthError(error: { code?: string; message?: string; stat
       return 'New accounts are turned off right now.'
   }
   if (error.status === 429) return 'Too many tries. Wait a minute and try again.'
+  // Supabase reports a request that never got an answer as status 0.
+  if (error.status === 0) return NETWORK_ERROR
   return GENERIC_ERROR
 }
 
@@ -57,9 +73,42 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
       return () => data.subscription.unsubscribe()
     },
 
-    async signIn(email, password) {
-      const { error } = await client.auth.signInWithPassword({ email, password })
-      return { error: error ? friendlyAuthError(error) : null }
+    async signIn(identifier, password) {
+      if (identifier.includes('@')) {
+        const { error } = await client.auth.signInWithPassword({ email: identifier, password })
+        return { error: error ? friendlyAuthError(error) : null }
+      }
+      let response: Response
+      try {
+        response = await fetch('/api/sign-in', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: identifier, password }),
+        })
+      } catch {
+        return { error: NETWORK_ERROR }
+      }
+      const reply = (await response.json().catch(() => null)) as SignInReply | null
+      const { access_token, refresh_token, error } = reply ?? {}
+      if (!response.ok || typeof access_token !== 'string' || typeof refresh_token !== 'string') {
+        if (error === 'invalid_credentials') return { error: USERNAME_MISMATCH }
+        const code = typeof error === 'string' ? error : undefined
+        return { error: friendlyAuthError({ code, status: response.status }) }
+      }
+      const session = await client.auth.setSession({ access_token, refresh_token })
+      return { error: session.error ? friendlyAuthError(session.error) : null }
+    },
+
+    async sendSignInLink(email, next) {
+      const { error } = await client.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${window.location.origin}/sign-in?next=${encodeURIComponent(safeRedirect(next))}`,
+        },
+      })
+      if (!error || (error.code && NO_ACCOUNT.has(error.code))) return { error: null }
+      return { error: friendlyAuthError(error) }
     },
 
     async signUp({ email, password, username, displayName }) {

@@ -39,10 +39,11 @@ export function fakeAuth(saved: Session | null = null) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     }),
-    signIn: vi.fn<AuthBackend['signIn']>(async (email) => {
-      setSession(fakeSession(email))
+    signIn: vi.fn<AuthBackend['signIn']>(async (identifier) => {
+      setSession(fakeSession(identifier.includes('@') ? identifier : `${identifier}@example.com`))
       return { error: null }
     }),
+    sendSignInLink: vi.fn<AuthBackend['sendSignInLink']>(async () => ({ error: null })),
     signUp: vi.fn<AuthBackend['signUp']>(async () => ({ error: null, needsConfirmation: true })),
     signOut: vi.fn<AuthBackend['signOut']>(async () => {
       setSession(null)

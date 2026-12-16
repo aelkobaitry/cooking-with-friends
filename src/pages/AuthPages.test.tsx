@@ -26,7 +26,7 @@ describe('signing in', () => {
     const { backend } = fakeAuth()
     renderApp('/add', backend)
     await screen.findByRole('heading', { name: 'Sign in', level: 1 })
-    await user.type(screen.getByLabelText('Email'), ' ada@example.com ')
+    await user.type(screen.getByLabelText('Email or username'), ' ada@example.com ')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
@@ -38,7 +38,7 @@ describe('signing in', () => {
     const { backend } = fakeAuth()
     backend.signIn.mockResolvedValueOnce({ error: "That email and password don't match." })
     renderApp('/sign-in', backend)
-    await user.type(await screen.findByLabelText('Email'), 'ada@example.com')
+    await user.type(await screen.findByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'wrong')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -52,7 +52,9 @@ describe('signing in', () => {
     const { backend } = fakeAuth()
     renderApp('/sign-in', backend)
     await user.click(await screen.findByRole('button', { name: 'Sign in' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter your email and password.')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter your email or username, and your password.',
+    )
     expect(backend.signIn).not.toHaveBeenCalled()
   })
 
@@ -87,7 +89,7 @@ describe('signing in', () => {
     const { backend } = fakeAuth()
     const { router } = renderApp('/sign-in', backend)
     await router.navigate('/sign-in', { state: { from: '//evil.example/' } })
-    await user.type(await screen.findByLabelText('Email'), 'ada@example.com')
+    await user.type(await screen.findByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByRole('heading', { name: 'Feed', level: 1 })
@@ -99,7 +101,7 @@ describe('signing in', () => {
     const { backend } = fakeAuth()
     const { router } = renderApp('/#error=access_denied&error_code=otp_expired', backend)
     expect(await screen.findByText(/That email link didn’t work/)).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByRole('heading', { name: 'Feed', level: 1 })
@@ -113,7 +115,7 @@ describe('signing in', () => {
       fakeAuth().backend,
     )
     expect(await screen.findByText(/That email link didn’t work/)).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await screen.findByRole('heading', { name: 'New dish', level: 1 })
@@ -129,7 +131,7 @@ describe('signing in', () => {
     const { router } = renderApp(start, fakeAuth().backend)
     await screen.findByRole('heading', { name: 'Sign in', level: 1 })
     expect(screen.queryByText(/That email link didn’t work/) !== null).toBe(notice)
-    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(router.state.location.pathname).not.toBe('/sign-in'))
@@ -156,7 +158,7 @@ describe('signing in', () => {
       }),
     )
     renderApp('/sign-in', backend)
-    await user.type(await screen.findByLabelText('Email'), 'ada@example.com')
+    await user.type(await screen.findByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'bakes4ever')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     const busy = screen.getByRole('button', { name: 'Signing in…' })
@@ -175,7 +177,7 @@ describe('signing in', () => {
     backend.getSession.mockReturnValueOnce(new Promise(() => {}))
     renderApp('/sign-in', backend)
     expect(screen.getByRole('status')).toHaveTextContent('Loading')
-    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Email or username')).not.toBeInTheDocument()
   })
 
   it('lets profiles and dishes be seen without signing in', async () => {
@@ -189,6 +191,167 @@ describe('signing in', () => {
       'href',
       '/sign-up',
     )
+  })
+})
+
+describe('signing in with a username or an emailed link', () => {
+  it('signs in with a username instead of an email', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    renderApp('/add', backend)
+    await user.type(await screen.findByLabelText('Email or username'), ' ada ')
+    await user.type(screen.getByLabelText('Password'), 'bakes4ever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
+    expect(backend.signIn).toHaveBeenCalledWith('ada', 'bakes4ever')
+  })
+
+  it('shows why a username sign-in failed', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    backend.signIn.mockResolvedValueOnce({ error: "That username and password don't match." })
+    renderApp('/sign-in', backend)
+    await user.type(await screen.findByLabelText('Email or username'), 'ada')
+    await user.type(screen.getByLabelText('Password'), 'wrong')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "That username and password don't match.",
+    )
+  })
+
+  it('switches to an emailed link, keeping a typed email, and back to a password', async () => {
+    const user = userEvent.setup()
+    renderApp('/sign-in', fakeAuth().backend)
+    await user.type(await screen.findByLabelText('Email or username'), 'ada@example.com')
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link instead' }))
+    expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com')
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Sign in with a password instead' }))
+    expect(screen.getByLabelText('Email or username')).toHaveFocus()
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+  })
+
+  it('leaves a typed username out of the link form', async () => {
+    const user = userEvent.setup()
+    renderApp('/sign-in', fakeAuth().backend)
+    await user.type(await screen.findByLabelText('Email or username'), 'ada')
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link instead' }))
+    expect(screen.getByLabelText('Email')).toHaveValue('')
+  })
+
+  it('asks for an email, not a username, before sending a link', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    renderApp('/sign-in', backend)
+    await user.click(await screen.findByRole('button', { name: 'Email me a sign-in link instead' }))
+    await user.type(screen.getByLabelText('Email'), 'ada')
+    await user.click(screen.getByRole('button', { name: 'Send link' }))
+    const email = screen.getByLabelText('Email')
+    expect(email).toHaveAccessibleDescription(/Enter your email address to get a sign-in link./)
+    expect(email).toHaveAttribute('aria-invalid', 'true')
+    expect(email).toHaveFocus()
+    expect(backend.sendSignInLink).not.toHaveBeenCalled()
+  })
+
+  it('sends a link that comes back to where they were going, and says to check email', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    renderApp('/add', backend)
+    await user.click(await screen.findByRole('button', { name: 'Email me a sign-in link instead' }))
+    await user.type(screen.getByLabelText('Email'), ' ada@example.com ')
+    await user.click(screen.getByRole('button', { name: 'Send link' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Check your email', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveTextContent(
+      'If there’s an account for ada@example.com, a sign-in link is on its way. Open it on this device.',
+    )
+    expect(screen.getByRole('main')).toHaveFocus()
+    expect(backend.sendSignInLink).toHaveBeenCalledWith('ada@example.com', '/add')
+    await user.click(screen.getByRole('button', { name: 'Sign in with a password instead' }))
+    expect(screen.getByLabelText('Email or username')).toHaveFocus()
+  })
+
+  it.each([
+    'Too many tries. Wait a minute and try again.',
+    'Couldn’t reach the server. Check your connection and try again.',
+  ])('shows why a link couldn’t be sent (%s), and stays on the form', async (message) => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    backend.sendSignInLink.mockResolvedValueOnce({ error: message })
+    renderApp('/sign-in', backend)
+    await user.click(await screen.findByRole('button', { name: 'Email me a sign-in link instead' }))
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send link' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('button', { name: 'Send link' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com')
+  })
+
+  it('sends only one link while busy', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    let finish: () => void = () => {}
+    backend.sendSignInLink.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ error: null })
+      }),
+    )
+    renderApp('/sign-in', backend)
+    await user.click(await screen.findByRole('button', { name: 'Email me a sign-in link instead' }))
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send link' }))
+    const busy = screen.getByRole('button', { name: 'Sending…' })
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    await user.click(busy)
+    await user.click(screen.getByRole('button', { name: 'Sign in with a password instead' }))
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
+    finish()
+    await screen.findByRole('heading', { name: 'Check your email', level: 1 })
+    expect(backend.sendSignInLink).toHaveBeenCalledOnce()
+  })
+
+  it('goes where a returning sign-in link says, but only inside the app', async () => {
+    renderApp('/sign-in?next=%2Fadd', fakeAuth(fakeSession()).backend)
+    expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
+  })
+
+  it('ignores a returning link that points at another site', async () => {
+    const { router } = renderApp(
+      '/sign-in?next=%2F%2Fevil.example',
+      fakeAuth(fakeSession()).backend,
+    )
+    await screen.findByRole('heading', { name: 'Feed', level: 1 })
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('explains a sign-in link that didn’t work, and offers a new one', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    const { router } = renderApp(
+      '/sign-in?next=%2Fadd#error=access_denied&error_code=otp_expired',
+      backend,
+    )
+    expect(
+      await screen.findByText(
+        'That sign-in link didn’t work. It may have expired or been opened on another device. Ask for a new one.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/That email link didn’t work/)).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.click(screen.getByRole('button', { name: 'Send link' }))
+    await screen.findByRole('heading', { name: 'Check your email', level: 1 })
+    expect(backend.sendSignInLink).toHaveBeenCalledWith('ada@example.com', '/add')
+    expect(router.state.location.hash).toBe('')
+    expect(router.state.location.search).toBe('')
+    await user.click(screen.getByRole('button', { name: 'Sign in with a password instead' }))
+    expect(screen.queryByText(/That sign-in link didn’t work/)).not.toBeInTheDocument()
+  })
+
+  it('treats link tokens that left them signed out as a failed link', async () => {
+    renderApp('/sign-in#access_token=x&type=magiclink', fakeAuth().backend)
+    expect(await screen.findByText(/That sign-in link didn’t work/)).toBeInTheDocument()
   })
 })
 

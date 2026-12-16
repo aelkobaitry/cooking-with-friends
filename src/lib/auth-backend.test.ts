@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeSession } from '../test/fake-auth'
 import { friendlyAuthError, supabaseAuthBackend } from './auth-backend'
-import { safeRedirect } from './auth'
+import { emailLinkFailed, safeRedirect } from './auth'
 
 type Result = { data: unknown; error: unknown }
 
@@ -29,10 +29,22 @@ function fakeClient() {
       error: null,
     })),
     signOut: vi.fn<() => Promise<{ error: unknown }>>(async () => ({ error: null })),
+    setSession: vi.fn<(tokens: unknown) => Promise<Result>>(async () => ({
+      data: { session: fakeSession() },
+      error: null,
+    })),
+    signInWithOtp: vi.fn<(input: unknown) => Promise<Result>>(async () => ({
+      data: {},
+      error: null,
+    })),
   }
   const client = { auth, from } as unknown as SupabaseClient
   return { client, auth, from, select, eq, maybeSingle, unsubscribe }
 }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('supabaseAuthBackend', () => {
   it('reads the saved session', async () => {
@@ -63,6 +75,108 @@ describe('supabaseAuthBackend', () => {
       error: { code: 'invalid_credentials', message: 'Invalid login credentials', status: 400 },
     })
     expect((await backend.signIn('ada@example.com', 'nope')).error).toMatch(/don't match/)
+  })
+
+  it('signs in with a username through the server, then keeps the session it returns', async () => {
+    const { client, auth } = fakeClient()
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ access_token: 'at', refresh_token: 'rt' }))
+    expect(await supabaseAuthBackend(client).signIn('ada', 'pw')).toEqual({ error: null })
+    expect(fetch).toHaveBeenCalledWith('/api/sign-in', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"username":"ada","password":"pw"}',
+    })
+    expect(auth.setSession).toHaveBeenCalledWith({ access_token: 'at', refresh_token: 'rt' })
+    expect(auth.signInWithPassword).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      Response.json({ error: 'invalid_credentials' }, { status: 401 }),
+      /username and password don't match/,
+    ],
+    [Response.json({ error: 'email_not_confirmed' }, { status: 403 }), /Confirm your email/],
+    [Response.json({ error: 'over_request_rate_limit' }, { status: 429 }), /Too many tries/],
+    [new Response('<html>Bad gateway</html>', { status: 502 }), /Something went wrong/],
+    [Response.json({ access_token: 'at' }), /Something went wrong/],
+  ])('explains a failed username sign-in (%#)', async (response, expected) => {
+    const { client, auth } = fakeClient()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response)
+    expect((await supabaseAuthBackend(client).signIn('ada', 'pw')).error).toMatch(expected)
+    expect(auth.setSession).not.toHaveBeenCalled()
+  })
+
+  it('says to check the connection when the username sign-in never reaches the server', async () => {
+    const { client } = fakeClient()
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    expect((await supabaseAuthBackend(client).signIn('ada', 'pw')).error).toMatch(
+      /Check your connection/,
+    )
+  })
+
+  it('says so when the returned session can’t be kept', async () => {
+    const { client, auth } = fakeClient()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ access_token: 'at', refresh_token: 'rt' }),
+    )
+    auth.setSession.mockResolvedValueOnce({
+      data: { session: null },
+      error: { message: 'bad jwt', status: 403 },
+    })
+    expect((await supabaseAuthBackend(client).signIn('ada', 'pw')).error).toMatch(/Try again/)
+  })
+
+  it('emails a sign-in link to existing accounts only, coming back to the next page', async () => {
+    const { client, auth } = fakeClient()
+    expect(
+      await supabaseAuthBackend(client).sendSignInLink('ada@example.com', '/u/ada?tab=x'),
+    ).toEqual({
+      error: null,
+    })
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({
+      email: 'ada@example.com',
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: `${window.location.origin}/sign-in?next=%2Fu%2Fada%3Ftab%3Dx`,
+      },
+    })
+  })
+
+  it('never puts another site in the link', async () => {
+    const { client, auth } = fakeClient()
+    await supabaseAuthBackend(client).sendSignInLink('ada@example.com', '//evil.example')
+    expect(auth.signInWithOtp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          emailRedirectTo: `${window.location.origin}/sign-in?next=%2F`,
+        }),
+      }),
+    )
+  })
+
+  it('answers the same whether or not there is an account for the email', async () => {
+    const { client, auth } = fakeClient()
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: { code: 'otp_disabled', message: 'Signups not allowed for otp', status: 422 },
+    })
+    expect(await supabaseAuthBackend(client).sendSignInLink('nobody@example.com', '/')).toEqual({
+      error: null,
+    })
+  })
+
+  it.each([
+    [{ code: 'over_email_send_rate_limit', message: 'rate', status: 429 }, /Too many tries/],
+    [{ message: 'Failed to fetch', status: 0 }, /Check your connection/],
+    [{ code: 'unexpected_failure', message: 'boom', status: 500 }, /Something went wrong/],
+  ])('explains a link that couldn’t be sent (%#)', async (error, expected) => {
+    const { client, auth } = fakeClient()
+    auth.signInWithOtp.mockResolvedValueOnce({ data: {}, error })
+    expect(
+      (await supabaseAuthBackend(client).sendSignInLink('ada@example.com', '/')).error,
+    ).toMatch(expected)
   })
 
   it('sends the username and name for the profile, and says when email confirmation is needed', async () => {
@@ -164,5 +278,18 @@ describe('safeRedirect', () => {
     [42, '/'],
   ])('sends %j to %s', (from, expected) => {
     expect(safeRedirect(from)).toBe(expected)
+  })
+})
+
+describe('emailLinkFailed', () => {
+  it.each([
+    ['#error=access_denied&error_code=otp_expired', '', true],
+    ['#access_token=x&type=magiclink', '', true],
+    ['', '?error=access_denied&next=%2F', true],
+    ['', '?error_code=otp_expired', true],
+    ['#comments', '?next=%2Fadd', false],
+    ['', '', false],
+  ])('hash %j, query %j: %s', (hash, search, expected) => {
+    expect(emailLinkFailed({ hash, search })).toBe(expected)
   })
 })

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { flushSync } from 'react-dom'
 import { Field } from '../components/Field'
-import { safeRedirect, useAuth } from '../lib/auth'
+import { emailLinkFailed, safeRedirect, useAuth } from '../lib/auth'
 import {
   checkSignUp,
   USERNAME_RULE,
@@ -42,15 +42,29 @@ function Unavailable() {
   )
 }
 
+type SignInMode = 'password' | 'link'
+
 export function SignInPage() {
   const auth = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
   const state = location.state as { from?: unknown; linkError?: unknown } | null
-  const from = safeRedirect(state?.from)
-  const [email, setEmail] = useState('')
+  // Sign-in links come back here with where to go next in the query.
+  const from = safeRedirect(state?.from ?? new URLSearchParams(location.search).get('next'))
+  const signInLinkFailed = emailLinkFailed(location)
+  const [mode, setMode] = useState<SignInMode>(signInLinkFailed ? 'link' : 'password')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [linkEmail, setLinkEmail] = useState('')
+  const [linkEmailProblem, setLinkEmailProblem] = useState<string>()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const form = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    if (sentTo) document.getElementById('content')?.focus()
+  }, [sentTo])
 
   // onSubmit doesn't navigate: a successful sign-in changes status and this redirects.
   if (auth.status === 'signed-in') return <Navigate to={from} replace />
@@ -62,61 +76,170 @@ export function SignInPage() {
     )
   }
 
-  async function onSubmit(event: FormEvent) {
+  function focusField(name: string) {
+    const input = form.current?.elements.namedItem(name)
+    if (input instanceof HTMLInputElement) input.focus()
+  }
+
+  function switchTo(next: SignInMode) {
+    if (busy) return
+    flushSync(() => {
+      setMode(next)
+      setError(null)
+      setLinkEmailProblem(undefined)
+      if (next === 'link' && identifier.includes('@')) setLinkEmail(identifier.trim())
+    })
+    focusField(next === 'link' ? 'email' : 'identifier')
+  }
+
+  async function signIn(event: FormEvent) {
     event.preventDefault()
     if (!auth.backend || busy) return
-    if (!email.trim() || !password) {
+    if (!identifier.trim() || !password) {
       // Clear first so screen readers announce the same message again.
       flushSync(() => setError(null))
-      setError('Enter your email and password.')
+      setError('Enter your email or username, and your password.')
       return
     }
     setBusy(true)
     setError(null)
-    const result = await auth.backend.signIn(email.trim(), password)
+    const result = await auth.backend.signIn(identifier.trim(), password)
     setBusy(false)
     if (result.error) setError(result.error)
+  }
+
+  async function sendLink(event: FormEvent) {
+    event.preventDefault()
+    if (!auth.backend || busy) return
+    setError(null)
+    const email = linkEmail.trim()
+    if (!email.includes('@')) {
+      // flushSync so the error is on the field before it takes focus.
+      flushSync(() => setLinkEmailProblem('Enter your email address to get a sign-in link.'))
+      focusField('email')
+      return
+    }
+    setLinkEmailProblem(undefined)
+    setBusy(true)
+    const result = await auth.backend.sendSignInLink(email, from)
+    setBusy(false)
+    if (result.error) {
+      setError(result.error)
+      return
+    }
+    setSentTo(email)
+    // Drops a failed link from the address, and its notice with it.
+    if (signInLinkFailed) navigate('/sign-in', { replace: true, state: { from } })
+  }
+
+  if (sentTo) {
+    return (
+      <AuthScreen title="Check your email">
+        <p>
+          If there’s an account for <strong>{sentTo}</strong>, a sign-in link is on its way. Open it
+          on this device.
+        </p>
+        <p className="auth-switch">
+          <button
+            className="link-button"
+            type="button"
+            onClick={() => {
+              flushSync(() => {
+                setSentTo(null)
+                setMode('password')
+              })
+              focusField('identifier')
+            }}
+          >
+            Sign in with a password instead
+          </button>
+        </p>
+      </AuthScreen>
+    )
   }
 
   return (
     <AuthScreen title="Sign in">
       {auth.status === 'unavailable' && <Unavailable />}
-      {state?.linkError === true && (
+      {signInLinkFailed ? (
         <output className="notice">
-          That email link didn’t work. It may have expired or already been used. Try signing in.
+          That sign-in link didn’t work. It may have expired or been opened on another device. Ask
+          for a new one.
         </output>
+      ) : (
+        state?.linkError === true && (
+          <output className="notice">
+            That email link didn’t work. It may have expired or already been used. Try signing in.
+          </output>
+        )
       )}
-      <form className="form" onSubmit={onSubmit} noValidate>
+      <form ref={form} className="form" onSubmit={mode === 'link' ? sendLink : signIn} noValidate>
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
-        <Field
-          label="Email"
-          type="email"
-          name="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <Field
-          label="Password"
-          type="password"
-          name="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <button
-          className="button"
-          type="submit"
-          disabled={!auth.backend}
-          aria-disabled={busy || undefined}
-        >
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+        {mode === 'password' ? (
+          <>
+            <Field
+              label="Email or username"
+              name="identifier"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+            />
+            <Field
+              label="Password"
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              className="button"
+              type="submit"
+              disabled={!auth.backend}
+              aria-disabled={busy || undefined}
+            >
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </>
+        ) : (
+          <>
+            <Field
+              label="Email"
+              hint="We’ll email you a link that signs you in."
+              type="email"
+              name="email"
+              autoComplete="email"
+              value={linkEmail}
+              error={linkEmailProblem}
+              onChange={(e) => setLinkEmail(e.target.value)}
+            />
+            <button
+              className="button"
+              type="submit"
+              disabled={!auth.backend}
+              aria-disabled={busy || undefined}
+            >
+              {busy ? 'Sending…' : 'Send link'}
+            </button>
+          </>
+        )}
       </form>
+      <p className="auth-switch">
+        <button
+          className="link-button"
+          type="button"
+          aria-disabled={busy || undefined}
+          onClick={() => switchTo(mode === 'link' ? 'password' : 'link')}
+        >
+          {mode === 'link' ? 'Sign in with a password instead' : 'Email me a sign-in link instead'}
+        </button>
+      </p>
       <p className="auth-switch">
         New here? <Link to="/sign-up">Create an account</Link>
       </p>
