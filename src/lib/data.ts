@@ -161,7 +161,10 @@ export interface DataBackend {
   addComment(
     postId: string,
     body: string,
-  ): Promise<{ error: string; comment?: undefined } | { error: null; comment: PostComment }>
+  ): Promise<
+    | { error: string; posted?: true | 'maybe'; comment?: undefined }
+    | { error: null; posted?: undefined; comment: PostComment }
+  >
   // A comment that's already gone counts as deleted.
   deleteComment(id: string): Promise<{ error: string | null }>
   avatarUrl(path: string): string
@@ -423,6 +426,11 @@ function toDishHistory(row: DishHistoryRow): DishHistory | null {
     owner: toProfile(owner),
     versions,
   }
+}
+
+// For a value inside a PostgREST or() filter, where commas and parentheses are syntax.
+function quoted(value: string) {
+  return `"${value.replace(/[\\"]/g, '\\$&')}"`
 }
 
 function fail(what: string, error: { message: string }): never {
@@ -816,24 +824,29 @@ export function supabaseData(client: SupabaseClient): DataBackend {
 
     async comments(postId) {
       if (!UUID.test(postId)) return []
-      // Keyed by id: a comment posted while a long thread is read can push a row onto the next page.
-      const found = new Map<string, PostComment>()
-      for (let read = 0; ;) {
-        const { data, error } = await client
+      const found: PostComment[] = []
+      let last: CommentRow | undefined
+      for (;;) {
+        let query = client
           .from('comments')
           .select(COMMENT_COLUMNS)
           .eq('post_id', postId)
           .order('created_at')
           .order('id')
-          .range(read, read + PAGE_SIZE - 1)
+          .limit(PAGE_SIZE)
+        if (last) {
+          const at = quoted(last.created_at)
+          query = query.or(`created_at.gt.${at},and(created_at.eq.${at},id.gt.${quoted(last.id)})`)
+        }
+        const { data, error } = await query
         if (error) fail('the comments', error)
         const rows = (data ?? []) as unknown as CommentRow[]
-        if (rows.length === 0) return [...found.values()]
-        read += rows.length
         for (const row of rows) {
           const comment = toComment(row)
-          if (comment && !found.has(comment.id)) found.set(comment.id, comment)
+          if (comment) found.push(comment)
         }
+        if (rows.length < PAGE_SIZE) return found
+        last = rows.at(-1)
       }
     },
 
@@ -851,7 +864,8 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         if (!error.code) {
           return {
             error:
-              'Couldn’t tell whether your comment was posted. Reload the page to check before posting it again.',
+              'Couldn’t tell whether your comment was posted. Check the comments before posting it again.',
+            posted: 'maybe',
           }
         }
         if (error.code === '23503') return { error: 'This post has been deleted.' }
@@ -861,7 +875,11 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       }
       const comment = toComment(data)
       if (!comment) {
-        return { error: 'Your comment was posted, but this page didn’t update. Reload to see it.' }
+        return {
+          error:
+            'Your comment was posted, but this page didn’t update. Reload if it doesn’t show up.',
+          posted: true,
+        }
       }
       return { error: null, comment }
     },

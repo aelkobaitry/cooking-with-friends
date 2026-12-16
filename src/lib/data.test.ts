@@ -526,35 +526,43 @@ describe('supabaseData', () => {
     })
 
     it('reads every page of a post’s comments, oldest first, with their writers', async () => {
+      const full = Array.from({ length: 1000 }, (_, i) =>
+        commentRow(`a${String(i).padStart(4, '0')}`, i === 1 ? null : row),
+      )
+      const last = { ...full[999], created_at: '2026-12-14T09:00:00.123456+00:00' }
       const { client, queries } = fakeClient({
-        comments: [
-          { data: [commentRow('a'), commentRow('b', null)] },
-          { data: [commentRow('c', [row]), commentRow('a')] },
-          { data: [] },
-        ],
+        comments: [{ data: [...full.slice(0, 999), last] }, { data: [commentRow('c', [row])] }],
       })
       const comments = await supabaseData(client).comments(POST_ID)
-      expect(comments).toEqual([
-        {
-          id: 'a',
-          body: 'Comment a',
-          createdAt: '2026-12-14T09:00:00Z',
-          author: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
-        },
+      expect(comments).toHaveLength(1000)
+      expect(comments[0]).toEqual({
+        id: 'a0000',
+        body: 'Comment a0000',
+        createdAt: '2026-12-14T09:00:00Z',
+        author: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
+      })
+      expect(comments.at(-1)).toEqual(
         expect.objectContaining({ id: 'c', author: expect.objectContaining({ username: 'ada' }) }),
-      ])
-      expect(queries.map((q) => q.calls.find(([m]) => m === 'range')?.[1])).toEqual([
-        [0, 999],
-        [2, 1001],
-        [4, 1003],
-      ])
+      )
       expect(String(queries[0].calls[0][1][0])).toContain(
         'author:profiles!comments_author_id_fkey(',
       )
-      expect(queries[0].calls).toContainEqual(['eq', ['post_id', POST_ID]])
-      expect(queries[0].calls.filter(([m]) => m === 'order')).toEqual([
-        ['order', ['created_at']],
-        ['order', ['id']],
+      for (const query of queries) {
+        expect(query.calls).toContainEqual(['eq', ['post_id', POST_ID]])
+        expect(query.calls).toContainEqual(['limit', [1000]])
+        expect(query.calls.filter(([m]) => m === 'order')).toEqual([
+          ['order', ['created_at']],
+          ['order', ['id']],
+        ])
+      }
+      expect(queries).toHaveLength(2)
+      expect(queries[0].calls.find(([m]) => m === 'or')).toBeUndefined()
+      expect(queries[1].calls).toContainEqual([
+        'or',
+        [
+          'created_at.gt."2026-12-14T09:00:00.123456+00:00",' +
+            'and(created_at.eq."2026-12-14T09:00:00.123456+00:00",id.gt."a0999")',
+        ],
       ])
     })
 
@@ -590,15 +598,18 @@ describe('supabaseData', () => {
         ],
       })
       const data = supabaseData(client)
-      const errors = []
-      for (let i = 0; i < 6; i++) errors.push((await data.addComment(POST_ID, 'Hi')).error)
-      expect(errors).toEqual([
-        'This post has been deleted.',
-        expect.stringMatching(/^Couldn’t tell whether your comment was posted/),
-        'Sign in again to comment.',
-        'Comments can be up to 1,000 characters.',
-        'Couldn’t post your comment. Try again.',
-        expect.stringMatching(/^Your comment was posted, but this page didn’t update/),
+      const results = []
+      for (let i = 0; i < 6; i++) {
+        const { error, posted } = await data.addComment(POST_ID, 'Hi')
+        results.push({ error, posted })
+      }
+      expect(results).toEqual([
+        { error: 'This post has been deleted.' },
+        { error: expect.stringMatching(/^Couldn’t tell whether/), posted: 'maybe' },
+        { error: 'Sign in again to comment.' },
+        { error: 'Comments can be up to 1,000 characters.' },
+        { error: 'Couldn’t post your comment. Try again.' },
+        { error: expect.stringMatching(/^Your comment was posted, but/), posted: true },
       ])
       expect((await data.addComment(POST_ID, '   ')).error).toMatch(/Try again/)
       expect(queries).toHaveLength(6)

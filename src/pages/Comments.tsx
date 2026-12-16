@@ -15,6 +15,22 @@ export function Comments({ post, data }: { post: PostDetail; data: DataBackend }
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [announce, setAnnounce] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+
+  // The page keeps room for the fixed bar, which grows when it shows an error.
+  useEffect(() => {
+    const element = bar.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty('--comment-bar-height', `${element.offsetHeight}px`)
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--comment-bar-height')
+    }
+  }, [])
 
   let shown: PostComment[] | null = null
   if (loaded.status === 'done') {
@@ -25,12 +41,18 @@ export function Comments({ post, data }: { post: PostDetail; data: DataBackend }
   }
   const count = shown ? shown.length : post.commentCount + added.length
 
+  const reload = loaded.status === 'done' ? loaded.reload : undefined
+
   const posted = (comment: PostComment) => {
-    setAdded((list) => [...list, comment])
-    setAnnounce('Comment posted')
+    flushSync(() => {
+      setAdded((list) => [...list, comment])
+      setAnnounce('Comment posted')
+    })
+    document.getElementById(`comment-${comment.id}`)?.scrollIntoView({ block: 'nearest' })
   }
 
   const deleted = (id: string) => {
+    flushSync(() => setAnnounce(''))
     flushSync(() => {
       setRemoved((ids) => new Set(ids).add(id))
       setAnnounce('Comment deleted')
@@ -69,12 +91,13 @@ export function Comments({ post, data }: { post: PostDetail; data: DataBackend }
       <p className="visually-hidden" aria-live="polite">
         {announce}
       </p>
-      <div className="comment-bar">
+      <div className="comment-bar" ref={bar}>
         <CommentForm
           postId={post.id}
           data={data}
           onPosted={posted}
           onStart={() => setAnnounce('')}
+          onUnsure={() => reload?.()}
         />
       </div>
     </section>
@@ -124,7 +147,7 @@ function CommentRow({
 
   const profile = `/u/${author.username}`
   return (
-    <li className="comment">
+    <li className="comment" id={`comment-${comment.id}`}>
       {/* The name next to it is the same link, so this one stays out of the tab order. */}
       <Link className="comment-avatar" to={profile} tabIndex={-1} aria-hidden="true">
         <Avatar profile={author} data={data} size={32} />
@@ -193,11 +216,13 @@ function CommentForm({
   data,
   onPosted,
   onStart,
+  onUnsure,
 }: {
   postId: string
   data: DataBackend
   onPosted: (comment: PostComment) => void
   onStart: () => void
+  onUnsure: () => void
 }) {
   const { status } = useAuth()
   const { pathname, search } = useLocation()
@@ -238,6 +263,8 @@ function CommentForm({
     setBusy(false)
     if (result.error !== null) {
       setError(result.error)
+      if (result.posted === true) setText('')
+      if (result.posted) onUnsure()
       input.current?.focus()
       return
     }

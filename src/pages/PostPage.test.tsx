@@ -7,7 +7,16 @@ import { fakeComment, fakeData, fakeDish, fakePost, fakeProfile, MY_ID } from '.
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
 
 const OTHER_ID = '00000000-0000-0000-0000-000000000002'
 const jess = fakeProfile({ id: OTHER_ID, username: 'jess', displayName: 'Jess Rivera' })
@@ -759,6 +768,162 @@ describe('the post page', () => {
       await user.click(within(region()).getByRole('button', { name: 'Try again' }))
       expect(await screen.findByText('Saving this one.')).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('posts once when Enter and a click both submit', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p1', { postDetails: [chili], comments: { p1: [] } })
+      const pending = deferred<Awaited<ReturnType<typeof data.addComment>>>()
+      data.addComment.mockReturnValueOnce(pending.promise)
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      await user.type(box, 'Yum{Enter}')
+      await user.click(screen.getByRole('button', { name: 'Posting…' }))
+      expect(data.addComment).toHaveBeenCalledTimes(1)
+
+      pending.resolve({ error: null, comment: fakeComment({ id: 'c9', body: 'Yum' }) })
+      expect(await within(region()).findByText('Yum')).toBeInTheDocument()
+      expect(data.addComment).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows a comment once when it was posted while the list was loading', async () => {
+      const user = userEvent.setup()
+      const { data, state } = setup('/p/p1', { postDetails: [chili], comments: { p1: [] } })
+      const loading = deferred<Awaited<ReturnType<typeof data.comments>>>()
+      data.comments.mockReturnValueOnce(loading.promise)
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      await user.type(box, 'Early bird{Enter}')
+      await waitFor(() => expect(box).toHaveValue(''))
+      expect(screen.getByRole('heading', { name: 'Comments 1', level: 2 })).toBeInTheDocument()
+
+      loading.resolve([...state.comments.p1])
+      await screen.findByText('Early bird')
+      expect(within(region()).getAllByRole('listitem')).toHaveLength(1)
+      expect(screen.getByRole('heading', { name: 'Comments 1', level: 2 })).toBeInTheDocument()
+    })
+
+    it('scrolls a new comment into view, keeping you in the box', async () => {
+      const user = userEvent.setup()
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+      setup('/p/p1', { postDetails: [chili], comments: { p1: thread } })
+      await screen.findByText('Saving this one.')
+      const box = screen.getByRole('textbox', { name: 'Add a comment' })
+      await user.type(box, 'Last one{Enter}')
+      const mine = (await within(region()).findByText('Last one')).closest('li')
+      const call = scroll.mock.contexts.indexOf(mine!)
+      expect(call).not.toBe(-1)
+      expect(scroll.mock.calls[call]).toEqual([{ block: 'nearest' }])
+      expect(box).toHaveFocus()
+    })
+
+    it('clears the box and reloads when a comment posted but didn’t come back', async () => {
+      const user = userEvent.setup()
+      const { data, state } = setup('/p/p1', { postDetails: [chili], comments: { p1: [] } })
+      data.addComment.mockImplementationOnce(async (_postId, body) => {
+        state.comments.p1.push(fakeComment({ body, author: jess }))
+        return { error: 'Your comment was posted, but this page didn’t update.', posted: true }
+      })
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      await screen.findByText('No comments yet.')
+      await user.type(box, 'Ghost{Enter}')
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^Your comment was posted/)
+      expect(box).toHaveValue('')
+      expect(await within(region()).findByText('Ghost')).toBeInTheDocument()
+      expect(data.comments).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps what you wrote but reloads when it can’t tell whether it posted', async () => {
+      const user = userEvent.setup()
+      const { data, state } = setup('/p/p1', { postDetails: [chili], comments: { p1: [] } })
+      data.addComment.mockImplementationOnce(async (_postId, body) => {
+        state.comments.p1.push(fakeComment({ body, author: jess }))
+        return { error: 'Couldn’t tell whether your comment was posted.', posted: 'maybe' }
+      })
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      await screen.findByText('No comments yet.')
+      await user.type(box, 'Maybe{Enter}')
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t tell/)
+      expect(await within(region()).findByText('Maybe')).toBeInTheDocument()
+      expect(box).toHaveValue('Maybe')
+      expect(data.comments).toHaveBeenCalledTimes(2)
+    })
+
+    it('ignores Delete and Keep while a delete is under way', async () => {
+      const user = userEvent.setup()
+      const own = fakeComment({ id: 'c3', body: 'Mine' })
+      const { data } = setup('/p/p1', { postDetails: [chili], comments: { p1: [own] } })
+      const pending = deferred<{ error: string | null }>()
+      data.deleteComment.mockReturnValueOnce(pending.promise)
+      await user.click(await screen.findByRole('button', { name: 'Delete your comment' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      const ask = screen.getByRole('group', { name: 'Delete this comment?' })
+      const confirm = within(ask).getByRole('button', { name: 'Deleting…' })
+      expect(confirm).toHaveAttribute('aria-disabled', 'true')
+      await user.click(confirm)
+      await user.click(within(ask).getByRole('button', { name: 'Keep' }))
+      expect(ask).toBeInTheDocument()
+      expect(data.deleteComment).toHaveBeenCalledTimes(1)
+
+      pending.resolve({ error: null })
+      await waitFor(() => expect(screen.queryByText('Mine')).not.toBeInTheDocument())
+      expect(data.deleteComment).toHaveBeenCalledTimes(1)
+    })
+
+    it('announces a second delete in a row too', async () => {
+      const user = userEvent.setup()
+      const own = [
+        fakeComment({ id: 'c3', body: 'First', createdAt: '2026-12-14T11:00:00Z' }),
+        fakeComment({ id: 'c4', body: 'Second', createdAt: '2026-12-14T11:30:00Z' }),
+      ]
+      setup('/p/p1', { postDetails: [chili], comments: { p1: own } })
+      const remove = async (body: string) => {
+        const row = (await screen.findByText(body)).closest('li')!
+        await user.click(within(row).getByRole('button', { name: 'Delete your comment' }))
+        await user.click(within(row).getByRole('button', { name: 'Delete' }))
+        await waitFor(() => expect(screen.queryByText(body)).not.toBeInTheDocument())
+      }
+      await remove('First')
+      const live = region().querySelector('[aria-live]')!
+      expect(live).toHaveTextContent('Comment deleted')
+      let changes = 0
+      const observer = new MutationObserver((records) => {
+        changes += records.length
+      })
+      observer.observe(live, { childList: true, characterData: true, subtree: true })
+      await remove('Second')
+      await waitFor(() => expect(changes).toBeGreaterThan(0))
+      observer.disconnect()
+      expect(live).toHaveTextContent('Comment deleted')
+    })
+
+    it('keeps room below the comments for the bar as it changes height', async () => {
+      const watched: { element: Element; changed: () => void }[] = []
+      const disconnect = vi.fn<() => void>()
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          changed: () => void
+          constructor(changed: () => void) {
+            this.changed = changed
+          }
+          observe(element: Element) {
+            watched.push({ element, changed: this.changed })
+          }
+          disconnect = disconnect
+        },
+      )
+      const root = document.documentElement
+      const { unmount } = setup('/p/p1', { postDetails: [chili] })
+      await screen.findByText('No comments yet.')
+      expect(watched).toHaveLength(1)
+      const [{ element, changed }] = watched
+      expect(element).toHaveClass('comment-bar')
+      Object.defineProperty(element, 'offsetHeight', { value: 97, configurable: true })
+      changed()
+      expect(root.style.getPropertyValue('--comment-bar-height')).toBe('97px')
+
+      unmount()
+      expect(disconnect).toHaveBeenCalled()
+      expect(root.style.getPropertyValue('--comment-bar-height')).toBe('')
     })
 
     it('scrolls to them when the link asks for them', async () => {
