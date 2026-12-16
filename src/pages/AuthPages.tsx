@@ -544,6 +544,18 @@ export function ResetPasswordPage() {
             {formError}
           </p>
         )}
+        {auth.user?.email && (
+          <input
+            className="visually-hidden"
+            type="email"
+            name="username"
+            autoComplete="username"
+            value={auth.user.email}
+            readOnly
+            tabIndex={-1}
+            aria-hidden="true"
+          />
+        )}
         <Field
           label="New password"
           hint={PASSWORD_HINT}

@@ -127,6 +127,18 @@ describe('choosing a new password', () => {
     expect(await screen.findByRole('heading', { name: 'Feed', level: 1 })).toBeInTheDocument()
   })
 
+  it('tells password managers which account to update, without showing it twice', async () => {
+    renderApp('/reset-password', fakeAuth(fakeSession()).backend)
+    await screen.findByLabelText('New password')
+    const username = screen.getByDisplayValue('ada@example.com')
+    expect(username).toHaveAttribute('autocomplete', 'username')
+    expect(username).toHaveAttribute('readonly')
+    expect(username).toHaveAttribute('tabindex', '-1')
+    expect(username).toHaveAttribute('aria-hidden', 'true')
+    expect(username.closest('form')).toBe(screen.getByLabelText('New password').closest('form'))
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
   it('says when the two passwords don’t match', async () => {
     const user = userEvent.setup()
     const { backend } = fakeAuth(fakeSession())
@@ -157,6 +169,7 @@ describe('choosing a new password', () => {
     'That’s already your password. Choose a different one.',
     'Choose a stronger password: at least 8 characters, with letters and numbers.',
     'Couldn’t reach the server. Check your connection and try again.',
+    'Sign out, then use Forgot password? to get a reset link.',
   ])('shows why the password wasn’t saved (%s), and stays on the form', async (message) => {
     const user = userEvent.setup()
     const { backend } = fakeAuth(fakeSession())

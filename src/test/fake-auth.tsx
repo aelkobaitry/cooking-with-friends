@@ -34,7 +34,6 @@ export function fakeAuth(saved: Session | null = null) {
     session = next
     for (const listener of listeners) listener(next)
   }
-  // Like opening a password reset link: signed in, then told it was a recovery.
   const recover = (next: Session = fakeSession()) => {
     setSession(next)
     for (const listener of recoveryListeners) listener()

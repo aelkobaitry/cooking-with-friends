@@ -6,7 +6,6 @@ export interface AuthBackend {
   // Supabase keeps the session in localStorage, so it survives a reload.
   getSession(): Promise<Session | null>
   onChange(listener: (session: Session | null) => void): () => void
-  // Fires when someone arrives signed in through a password reset link.
   onPasswordRecovery(listener: () => void): () => void
   // An identifier without "@" is a username, signed in through /api/sign-in.
   signIn(identifier: string, password: string): Promise<{ error: string | null }>
@@ -26,7 +25,6 @@ export interface SignUpInput {
 
 export type SignUpResult = { error: string } | { error: null; needsConfirmation: boolean }
 
-// expired: the reset link's session is gone, so they need a new link.
 export type UpdatePasswordResult = { error: null } | { error: string; expired: boolean }
 
 const GENERIC_ERROR = 'Something went wrong. Try again.'
@@ -76,7 +74,7 @@ export function friendlyAuthError(error: { code?: string; message?: string; stat
     case 'same_password':
       return 'That’s already your password. Choose a different one.'
     case 'reauthentication_needed':
-      return 'Sign in again before changing your password.'
+      return 'Sign out, then use Forgot password? to get a reset link.'
   }
   if (error.status === 429) return 'Too many tries. Wait a minute and try again.'
   // Supabase reports a request that never got an answer as status 0.

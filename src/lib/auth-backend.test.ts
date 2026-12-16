@@ -271,7 +271,7 @@ describe('supabaseAuthBackend', () => {
   it.each([
     [{ code: 'same_password', message: 'same', status: 422 }, /already your password/],
     [{ code: 'weak_password', message: 'weak', status: 422 }, /stronger password/],
-    [{ code: 'reauthentication_needed', message: 'reauth', status: 400 }, /Sign in again/],
+    [{ code: 'reauthentication_needed', message: 'reauth', status: 400 }, /Forgot password\?/],
     [{ message: 'Failed to fetch', status: 0 }, /Check your connection/],
   ])('explains a new password that wasn’t saved (%#)', async (error, expected) => {
     const { client, auth } = fakeClient()
@@ -284,7 +284,9 @@ describe('supabaseAuthBackend', () => {
   it.each([
     { name: 'AuthSessionMissingError', message: 'Auth session missing!', status: 400 },
     { name: 'AuthApiError', code: 'session_not_found', message: 'gone', status: 403 },
+    { name: 'AuthApiError', code: 'session_expired', message: 'gone', status: 403 },
     { name: 'AuthApiError', code: 'refresh_token_not_found', message: 'gone', status: 400 },
+    { name: 'AuthApiError', code: 'refresh_token_already_used', message: 'gone', status: 400 },
   ])('treats a lost session ($name $code) as an expired link, and drops it', async (error) => {
     const { client, auth } = fakeClient()
     auth.updateUser.mockResolvedValueOnce({ data: { user: null }, error })
