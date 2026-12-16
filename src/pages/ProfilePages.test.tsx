@@ -262,6 +262,39 @@ describe('your own profile', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
+  it('offers to rank your dishes with no score yet, and marks scores you set', async () => {
+    setup('/profile', {
+      dishes: {
+        [MY_ID]: [
+          fakeDish({ name: 'Ragù', score: 8, manual: true, postId: 'p-ragu' }),
+          fakeDish({ name: 'Toast', score: null, postId: 'p-toast' }),
+          fakeDish({ name: 'Draft', score: null, postId: null }),
+        ],
+      },
+    })
+    const panel = await screen.findByRole('tabpanel')
+    expect(await within(panel).findByText('Score set by you')).toBeInTheDocument()
+    expect(within(panel).getByRole('link', { name: 'Rank Toast' })).toHaveAttribute(
+      'href',
+      '/p/p-toast/rank',
+    )
+    expect(within(panel).getByRole('link', { name: /^Toast/ })).toHaveAttribute(
+      'href',
+      '/p/p-toast',
+    )
+    // Ranking starts from a dish's post, so a dish with none has no link.
+    expect(within(panel).queryByRole('link', { name: 'Rank Draft' })).not.toBeInTheDocument()
+    expect(within(panel).getByText('No score yet')).toBeInTheDocument()
+  })
+
+  it('doesn’t offer to rank someone else’s dishes', async () => {
+    setup('/u/jess', {
+      dishes: { [OTHER_ID]: [fakeDish({ name: 'Toast', score: null, postId: 'p-toast' })] },
+    })
+    await screen.findByRole('heading', { name: 'Not ranked yet', level: 3 })
+    expect(screen.queryByRole('link', { name: 'Rank Toast' })).not.toBeInTheDocument()
+  })
+
   it('treats your own public profile as yours', async () => {
     setup('/u/ada')
     expect(await screen.findByRole('link', { name: 'Edit profile' })).toBeInTheDocument()

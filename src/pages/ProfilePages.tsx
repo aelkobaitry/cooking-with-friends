@@ -268,8 +268,20 @@ function CategoryTabs({
   )
 }
 
-function DishRow({ dish, rank, data }: { dish: RankedDish; rank?: number; data: DataBackend }) {
-  const meta = dishMeta(dish)
+function DishRow({
+  dish,
+  rank,
+  isMe,
+  data,
+}: {
+  dish: RankedDish
+  rank?: number
+  isMe: boolean
+  data: DataBackend
+}) {
+  const meta = dishMeta(dish, { isMine: isMe })
+  // Your own dish with no score yet gets a way to rank it, beside the row.
+  const rankLink = isMe && dish.score === null && dish.postId ? `/p/${dish.postId}/rank` : null
   const content = (
     <>
       {rank !== undefined && (
@@ -289,19 +301,30 @@ function DishRow({ dish, rank, data }: { dish: RankedDish; rank?: number; data: 
       </span>
       {dish.score !== null ? (
         <ScoreBadge score={dish.score} />
+      ) : rankLink ? (
+        <span className="rank-action-space" aria-hidden="true" />
       ) : (
         <span className="rank-meta">No score yet</span>
       )}
     </>
   )
   return (
-    <li>
+    <li className={rankLink ? 'rank-item' : undefined}>
       {dish.postId ? (
         <Link className="rank-row" to={`/p/${dish.postId}`}>
           {content}
         </Link>
       ) : (
         <div className="rank-row">{content}</div>
+      )}
+      {rankLink && (
+        <Link
+          className="button button-quiet rank-row-action"
+          to={rankLink}
+          aria-label={`Rank ${dish.name}`}
+        >
+          Rank it
+        </Link>
       )}
     </li>
   )
@@ -368,7 +391,7 @@ function Rankings({ profile, isMe, data }: { profile: Profile; isMe: boolean; da
             {ranked.length > 0 && (
               <ol className="rank-list">
                 {ranked.map((dish, i) => (
-                  <DishRow key={dish.id} dish={dish} rank={i + 1} data={data} />
+                  <DishRow key={dish.id} dish={dish} rank={i + 1} isMe={isMe} data={data} />
                 ))}
               </ol>
             )}
@@ -377,7 +400,7 @@ function Rankings({ profile, isMe, data }: { profile: Profile; isMe: boolean; da
                 <h3 className="subsection-title">Not ranked yet</h3>
                 <ul className="rank-list">
                   {unranked.map((dish) => (
-                    <DishRow key={dish.id} dish={dish} data={data} />
+                    <DishRow key={dish.id} dish={dish} isMe={isMe} data={data} />
                   ))}
                 </ul>
               </>

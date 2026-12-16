@@ -120,9 +120,15 @@ export function rankDishes(dishes: RankedDish[], category: string) {
   return { ranked, unranked }
 }
 
-/** The short line under a dish's name, like the design's "3 takes" or "Cooked Nov 18". */
-export function dishMeta(dish: RankedDish, now = new Date()): string {
-  if (dish.manual) return 'Score set by hand'
+/**
+ * The short line under a dish's name, like the design's "3 takes" or "Cooked
+ * Nov 18". On your own profile a score you set says "set by you".
+ */
+export function dishMeta(
+  dish: RankedDish,
+  { now = new Date(), isMine = false }: { now?: Date; isMine?: boolean } = {},
+): string {
+  if (dish.manual) return isMine ? 'Score set by you' : 'Score set by hand'
   if (dish.versions > 1) return `${dish.versions} versions`
   if (dish.lastCookedAt) return `Cooked ${formatDay(dish.lastCookedAt, now)}`
   return ''
