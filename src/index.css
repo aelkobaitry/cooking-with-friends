@@ -2204,3 +2204,23 @@ a.versions-card:hover {
   border-radius: 22px;
   font-size: 14px;
 }
+
+.link-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tomato);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-button:hover {
+  color: var(--tomato-dark);
+}
+
+.link-button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}

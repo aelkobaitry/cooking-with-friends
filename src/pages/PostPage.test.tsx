@@ -628,7 +628,7 @@ describe('the post page', () => {
       expect(screen.queryByRole('textbox', { name: 'Add a comment' })).not.toBeInTheDocument()
       expect(router.state.location.pathname).toBe('/sign-in')
 
-      await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+      await user.type(screen.getByLabelText('Email or username'), 'ada@example.com')
       await user.type(screen.getByLabelText('Password'), 'secret123')
       await user.click(screen.getByRole('button', { name: 'Sign in' }))
       expect(await screen.findByRole('textbox', { name: 'Add a comment' })).toBeInTheDocument()

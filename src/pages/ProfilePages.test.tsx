@@ -225,7 +225,7 @@ describe('following someone', () => {
     setup('/u/jess', { signedIn: false })
     await user.click(await screen.findByRole('link', { name: 'Sign in to follow' }))
     expect(await screen.findByRole('heading', { name: /sign in/i, level: 1 })).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'password1')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(

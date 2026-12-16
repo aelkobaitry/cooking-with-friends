@@ -78,3 +78,15 @@ export function safeRedirect(from: unknown): string {
   if (from.startsWith('/sign-in') || from.startsWith('/sign-up')) return '/'
   return from
 }
+
+// Supabase puts a failed email link's error in the hash (query with PKCE), e.g. otp_expired;
+// tokens that still left them signed out count as failed.
+export function emailLinkFailed({ hash, search }: { hash: string; search: string }): boolean {
+  const fragment = new URLSearchParams(hash.slice(1))
+  const query = new URLSearchParams(search)
+  return (
+    ['error', 'error_code', 'access_token'].some((key) => fragment.has(key)) ||
+    query.has('error') ||
+    query.has('error_code')
+  )
+}
