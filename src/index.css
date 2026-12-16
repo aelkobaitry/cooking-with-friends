@@ -520,6 +520,14 @@ button {
   list-style: none;
 }
 
+.people-search {
+  margin-bottom: 16px;
+}
+
+.people-search-prompt {
+  margin-top: -4px;
+}
+
 .person-row {
   display: flex;
   align-items: center;
@@ -922,6 +930,11 @@ a.rank-row:hover {
 .icon-button:hover {
   background: var(--line);
   color: var(--ink);
+}
+
+.header-action {
+  margin-left: 0;
+  margin-right: -10px;
 }
 
 .post-author {

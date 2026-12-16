@@ -6,6 +6,7 @@ import { FollowersPage, FollowingPage } from './pages/FollowPages'
 import { AddPage, NewVersionPage } from './pages/AddPage'
 import { CompareVersionsPage } from './pages/CompareVersionsPage'
 import { FeedPage } from './pages/FeedPage'
+import { PeoplePage } from './pages/PeoplePage'
 import { NotFoundPage } from './pages/Placeholder'
 import { PostPage } from './pages/PostPage'
 import { RankPage } from './pages/RankPage'
@@ -34,6 +35,7 @@ export const routes: RouteObject[] = [
               { path: 'd/:dishId/compare', element: <CompareVersionsPage /> },
             ],
           },
+          { path: 'people', element: <PeoplePage /> },
           { path: 'u/:username', element: <ProfilePage /> },
           { path: 'u/:username/followers', element: <FollowersPage /> },
           { path: 'u/:username/following', element: <FollowingPage /> },

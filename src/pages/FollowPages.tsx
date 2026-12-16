@@ -22,7 +22,7 @@ function emptyText(side: Side, profile: Profile, isMe: boolean) {
   return isMe ? 'You don’t follow anyone yet.' : `${profile.username} doesn’t follow anyone yet.`
 }
 
-function PersonRow({ person, data }: { person: Profile; data: DataBackend }) {
+export function PersonRow({ person, data }: { person: Profile; data: DataBackend }) {
   return (
     <li>
       <Link className="person-row" to={`/u/${person.username}`}>
