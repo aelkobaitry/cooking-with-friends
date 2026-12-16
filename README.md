@@ -44,7 +44,23 @@ Then open the address Vite prints, usually http://localhost:5173.
 
 ## Checks on every pull request
 
-GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`: formatting, lint, type check, unit tests and a production build. A pull request should only be merged when this check is green.
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`. It has two checks:
+
+- **Lint, types, tests and build:** formatting, lint, type check, unit tests and a production build.
+- **Database migrations and policies:** applies every migration to a fresh Postgres and runs the database tests.
+
+A third check, **Reviewer agent**, comes from the build agent's code review rather than from Actions. When the reviewer agent approves a pull request, the build agent marks the pull request's latest commit with a `Reviewer agent` commit status set to success:
+
+```sh
+gh api repos/aelkobaitry/cooking-with-friends/statuses/<commit sha> \
+  -f state=success -f context="Reviewer agent" -f description="Approved by the reviewer agent"
+```
+
+The status belongs to that one commit, so any new push needs a new approval. While a review is running, or when it asks for changes, the status is `pending` or `failure` instead.
+
+### Required before merging
+
+On `main`, a branch rule makes all three checks required, so nothing merges until CI is green and the reviewer agent has approved the latest commit. The rule asks for no human review: GitHub doesn't let you approve your own pull request, and these are opened from the owner's account.
 
 ## Deploys (Vercel)
 
