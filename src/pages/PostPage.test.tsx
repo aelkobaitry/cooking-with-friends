@@ -141,7 +141,7 @@ describe('the post page', () => {
   })
 
   it('marks only the newer of two versions with the same score as best', async () => {
-    setup('/p/p1', {
+    const { data } = setup('/p/p1', {
       postDetails: [
         {
           ...chili,
@@ -156,6 +156,9 @@ describe('the post page', () => {
     })
     const card = await screen.findByRole('link', { name: /Version 2 of 3/ })
     expect(card).not.toHaveTextContent('Best so far')
+    // Only the best version says where the dish ranks.
+    expect(screen.queryByText(/#\d+ in mains/)).not.toBeInTheDocument()
+    expect(data.dishesOf).not.toHaveBeenCalled()
   })
 
   it('says when a later version isn’t ranked yet', async () => {
