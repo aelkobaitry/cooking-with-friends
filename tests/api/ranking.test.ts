@@ -132,6 +132,37 @@ describe('rankCategory', () => {
       expect(rank(['d3', 'd1', 'd2'], [['d2', 5]])).toEqual({ d1: null, d2: 5, d3: null })
     })
 
+    it('keeps the best-scored version when more than one has a score', () => {
+      expect(
+        rank(
+          ['d1', 'd2'],
+          [
+            ['d1', 5],
+            ['d2', 6.7],
+          ],
+        ),
+      ).toEqual({ d1: null, d2: 5 })
+      expect(
+        rank(
+          ['d1', 'd2', 'd3'],
+          [
+            ['d1', 6.7],
+            ['d2', 3.3],
+          ],
+        ),
+      ).toEqual({ d1: 5, d2: null, d3: null })
+      // A tie goes to the newer version, as the dish's best version does.
+      expect(
+        rank(
+          ['d1', 'd2'],
+          [
+            ['d1', 5],
+            ['d2', 5],
+          ],
+        ),
+      ).toEqual({ d1: null, d2: 5 })
+    })
+
     it('places the lowest version when none has a score', () => {
       expect(rank(['d2', 'd3'])).toEqual({ d2: 5, d3: null })
       expect(rank(['d1', 'd2'], [['d1', null]])).toEqual({ d1: 5, d2: null })

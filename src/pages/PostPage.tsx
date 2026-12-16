@@ -277,7 +277,7 @@ function Photos({ post, data }: { post: PostDetail; data: DataBackend }) {
  * hand says so.
  */
 function ScoreNote({ post, data }: { post: PostDetail; data: DataBackend }) {
-  const isBest = post.score !== null && post.score === post.dishScore
+  const isBest = post.score !== null && post.bestVariationId === post.variationId
   const load = useCallback(() => data.dishesOf(post.author.id), [data, post.author.id])
   const loaded = useLoad(isBest ? load : null)
 

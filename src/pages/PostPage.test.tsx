@@ -93,7 +93,7 @@ describe('the post page', () => {
 
   it('shows the score and where the dish ranks in its category', async () => {
     const { data } = setup('/p/p1', {
-      postDetails: [{ ...chili, score: 8.9, dishScore: 8.9 }],
+      postDetails: [{ ...chili, score: 8.9, dishScore: 8.9, bestVariationId: chili.variationId }],
       dishes: {
         [OTHER_ID]: [
           fakeDish({ id: 'ragu', name: 'Ragù', score: 9.2 }),
@@ -239,7 +239,12 @@ describe('the post page', () => {
   describe('setting your own score', () => {
     it('changes the score on your own dish', async () => {
       const user = userEvent.setup()
-      const mine = fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })
+      const mine = fakePost({
+        id: 'p3',
+        score: 7.2,
+        dishScore: 7.2,
+        bestVariationId: 'variation-1',
+      })
       const { data, state } = setup('/p/p3', { postDetails: [mine] })
       await user.click(await screen.findByRole('button', { name: 'Change score' }))
       expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true')

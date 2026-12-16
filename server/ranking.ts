@@ -21,8 +21,8 @@
  * A variation with no answers yet isn't placed (its ranked score is null),
  * with one exception: when the category holds a single dish and none of its
  * versions has been compared yet, exactly one version is placed, at 5.0. That
- * is the version that already holds a ranked score, if any (so adding a second
- * version doesn't take the dish's score away), or else the lowest version
+ * is the version that already holds the best ranked score, if any (so adding
+ * a second version doesn't take the dish's score away), or else the lowest version
  * number. Its other versions stay unplaced until there are answers, and then
  * the usual rule applies.
  */
@@ -183,7 +183,8 @@ function roundScore(value: number): number {
 /**
  * The one version to place when the category holds a single dish and nothing
  * in it has been compared: the version that already holds a ranked score (the
- * lowest such version if somehow more than one does), else the lowest version.
+ * one with the highest score, the newer winning a tie, if more than one does),
+ * else the lowest version.
  * Null when that rule doesn't apply.
  */
 function loneDishVersion(
@@ -200,8 +201,11 @@ function loneDishVersion(
   if (dishId === undefined || versions.some((v) => v.dish?.dishId !== dishId)) return null
   const byVersion = (x: (typeof versions)[number], y: (typeof versions)[number]) =>
     x.dish!.version - y.dish!.version || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
-  const scored = versions.filter((v) => (currentScores?.get(v.id) ?? null) !== null)
-  return (scored.length > 0 ? scored : versions).sort(byVersion)[0].id
+  const scoreOf = (v: (typeof versions)[number]) => currentScores?.get(v.id) ?? null
+  const scored = versions.filter((v) => scoreOf(v) !== null)
+  if (scored.length === 0) return versions.sort(byVersion)[0].id
+  // The dish keeps its best score: highest first, the newer version on a tie.
+  return scored.sort((x, y) => scoreOf(y)! - scoreOf(x)! || byVersion(y, x))[0].id
 }
 
 /**
