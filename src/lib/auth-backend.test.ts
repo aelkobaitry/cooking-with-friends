@@ -6,6 +6,10 @@ import { emailLinkFailed, safeRedirect } from './auth'
 
 type Result = { data: unknown; error: unknown }
 
+function newUser(username: string) {
+  return { id: 'new-id', identities: [{ provider: 'email' }], user_metadata: { username } }
+}
+
 function fakeClient() {
   const unsubscribe = vi.fn<() => void>()
   const maybeSingle = vi.fn<() => Promise<Result>>(async () => ({ data: null, error: null }))
@@ -44,6 +48,10 @@ function fakeClient() {
     ),
     updateUser: vi.fn<(attributes: unknown) => Promise<Result>>(async () => ({
       data: { user: {} },
+      error: null,
+    })),
+    resend: vi.fn<(credentials: unknown) => Promise<Result>>(async () => ({
+      data: { user: null, session: null },
       error: null,
     })),
   }
@@ -351,7 +359,7 @@ describe('supabaseAuthBackend', () => {
     expect((await backend.signOut()).error).toMatch(/Try again/)
   })
 
-  it('checks whether a username is taken, and lets sign-up go ahead if the check fails', async () => {
+  it('checks whether a username is taken, and says when it couldn’t check', async () => {
     const { client, from, select, eq, maybeSingle } = fakeClient()
     const backend = supabaseAuthBackend(client)
     expect(await backend.isUsernameTaken('ada')).toBe(false)
@@ -361,7 +369,80 @@ describe('supabaseAuthBackend', () => {
     maybeSingle.mockResolvedValueOnce({ data: { id: 'x' }, error: null })
     expect(await backend.isUsernameTaken('ada')).toBe(true)
     maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'offline' } })
-    expect(await backend.isUsernameTaken('ada')).toBe(false)
+    expect(await backend.isUsernameTaken('ada')).toBeNull()
+  })
+
+  it('says when sign-up gave the profile a different username than the one chosen', async () => {
+    const { client, auth, select, eq, maybeSingle } = fakeClient()
+    const input = { email: 'ada@example.com', password: 'bakes4ever', username: 'ada' }
+    auth.signUp.mockResolvedValue({ data: { session: null, user: newUser('ada') }, error: null })
+    const backend = supabaseAuthBackend(client)
+
+    maybeSingle.mockResolvedValueOnce({ data: { username: 'user_abc' }, error: null })
+    expect(await backend.signUp(input)).toEqual({
+      error: null,
+      needsConfirmation: true,
+      renamedTo: 'user_abc',
+    })
+    expect(select).toHaveBeenCalledWith('username')
+    expect(eq).toHaveBeenCalledWith('id', 'new-id')
+
+    maybeSingle.mockResolvedValueOnce({ data: { username: 'ada' }, error: null })
+    expect(await backend.signUp(input)).toEqual({ error: null, needsConfirmation: true })
+    maybeSingle.mockResolvedValueOnce({ data: null, error: null })
+    expect(await backend.signUp(input)).toEqual({ error: null, needsConfirmation: true })
+    maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'offline' } })
+    expect(await backend.signUp(input)).toEqual({ error: null, needsConfirmation: true })
+  })
+
+  it.each([
+    ['comes back with no identities', { ...newUser('ada'), identities: [] }],
+    ['still holds its first sign-up’s username', newUser('grace')],
+  ])('says nothing about the profile of an email already signed up that %s', async (_, user) => {
+    const { client, auth, from } = fakeClient()
+    auth.signUp.mockResolvedValueOnce({ data: { session: null, user }, error: null })
+    const result = await supabaseAuthBackend(client).signUp({
+      email: 'ada@example.com',
+      password: 'bakes4ever',
+      username: 'ada',
+    })
+    expect(result).toEqual({ error: null, needsConfirmation: true })
+    expect(from).not.toHaveBeenCalled()
+  })
+
+  it('sends the confirmation email again, back to the same place as sign-up', async () => {
+    const { client, auth } = fakeClient()
+    expect(await supabaseAuthBackend(client).resendConfirmation('ada@example.com')).toEqual({
+      error: null,
+    })
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: 'ada@example.com',
+      options: { emailRedirectTo: `${window.location.origin}/` },
+    })
+  })
+
+  it.each([
+    { code: 'over_email_send_rate_limit', status: 429, expected: /Wait a minute/, limited: true },
+    { code: 'over_request_rate_limit', status: 429, expected: /Wait a minute/, limited: true },
+    { code: undefined, status: 429, expected: /Wait a minute/, limited: true },
+    { code: undefined, status: 0, expected: /Check your connection/, limited: false },
+  ])('explains a failed resend ($code $status)', async ({ code, status, expected, limited }) => {
+    const { client, auth } = fakeClient()
+    auth.resend.mockResolvedValueOnce({ data: {}, error: { code, status, message: 'x' } })
+    const result = await supabaseAuthBackend(client).resendConfirmation('ada@example.com')
+    expect(result.error).toMatch(expected)
+    expect(result).toHaveProperty('rateLimited', limited)
+  })
+
+  it.each([
+    { code: 'user_not_found', status: 404 },
+    { code: 'email_exists', status: 422 },
+  ])('answers $code as sent, like the check-email screen does', async ({ code, status }) => {
+    const { client, auth } = fakeClient()
+    auth.resend.mockResolvedValueOnce({ data: {}, error: { code, status, message: 'x' } })
+    const { error } = await supabaseAuthBackend(client).resendConfirmation('ada@example.com')
+    expect(error).toBeNull()
   })
 })
 

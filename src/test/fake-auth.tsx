@@ -56,6 +56,7 @@ export function fakeAuth(saved: Session | null = null) {
     resetPassword: vi.fn<AuthBackend['resetPassword']>(async () => ({ error: null })),
     updatePassword: vi.fn<AuthBackend['updatePassword']>(async () => ({ error: null })),
     signUp: vi.fn<AuthBackend['signUp']>(async () => ({ error: null, needsConfirmation: true })),
+    resendConfirmation: vi.fn<AuthBackend['resendConfirmation']>(async () => ({ error: null })),
     signOut: vi.fn<AuthBackend['signOut']>(async () => {
       setSession(null)
       return { error: null }

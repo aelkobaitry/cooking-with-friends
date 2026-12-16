@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { flushSync } from 'react-dom'
 import { Field } from '../components/Field'
 import { emailLinkFailed, safeRedirect, useAuth } from '../lib/auth'
+import type { AuthBackend } from '../lib/auth-backend'
 import {
   checkSignUp,
   PASSWORD_HINT,
@@ -11,6 +12,7 @@ import {
   type SignUpErrors,
   type SignUpField,
 } from '../lib/sign-up-rules'
+import { USERNAME_TAKEN, useUsernameCheck, usernameStatusText } from '../lib/username-check'
 
 function AuthScreen({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -296,6 +298,86 @@ const FIELD_NAMES: [SignUpField, string][] = [
   ['password', 'password'],
 ]
 
+// Supabase sends at most one confirmation email a minute to each address.
+const RESEND_WAIT_MS = 60_000
+
+function SignUpEmailSent({
+  backend,
+  email,
+  wanted,
+  renamedTo,
+}: {
+  backend: AuthBackend
+  email: string
+  wanted: string
+  renamedTo?: string
+}) {
+  const [now, setNow] = useState(() => Date.now())
+  const [readyAt, setReadyAt] = useState(() => Date.now() + RESEND_WAIT_MS)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const waiting = now < readyAt
+  const secondsLeft = Math.ceil((readyAt - now) / 1000)
+
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [waiting])
+
+  async function resend() {
+    if (busy || waiting) return
+    setBusy(true)
+    setMessage(null)
+    const result = await backend.resendConfirmation(email)
+    setBusy(false)
+    if (result.error === null || result.rateLimited) {
+      const at = Date.now()
+      setNow(at)
+      setReadyAt(at + RESEND_WAIT_MS)
+    }
+    if (result.error !== null) {
+      setMessage({ text: result.error, error: true })
+      return
+    }
+    setMessage({ text: 'Sent again. Check your inbox.', error: false })
+  }
+
+  return (
+    <AuthScreen title="Check your email">
+      <p>
+        We sent a link to <strong>{email}</strong>. Open it to finish signing up, then sign in.
+      </p>
+      {renamedTo && (
+        <p className="notice">
+          Someone took <strong>{wanted}</strong> just before you, so your username is{' '}
+          <strong>{renamedTo}</strong> for now. You can change it on your profile once you’re signed
+          in.
+        </p>
+      )}
+      <p className="muted">
+        If you already have an account with this email, no new link comes. Sign in instead.
+      </p>
+      <p className="auth-switch">
+        <button
+          className="button button-quiet"
+          type="button"
+          aria-disabled={busy || waiting || undefined}
+          onClick={resend}
+        >
+          {waiting ? `Send again in ${secondsLeft}s` : busy ? 'Sending…' : 'Send the email again'}
+        </button>
+      </p>
+      <p className={message?.error ? 'form-error' : 'muted'}>
+        <output>{message?.text}</output>
+      </p>
+      <p className="auth-switch">
+        <Link to="/sign-in">Go to sign in</Link>
+      </p>
+    </AuthScreen>
+  )
+}
+
 export function SignUpPage() {
   const auth = useAuth()
   const [values, setValues] = useState<Record<SignUpField, string>>({
@@ -306,13 +388,21 @@ export function SignUpPage() {
   const [errors, setErrors] = useState<SignUpErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [sent, setSent] = useState<{ email: string; wanted: string; renamedTo?: string } | null>(
+    null,
+  )
   const form = useRef<HTMLFormElement>(null)
+  const backend = auth.backend
+  const isTaken = useCallback(
+    (username: string) => backend?.isUsernameTaken(username) ?? Promise.resolve(null),
+    [backend],
+  )
+  const usernameCheck = useUsernameCheck(values.username, backend ? isTaken : null)
 
   // The check-email screen replaces the form at the same URL, so focus is lost with the button.
   useEffect(() => {
-    if (sentTo) document.getElementById('content')?.focus()
-  }, [sentTo])
+    if (sent) document.getElementById('content')?.focus()
+  }, [sent])
 
   if (auth.status === 'signed-in') return <Navigate to="/" replace />
   if (auth.status === 'loading') {
@@ -323,24 +413,20 @@ export function SignUpPage() {
     )
   }
 
-  if (sentTo) {
+  if (sent && backend) {
     return (
-      <AuthScreen title="Check your email">
-        <p>
-          We sent a link to <strong>{sentTo}</strong>. Open it to finish signing up, then sign in.
-        </p>
-        <p className="muted">
-          If you already have an account with this email, no new link comes. Sign in instead.
-        </p>
-        <p className="auth-switch">
-          <Link to="/sign-in">Go to sign in</Link>
-        </p>
-      </AuthScreen>
+      <SignUpEmailSent
+        backend={backend}
+        email={sent.email}
+        wanted={sent.wanted}
+        renamedTo={sent.renamedTo}
+      />
     )
   }
 
   function set(field: SignUpField, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
+    if (field === 'username') setErrors((current) => ({ ...current, username: undefined }))
   }
 
   function showErrors(next: SignUpErrors) {
@@ -354,32 +440,36 @@ export function SignUpPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!auth.backend || busy) return
+    if (!backend || busy) return
     setFormError(null)
     const found = checkSignUp(values)
+    if (usernameCheck.status === 'taken') found.username ??= USERNAME_TAKEN
     if (Object.keys(found).length > 0) {
       showErrors(found)
       return
     }
     setErrors({})
     setBusy(true)
-    const backend = auth.backend
-    if (await backend.isUsernameTaken(values.username)) {
+    const username = values.username
+    const taken = await backend.isUsernameTaken(username)
+    usernameCheck.record(username, taken)
+    if (taken === true) {
       setBusy(false)
-      showErrors({ username: 'That username is taken. Try another.' })
+      showErrors({ username: USERNAME_TAKEN })
       return
     }
     const email = values.email.trim()
-    const result = await backend.signUp({
-      email,
-      password: values.password,
-      username: values.username,
-    })
+    const result = await backend.signUp({ email, password: values.password, username })
     setBusy(false)
     if (result.error !== null) setFormError(result.error)
-    else if (result.needsConfirmation) setSentTo(email)
+    else if (result.needsConfirmation) {
+      setSent({ email, wanted: username, renamedTo: result.renamedTo })
+    }
     // Otherwise they're signed in, and the status change redirects them.
   }
+
+  const usernameError =
+    errors.username ?? (usernameCheck.status === 'taken' ? USERNAME_TAKEN : undefined)
 
   return (
     <AuthScreen title="Create an account">
@@ -399,7 +489,8 @@ export function SignUpPage() {
           spellCheck={false}
           maxLength={30}
           value={values.username}
-          error={errors.username}
+          error={usernameError}
+          status={usernameStatusText(usernameCheck.status, values.username)}
           onChange={(e) => set('username', e.target.value.toLowerCase().trim())}
         />
         <Field
@@ -424,7 +515,7 @@ export function SignUpPage() {
         <button
           className="button"
           type="submit"
-          disabled={!auth.backend}
+          disabled={!backend}
           aria-disabled={busy || undefined}
         >
           {busy ? 'Creating your account…' : 'Create account'}

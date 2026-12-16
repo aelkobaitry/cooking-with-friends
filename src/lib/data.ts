@@ -129,7 +129,8 @@ export interface DataBackend {
   dishVersions(dishId: string): Promise<DishHistory | null>
   dishCount(ownerId: string, category: string): Promise<number>
   feed(options: { category: string | null; after: FeedCursor | null }): Promise<FeedPage>
-  isUsernameTaken(username: string, exceptId: string): Promise<boolean>
+  // null when it couldn't check.
+  isUsernameTaken(username: string, exceptId: string): Promise<boolean | null>
   saveProfile(id: string, changes: ProfileChanges): Promise<{ error: string | null }>
   saveAvatar(
     id: string,
@@ -670,7 +671,7 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         .eq('username', username)
         .neq('id', exceptId)
         .maybeSingle()
-      return !error && data !== null
+      return error ? null : data !== null
     },
 
     async saveProfile(id, { username, bio }) {

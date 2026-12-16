@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { cronReply as reply, refuseCronRequest } from './cron.js'
 
 export interface PhotoFile {
   bucket: string
@@ -20,35 +20,13 @@ export const MAX_ROWS = 1000
 export const BATCH_SIZE = 100
 export const MAX_ROUNDS = 5
 
-function reply(body: object, status = 200, headers: Record<string, string> = {}): Response {
-  return Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } })
-}
-
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest()
-}
-
-function authorized(header: string | null, secret: string): boolean {
-  const token = /^Bearer (.+)$/.exec(header ?? '')?.[1]
-  return token !== undefined && timingSafeEqual(digest(token), digest(secret))
-}
-
 export async function handlePhotoCleanup(
   request: Request,
   openStore: () => PhotoCleanupStore,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<Response> {
-  if (request.method !== 'GET') {
-    return reply({ error: 'method_not_allowed' }, 405, { allow: 'GET' })
-  }
-  const secret = env.CRON_SECRET
-  if (!secret) {
-    console.error('photo cleanup refused to run: CRON_SECRET is not set')
-    return reply({ error: 'not_configured' }, 500)
-  }
-  if (!authorized(request.headers.get('authorization'), secret)) {
-    return reply({ error: 'unauthorized' }, 401)
-  }
+  const refused = refuseCronRequest(request, env, 'photo cleanup')
+  if (refused) return refused
 
   let removed = 0
   try {

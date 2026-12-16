@@ -47,12 +47,30 @@ create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   email text unique,
   raw_user_meta_data jsonb not null default '{}'::jsonb,
+  email_confirmed_at timestamptz,
+  phone_confirmed_at timestamptz,
+  confirmation_sent_at timestamptz,
+  invited_at timestamptz,
+  last_sign_in_at timestamptz,
+  is_anonymous boolean not null default false,
+  is_sso_user boolean not null default false,
   created_at timestamptz not null default now()
 );
 -- Sign-ups insert as supabase_auth_admin, so sign-up triggers run with its small rights, as on Supabase.
 alter table auth.users owner to supabase_auth_admin;
 grant select, insert, update, delete, references, trigger on auth.users to supabase_migrator;
-grant all on auth.users to service_role;
+
+create table if not exists auth.identities (
+  id uuid primary key default gen_random_uuid(),
+  provider_id text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  identity_data jsonb not null default '{}'::jsonb,
+  provider text not null,
+  created_at timestamptz not null default now(),
+  unique (provider_id, provider)
+);
+alter table auth.identities owner to supabase_auth_admin;
+grant select, insert, update, delete, references, trigger on auth.identities to supabase_migrator;
 
 -- Same definitions as Supabase. Tests set claims with:
 -- select set_config('request.jwt.claims', '{"sub": "...", "role": "authenticated"}', true)

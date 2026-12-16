@@ -4,5 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [{ "source": "/((?!api(?:/|$)).*)", "destination": "/index.html" }],
-  "crons": [{ "path": "/api/cleanup-photos", "schedule": "0 11 * * *" }]
+  "crons": [
+    { "path": "/api/cleanup-photos", "schedule": "0 11 * * *" },
+    { "path": "/api/cleanup-sign-ups", "schedule": "0 12 * * *" }
+  ]
 }

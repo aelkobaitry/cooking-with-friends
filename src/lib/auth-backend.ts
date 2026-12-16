@@ -13,8 +13,10 @@ export interface AuthBackend {
   resetPassword(email: string): Promise<{ error: string | null }>
   updatePassword(password: string): Promise<UpdatePasswordResult>
   signUp(input: SignUpInput): Promise<SignUpResult>
+  resendConfirmation(email: string): Promise<ResendResult>
   signOut(): Promise<{ error: string | null }>
-  isUsernameTaken(username: string): Promise<boolean>
+  // null when it couldn't check.
+  isUsernameTaken(username: string): Promise<boolean | null>
 }
 
 export interface SignUpInput {
@@ -23,7 +25,12 @@ export interface SignUpInput {
   username: string
 }
 
-export type SignUpResult = { error: string } | { error: null; needsConfirmation: boolean }
+export type SignUpResult =
+  | { error: string }
+  // renamedTo: someone took the username between the check and the sign-up.
+  | { error: null; needsConfirmation: boolean; renamedTo?: string }
+
+export type ResendResult = { error: null } | { error: string; rateLimited: boolean }
 
 export type UpdatePasswordResult = { error: null } | { error: string; expired: boolean }
 
@@ -39,6 +46,9 @@ const SAME_AS_SENT = new Set([
   'signup_disabled',
   'over_email_send_rate_limit',
 ])
+
+// Answers Supabase may give for an address with no new account; the screen already covers that case.
+const RESEND_SAME_AS_SENT = new Set(['user_not_found', 'email_exists', 'user_already_exists'])
 
 const SESSION_GONE = new Set([
   'session_not_found',
@@ -168,12 +178,33 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
         options: {
           // Read by the sign-up trigger to create the profile.
           data: { username },
-          emailRedirectTo: `${window.location.origin}/`,
+          emailRedirectTo: confirmRedirect(),
         },
       })
       if (error) return { error: friendlyAuthError(error) }
       // No session means Supabase sent a confirmation email instead of signing in.
-      return { error: null, needsConfirmation: data.session === null }
+      const needsConfirmation = data.session === null
+      // An email already registered comes back with no identities, or with the metadata of its first sign-up.
+      const created =
+        (data.user?.identities?.length ?? 0) > 0 && data.user?.user_metadata?.username === username
+      if (!created || !data.user) return { error: null, needsConfirmation }
+      const renamedTo = await usernameOf(client, data.user.id)
+      if (renamedTo && renamedTo !== username) return { error: null, needsConfirmation, renamedTo }
+      return { error: null, needsConfirmation }
+    },
+
+    async resendConfirmation(email) {
+      const { error } = await client.auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: confirmRedirect() },
+      })
+      if (!error || (error.code && RESEND_SAME_AS_SENT.has(error.code))) return { error: null }
+      const rateLimited =
+        error.status === 429 ||
+        error.code === 'over_email_send_rate_limit' ||
+        error.code === 'over_request_rate_limit'
+      return { error: friendlyAuthError(error), rateLimited }
     },
 
     async signOut() {
@@ -187,8 +218,20 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
         .select('id')
         .eq('username', username)
         .maybeSingle()
-      // On error, let sign-up go ahead: the sign-up trigger renames a taken username instead of failing.
-      return !error && data !== null
+      return error ? null : data !== null
     },
   }
+}
+
+function confirmRedirect() {
+  return `${window.location.origin}/`
+}
+
+async function usernameOf(client: SupabaseClient, id: string) {
+  const { data, error } = await client
+    .from('profiles')
+    .select('username')
+    .eq('id', id)
+    .maybeSingle<{ username: string }>()
+  return error ? null : (data?.username ?? null)
 }
