@@ -13,12 +13,10 @@ afterEach(() => {
 const jess = fakeProfile({
   id: '00000000-0000-0000-0000-000000000002',
   username: 'jess',
-  displayName: 'Jess Rivera',
 })
 const theo = fakeProfile({
   id: '00000000-0000-0000-0000-000000000003',
   username: 'theo',
-  displayName: 'Theo Park',
 })
 
 function post(n: number, overrides: Partial<PostDetail> = {}) {
@@ -65,10 +63,7 @@ describe('the feed', () => {
       'feed-post-p1',
     ])
     expect(within(first).getByRole('link', { name: 'Dish 3' })).toHaveAttribute('href', '/p/p3')
-    expect(within(first).getByRole('link', { name: /Jess Rivera/ })).toHaveAttribute(
-      'href',
-      '/u/jess',
-    )
+    expect(within(first).getByRole('link', { name: /jess/ })).toHaveAttribute('href', '/u/jess')
     expect(within(first).getByText(/Cooked a new version/)).toBeInTheDocument()
     expect(within(first).getByText('Version 3 of 3')).toBeInTheDocument()
     expect(within(first).getByText('8.9')).toHaveTextContent('Score 8.9')

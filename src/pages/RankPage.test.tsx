@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 const OTHER_ID = '00000000-0000-0000-0000-000000000002'
-const jess = fakeProfile({ id: OTHER_ID, username: 'jess', displayName: 'Jess Rivera' })
+const jess = fakeProfile({ id: OTHER_ID, username: 'jess' })
 
 const shakshuka = fakePost({
   id: 'p-new',

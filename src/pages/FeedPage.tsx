@@ -170,7 +170,7 @@ function FeedCard({ post, data }: { post: FeedPost; data: DataBackend }) {
       <Link className="feed-author" to={`/u/${author.username}`}>
         <Avatar profile={author} data={data} size={36} />
         <span className="feed-author-text">
-          <span className="feed-author-name">{author.displayName}</span>{' '}
+          <span className="feed-author-name">{author.username}</span>{' '}
           <span className="feed-when">
             {post.version > 1 ? 'Cooked a new version' : 'Made something new'} ·{' '}
             <time dateTime={post.createdAt}>{timeAgo(post.createdAt)}</time>

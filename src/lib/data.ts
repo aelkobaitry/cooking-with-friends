@@ -12,7 +12,6 @@ import { bestVersion } from './versions'
 export interface Profile {
   id: string
   username: string
-  displayName: string
   bio: string | null
   avatarPath: string | null
 }
@@ -113,7 +112,6 @@ export interface FeedPage {
 }
 
 export interface ProfileChanges {
-  displayName: string
   username: string
   bio: string
 }
@@ -177,18 +175,16 @@ const GENERIC_ERROR = 'Something went wrong. Try again.'
 interface ProfileRow {
   id: string
   username: string
-  display_name: string
   bio: string | null
   avatar_path: string | null
 }
 
-const PROFILE_COLUMNS = 'id, username, display_name, bio, avatar_path'
+const PROFILE_COLUMNS = 'id, username, bio, avatar_path'
 
 function toProfile(row: ProfileRow): Profile {
   return {
     id: row.id,
     username: row.username,
-    displayName: row.display_name,
     bio: row.bio,
     avatarPath: row.avatar_path,
   }
@@ -668,11 +664,11 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       return !error && data !== null
     },
 
-    async saveProfile(id, { displayName, username, bio }) {
+    async saveProfile(id, { username, bio }) {
       // Upsert: creates the profile if sign-up didn't.
       const { error } = await client
         .from('profiles')
-        .upsert({ id, display_name: displayName, username, bio: bio || null }, { onConflict: 'id' })
+        .upsert({ id, username, bio: bio || null }, { onConflict: 'id' })
       if (!error) return { error: null }
       if (error.code === '23505') return { error: 'That username is taken. Try another.' }
       return { error: GENERIC_ERROR }

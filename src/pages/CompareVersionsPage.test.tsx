@@ -11,7 +11,7 @@ afterEach(() => {
 })
 
 const OTHER_ID = '00000000-0000-0000-0000-000000000002'
-const theo = fakeProfile({ id: OTHER_ID, username: 'theo', displayName: 'Theo Park' })
+const theo = fakeProfile({ id: OTHER_ID, username: 'theo' })
 
 const chili = fakeHistory({
   dish: { id: 'chili', name: 'Chili', category: 'mains', categoryName: 'Mains' },

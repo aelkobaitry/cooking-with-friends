@@ -440,7 +440,6 @@ button {
   overflow-wrap: anywhere;
 }
 
-.profile-username,
 .profile-bio {
   margin: 4px 0 0;
   font-size: 13px;
@@ -544,11 +543,6 @@ button {
 .person-name {
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-.person-username {
-  font-size: 13px;
-  color: var(--muted);
 }
 
 .section-title {

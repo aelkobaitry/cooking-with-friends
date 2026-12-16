@@ -36,7 +36,6 @@ const OTHER_ID = '00000000-0000-0000-0000-000000000002'
 const jess = fakeProfile({
   id: OTHER_ID,
   username: 'jess',
-  displayName: 'Jess Rivera',
   bio: 'Pasta every Sunday',
 })
 
@@ -67,12 +66,10 @@ describe("someone's profile", () => {
         ],
       },
     })
-    expect(
-      await screen.findByRole('heading', { name: 'Jess Rivera', level: 1 }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('@jess')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'jess', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByText('@jess')).not.toBeInTheDocument()
     expect(screen.getByText('Pasta every Sunday')).toBeInTheDocument()
-    await waitFor(() => expect(document.title).toBe('Jess Rivera (@jess) · Cooking with Friends'))
+    await waitFor(() => expect(document.title).toBe('jess · Cooking with Friends'))
     expect(await screen.findByText('followers')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Rankings', level: 2 })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Edit profile' })).not.toBeInTheDocument()
@@ -141,7 +138,7 @@ describe("someone's profile", () => {
     expect(
       await screen.findByRole('heading', { name: 'Profile not found', level: 1 }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/No one here goes by @nobody/)).toBeInTheDocument()
+    expect(screen.getByText(/No one here goes by nobody/)).toBeInTheDocument()
   })
 
   it('offers to try again when loading fails', async () => {
@@ -159,11 +156,19 @@ describe("someone's profile", () => {
     const { container } = setup('/u/jess', {
       profiles: [fakeProfile(), { ...jess, avatarPath: `${OTHER_ID}/a.webp` }],
     })
-    await screen.findByRole('heading', { name: 'Jess Rivera' })
+    await screen.findByRole('heading', { name: 'jess' })
     expect(container.querySelector('img.avatar')).toHaveAttribute(
       'src',
       `https://cdn.test/avatars/${OTHER_ID}/a.webp`,
     )
+  })
+
+  it('shows the first letter of the username when they have no picture', async () => {
+    const { container } = setup('/u/_jess', {
+      profiles: [fakeProfile(), { ...jess, username: '_jess' }],
+    })
+    await screen.findByRole('heading', { name: '_jess' })
+    expect(container.querySelector('.profile-head .avatar-initials')).toHaveTextContent(/^J$/)
   })
 
   it('says profiles can’t load when Supabase isn’t set up', async () => {
@@ -184,13 +189,13 @@ describe('following someone', () => {
     await user.click(follow)
     expect(data.follow).toHaveBeenCalledWith(MY_ID, OTHER_ID)
     expect(state.follows).toEqual([[MY_ID, OTHER_ID]])
-    expect(await screen.findByText('You’re following Jess Rivera.')).toBeInTheDocument()
+    expect(await screen.findByText('You’re following jess.')).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: '1 follower' })).toBeInTheDocument()
     const unfollow = screen.getByRole('button', { name: 'Unfollow' })
     expect(unfollow).toHaveFocus()
     await user.click(unfollow)
     expect(data.unfollow).toHaveBeenCalledWith(MY_ID, OTHER_ID)
-    expect(await screen.findByText('You unfollowed Jess Rivera.')).toBeInTheDocument()
+    expect(await screen.findByText('You unfollowed jess.')).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: '0 followers' })).toBeInTheDocument()
   })
 
@@ -214,7 +219,7 @@ describe('following someone', () => {
     const { data } = setup('/u/jess')
     data.isFollowing.mockRejectedValueOnce(new Error('down'))
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Couldn’t check whether you follow Jess Rivera.',
+      'Couldn’t check whether you follow jess.',
     )
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument()
@@ -228,9 +233,7 @@ describe('following someone', () => {
     await user.type(screen.getByLabelText('Email or username'), 'ada@example.com')
     await user.type(screen.getByLabelText('Password'), 'password1')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(
-      await screen.findByRole('heading', { name: 'Jess Rivera', level: 1 }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'jess', level: 1 })).toBeInTheDocument()
   })
 
   it('has no follow button on your own profile', async () => {
@@ -243,9 +246,7 @@ describe('following someone', () => {
 describe('your own profile', () => {
   it('shows My rankings, Edit profile, an add link for an empty category, and Sign out', async () => {
     setup('/profile')
-    expect(
-      await screen.findByRole('heading', { name: 'Ada Lovelace', level: 1 }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'ada', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Edit profile' })).toHaveAttribute(
       'href',
       '/profile/edit',
@@ -308,21 +309,18 @@ describe('your own profile', () => {
 })
 
 describe('editing your profile', () => {
-  it('saves the name, username and bio, then shows the profile', async () => {
+  it('saves the username and bio, then shows the profile', async () => {
     const user = userEvent.setup()
     const { data } = setup('/profile/edit')
-    const name = await screen.findByLabelText('Name')
-    expect(name).toHaveValue('Ada Lovelace')
-    await user.clear(name)
-    await user.type(name, '  Ada L. ')
+    expect(await screen.findByLabelText('Username')).toHaveValue('ada')
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
     await user.clear(screen.getByLabelText('Username'))
     await user.type(screen.getByLabelText('Username'), 'Ada_L')
     await user.clear(screen.getByLabelText('Bio'))
     await user.type(screen.getByLabelText('Bio'), 'Bakes on Sundays ')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('heading', { name: 'Ada L.', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'ada_l', level: 1 })).toBeInTheDocument()
     expect(data.saveProfile).toHaveBeenCalledWith(MY_ID, {
-      displayName: 'Ada L.',
       username: 'ada_l',
       bio: 'Bakes on Sundays',
     })
@@ -344,14 +342,14 @@ describe('editing your profile', () => {
   it('checks the fields before saving', async () => {
     const user = userEvent.setup()
     const { data } = setup('/profile/edit')
-    const name = await screen.findByLabelText('Name')
-    await user.clear(name)
+    const username = await screen.findByLabelText('Username')
+    await user.clear(username)
     await user.clear(screen.getByLabelText('Bio'))
     await user.paste('x'.repeat(281))
     expect(screen.getByLabelText('Bio')).toHaveAccessibleDescription(/1 character too many/)
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(name).toHaveFocus()
-    expect(name).toHaveAccessibleDescription(/Enter your name/)
+    expect(username).toHaveFocus()
+    expect(username).toHaveAccessibleDescription(/Use 3 to 30/)
     expect(screen.getByLabelText('Bio')).toHaveAccessibleDescription(/280 characters or fewer/)
     expect(data.saveProfile).not.toHaveBeenCalled()
   })
@@ -366,7 +364,7 @@ describe('editing your profile', () => {
     const file = new File(['photo'], 'me.jpg', { type: 'image/jpeg' })
     await user.upload(await screen.findByLabelText('Profile picture'), file)
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByRole('heading', { name: 'Ada Lovelace', level: 1 })
+    await screen.findByRole('heading', { name: 'ada', level: 1 })
     expect(makeAvatar).toHaveBeenCalledWith(file)
     expect(data.saveAvatar).toHaveBeenCalledWith(MY_ID, resized, `${MY_ID}/old.webp`)
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview')
@@ -387,7 +385,7 @@ describe('editing your profile', () => {
     await user.upload(input, [])
     expect(input).not.toHaveAccessibleDescription(/Couldn’t open that picture/)
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByRole('heading', { name: 'Ada Lovelace', level: 1 })
+    await screen.findByRole('heading', { name: 'ada', level: 1 })
     expect(data.saveProfile).toHaveBeenCalled()
     expect(data.saveAvatar).not.toHaveBeenCalled()
   })
@@ -424,12 +422,10 @@ describe('editing your profile', () => {
     expect(
       await screen.findByRole('heading', { name: 'Set up your profile', level: 1 }),
     ).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Name'), 'Ada')
     await user.type(screen.getByLabelText('Username'), 'ada')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('heading', { name: 'Ada', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'ada', level: 1 })).toBeInTheDocument()
     expect(data.saveProfile).toHaveBeenCalledWith(MY_ID, {
-      displayName: 'Ada',
       username: 'ada',
       bio: '',
     })

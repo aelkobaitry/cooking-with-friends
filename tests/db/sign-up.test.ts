@@ -22,17 +22,22 @@ async function profileOf(id: string) {
 const generated = (id: string) => 'user_' + id.replace(/-/g, '').slice(0, 25)
 
 describe('signing up', () => {
-  it('creates a profile with the username and display name from the sign-up form', async () => {
-    const id = await db.createUser('maya@example.com', {
-      username: 'Maya_Cooks',
-      display_name: ' Maya ',
-    })
-    expect(await profileOf(id)).toEqual({ username: 'maya_cooks', display_name: 'Maya' })
+  it('creates a profile with the username from the sign-up form as its display name too', async () => {
+    const id = await db.createUser('maya@example.com', { username: 'Maya_Cooks' })
+    expect(await profileOf(id)).toEqual({ username: 'maya_cooks', display_name: 'maya_cooks' })
   })
 
-  it('falls back to a generated username and placeholder name when none are given', async () => {
+  it('still keeps a display name sent by an older sign-up form', async () => {
+    const id = await db.createUser('old@example.com', {
+      username: 'old_form',
+      display_name: ' Ola ',
+    })
+    expect(await profileOf(id)).toEqual({ username: 'old_form', display_name: 'Ola' })
+  })
+
+  it('falls back to a generated username, used as the display name, when none is given', async () => {
     const id = await db.createUser('noname@example.com')
-    expect(await profileOf(id)).toEqual({ username: generated(id), display_name: 'New cook' })
+    expect(await profileOf(id)).toEqual({ username: generated(id), display_name: generated(id) })
   })
 
   it('never uses the email address for the username', async () => {
@@ -47,7 +52,7 @@ describe('signing up', () => {
 
   it('still signs the person up when the username is taken', async () => {
     const id = await db.createUser('maya2@example.com', { username: 'maya_cooks' })
-    expect((await profileOf(id)).username).toBe(generated(id))
+    expect(await profileOf(id)).toEqual({ username: generated(id), display_name: generated(id) })
   })
 
   it('still signs the person up when the form sends bad values', async () => {
@@ -57,25 +62,22 @@ describe('signing up', () => {
       { username: 42, display_name: { nested: true } },
     ].entries()) {
       const id = await db.createUser(`bad${i}@example.com`, meta)
-      expect(await profileOf(id)).toEqual({ username: generated(id), display_name: 'New cook' })
+      expect(await profileOf(id)).toEqual({ username: generated(id), display_name: generated(id) })
     }
   })
 
   it('uses each value that is valid even when the other is not', async () => {
     const a = await db.createUser('a@example.com', { username: 'good_one', display_name: '' })
-    expect(await profileOf(a)).toEqual({ username: 'good_one', display_name: 'New cook' })
+    expect(await profileOf(a)).toEqual({ username: 'good_one', display_name: 'good_one' })
     const b = await db.createUser('b@example.com', { username: 'x', display_name: 'Bea' })
     expect(await profileOf(b)).toEqual({ username: generated(b), display_name: 'Bea' })
   })
 
-  it('accepts usernames of 3 and 30 characters and names of 60', async () => {
-    const a = await db.createUser('short@example.com', {
-      username: 'abc',
-      display_name: 'n'.repeat(60),
-    })
-    expect(await profileOf(a)).toEqual({ username: 'abc', display_name: 'n'.repeat(60) })
+  it('accepts usernames of 3 and 30 characters', async () => {
+    const a = await db.createUser('short@example.com', { username: 'abc' })
+    expect(await profileOf(a)).toEqual({ username: 'abc', display_name: 'abc' })
     const b = await db.createUser('long@example.com', { username: 'a'.repeat(30) })
-    expect((await profileOf(b)).username).toBe('a'.repeat(30))
+    expect(await profileOf(b)).toEqual({ username: 'a'.repeat(30), display_name: 'a'.repeat(30) })
     const c = await db.createUser('toolong@example.com', { username: 'b'.repeat(31) })
     expect((await profileOf(c)).username).toBe(generated(c))
   })

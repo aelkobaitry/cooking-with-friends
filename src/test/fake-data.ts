@@ -25,7 +25,6 @@ export function fakeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
     id: MY_ID,
     username: 'ada',
-    displayName: 'Ada Lovelace',
     bio: 'Weeknight cook, weekend baker',
     avatarPath: null,
     ...overrides,
@@ -231,7 +230,6 @@ export function fakeData({
         fakeProfile({
           ...old,
           id,
-          displayName: changes.displayName,
           username: changes.username,
           bio: changes.bio || null,
         }),

@@ -18,7 +18,6 @@ export interface SignUpInput {
   email: string
   password: string
   username: string
-  displayName: string
 }
 
 export type SignUpResult = { error: string } | { error: null; needsConfirmation: boolean }
@@ -117,13 +116,13 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
       return { error: friendlyAuthError(error) }
     },
 
-    async signUp({ email, password, username, displayName }) {
+    async signUp({ email, password, username }) {
       const { data, error } = await client.auth.signUp({
         email,
         password,
         options: {
           // Read by the sign-up trigger to create the profile.
-          data: { username, display_name: displayName },
+          data: { username },
           emailRedirectTo: `${window.location.origin}/`,
         },
       })

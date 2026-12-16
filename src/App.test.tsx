@@ -47,7 +47,7 @@ describe('App', () => {
 
   it("doesn't mark Feed as current on other screens", async () => {
     renderSignedIn('/u/ada')
-    await screen.findByRole('heading', { name: '@ada' })
+    await screen.findByRole('heading', { name: 'ada' })
     expect(screen.getByRole('link', { name: 'Feed' })).not.toHaveAttribute('aria-current')
   })
 
@@ -75,7 +75,7 @@ describe('App', () => {
   it.each([
     ['/add', 'New dish'],
     ['/profile', 'Your profile'],
-    ['/u/ada', '@ada'],
+    ['/u/ada', 'ada'],
     ['/p/123', 'Dish'],
     ['/nowhere', 'Page not found'],
   ])('shows the right screen and page title at %s', async (path, title) => {

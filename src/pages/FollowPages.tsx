@@ -10,16 +10,16 @@ type Side = 'followers' | 'following'
 
 function titleFor(side: Side, profile: Profile, isMe: boolean) {
   if (side === 'followers') {
-    return isMe ? 'People who follow you' : `People who follow ${profile.displayName}`
+    return isMe ? 'People who follow you' : `People who follow ${profile.username}`
   }
-  return isMe ? 'People you follow' : `People ${profile.displayName} follows`
+  return isMe ? 'People you follow' : `People ${profile.username} follows`
 }
 
 function emptyText(side: Side, profile: Profile, isMe: boolean) {
   if (side === 'followers') {
-    return isMe ? 'No one follows you yet.' : `No one follows ${profile.displayName} yet.`
+    return isMe ? 'No one follows you yet.' : `No one follows ${profile.username} yet.`
   }
-  return isMe ? 'You don’t follow anyone yet.' : `${profile.displayName} doesn’t follow anyone yet.`
+  return isMe ? 'You don’t follow anyone yet.' : `${profile.username} doesn’t follow anyone yet.`
 }
 
 function PersonRow({ person, data }: { person: Profile; data: DataBackend }) {
@@ -28,8 +28,7 @@ function PersonRow({ person, data }: { person: Profile; data: DataBackend }) {
       <Link className="person-row" to={`/u/${person.username}`}>
         <Avatar profile={person} data={data} size={44} />
         <span className="person-text">
-          <span className="person-name">{person.displayName}</span>{' '}
-          <span className="person-username">@{person.username}</span>
+          <span className="person-name">{person.username}</span>
         </span>
       </Link>
     </li>
@@ -70,7 +69,7 @@ function FollowListPage({ side }: { side: Side }) {
     return (
       <Screen title="Profile not found">
         <p className="muted">
-          No one here goes by @{username}. <Link to="/">Go to your feed</Link>
+          No one here goes by {username}. <Link to="/">Go to your feed</Link>
         </p>
       </Screen>
     )
@@ -82,7 +81,7 @@ function FollowListPage({ side }: { side: Side }) {
     <Screen title={titleFor(side, profile, isMe)}>
       <p className="back-link">
         <Link to={isMe ? '/profile' : `/u/${profile.username}`}>
-          {isMe ? 'Back to your profile' : `Back to ${profile.displayName}’s profile`}
+          {isMe ? 'Back to your profile' : `Back to ${profile.username}’s profile`}
         </Link>
       </p>
       {people.length === 0 ? (
