@@ -66,6 +66,8 @@ export function fakePost(overrides: Partial<PostDetail> = {}): PostDetail {
     bestVariationId: null,
     previous: null,
     commentCount: 0,
+    likeCount: 0,
+    likedByMe: false,
     ...overrides,
   }
 }
@@ -129,6 +131,7 @@ export function fakeData({
     comments: Object.fromEntries(
       Object.entries(comments).map(([postId, list]) => [postId, [...list]]),
     ),
+    liked: new Set<string>(),
   }
   const byId = (id: string) => state.profiles.find((p) => p.id === id)
   const newestFirst = (ids: string[]) =>
@@ -310,6 +313,14 @@ export function fakeData({
       for (const [postId, list] of Object.entries(state.comments)) {
         state.comments[postId] = list.filter((comment) => comment.id !== id)
       }
+      return { error: null }
+    }),
+    like: vi.fn<DataBackend['like']>(async (postId) => {
+      state.liked.add(postId)
+      return { error: null }
+    }),
+    unlike: vi.fn<DataBackend['unlike']>(async (postId) => {
+      state.liked.delete(postId)
       return { error: null }
     }),
     avatarUrl: vi.fn<DataBackend['avatarUrl']>((path) => `https://cdn.test/avatars/${path}`),

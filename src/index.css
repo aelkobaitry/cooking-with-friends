@@ -1042,6 +1042,24 @@ a.rank-row:hover {
   color: var(--muted);
 }
 
+.post-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.post-actions .like-button {
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  font-size: 14px;
+}
+
+.post-actions .like-button:focus-visible {
+  outline-offset: 2px;
+}
+
 .post-score {
   flex: none;
   display: flex;
@@ -1296,11 +1314,67 @@ a.rank-row:hover {
 
 .feed-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 4px;
   margin: 0;
   padding: 10px 14px 14px;
+}
+
+.feed-foot .category-chip {
+  margin-right: auto;
+}
+
+/* Above the card-wide post link, like the author link. */
+.feed-foot .like-button,
+.feed-foot .like-error {
+  position: relative;
+  z-index: 1;
+}
+
+.feed-foot .like-button {
+  margin: -10px 0;
+}
+
+.feed-foot .like-error {
+  order: 1;
+  flex-basis: 100%;
+  margin-top: 8px;
+}
+
+.like-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.like-button:hover {
+  color: var(--ink);
+}
+
+.like-button[aria-pressed='true'],
+.like-button[aria-pressed='true']:hover {
+  color: var(--tomato);
+}
+
+.like-button[aria-disabled='true'] {
+  cursor: default;
+}
+
+.like-button:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Above the card-wide post link, like the author link. */

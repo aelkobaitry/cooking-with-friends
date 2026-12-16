@@ -104,6 +104,89 @@ describe('the feed', () => {
     expect(router.state.location.hash).toBe('#comments')
   })
 
+  it('shows each post’s likes and whether you like it', async () => {
+    setup('/', {
+      postDetails: [
+        post(1),
+        post(2, { likeCount: 1 }),
+        post(3, { likeCount: 24, likedByMe: true }),
+      ],
+    })
+    const card = await screen.findByRole('article', { name: 'Dish 3' })
+    const liked = within(card).getByRole('button', { name: 'Like, 24 likes' })
+    expect(liked).toHaveAttribute('aria-pressed', 'true')
+    expect(liked).toHaveTextContent('24')
+    expect(
+      within(screen.getByRole('article', { name: 'Dish 2' })).getByRole('button', {
+        name: 'Like, 1 like',
+      }),
+    ).toHaveAttribute('aria-pressed', 'false')
+    expect(
+      within(screen.getByRole('article', { name: 'Dish 1' })).getByRole('button', {
+        name: 'Like, 0 likes',
+      }),
+    ).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('likes and unlikes a post without leaving the feed', async () => {
+    const user = userEvent.setup()
+    const { data, state, router } = setup('/', { postDetails: [post(1, { likeCount: 2 })] })
+    const card = await screen.findByRole('article', { name: 'Dish 1' })
+    await user.click(within(card).getByRole('button', { name: 'Like, 2 likes' }))
+    const button = within(card).getByRole('button', { name: 'Like, 3 likes' })
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(data.like).toHaveBeenCalledWith('p1')
+    await waitFor(() => expect(state.liked.has('p1')).toBe(true))
+    expect(router.state.location.pathname).toBe('/')
+
+    await user.click(button)
+    expect(within(card).getByRole('button', { name: 'Like, 2 likes' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(data.unlike).toHaveBeenCalledWith('p1')
+    await waitFor(() => expect(state.liked.has('p1')).toBe(false))
+  })
+
+  it('ignores more presses while a like is saving', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/', { postDetails: [post(1)] })
+    let finish!: (value: { error: null }) => void
+    data.like.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const card = await screen.findByRole('article', { name: 'Dish 1' })
+    await user.click(within(card).getByRole('button', { name: 'Like, 0 likes' }))
+    const button = within(card).getByRole('button', { name: 'Like, 1 like' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    await user.click(button)
+    expect(data.like).toHaveBeenCalledTimes(1)
+    expect(data.unlike).not.toHaveBeenCalled()
+    finish({ error: null })
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('puts a like back and says so when it can’t be saved', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/', { postDetails: [post(1, { likeCount: 4, likedByMe: true })] })
+    data.unlike.mockResolvedValueOnce({ error: 'Couldn’t unlike this dish. Try again.' })
+    const card = await screen.findByRole('article', { name: 'Dish 1' })
+    await user.click(within(card).getByRole('button', { name: 'Like, 4 likes' }))
+    expect(await within(card).findByRole('alert')).toHaveTextContent(
+      'Couldn’t unlike this dish. Try again.',
+    )
+    expect(within(card).getByRole('button', { name: 'Like, 4 likes' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    await user.click(within(card).getByRole('button', { name: 'Like, 4 likes' }))
+    expect(within(card).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Like, 3 likes' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+  })
+
   it('says how long ago each post was made', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-03T14:00:00Z'))
