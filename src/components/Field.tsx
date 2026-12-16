@@ -4,7 +4,7 @@ interface FieldProps {
   label: string
   hint?: ReactNode
   error?: string
-  // pass '' to keep the live region ready
+  // '' keeps the live region mounted so the first status is announced
   status?: ReactNode
 }
 
@@ -15,7 +15,8 @@ function useFieldIds(hint: ReactNode, error: string | undefined, status?: ReactN
   const statusId = `${id}-status`
   const hasStatus = status !== undefined && status !== null && status !== '' && status !== false
   const describedBy =
-    [error && errorId, hasStatus && statusId, hint && hintId].filter(Boolean).join(' ') || undefined
+    [error && errorId, !error && hasStatus && statusId, hint && hintId].filter(Boolean).join(' ') ||
+    undefined
   return {
     hintId,
     errorId,
