@@ -114,7 +114,10 @@ describe('finding people', () => {
 
     await user.clear(box())
     await waitFor(() => expect(router.state.location.search).toBe(''))
-    expect(screen.queryByRole('list', { name: 'People' })).not.toBeInTheDocument()
+    // The router updates before React renders the change.
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'People' })).not.toBeInTheDocument(),
+    )
     expect(screen.getByText(/Search for friends by their username/)).toBeInTheDocument()
   })
 
