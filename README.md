@@ -49,14 +49,7 @@ GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every p
 - **Lint, types, tests and build:** formatting, lint, type check, unit tests and a production build.
 - **Database migrations and policies:** applies every migration to a fresh Postgres and runs the database tests.
 
-A third check, **Reviewer agent**, comes from the build agent's code review rather than from Actions. When the reviewer agent approves a pull request, the build agent marks the pull request's latest commit with a `Reviewer agent` commit status set to success:
-
-```sh
-gh api repos/aelkobaitry/cooking-with-friends/statuses/<commit sha> \
-  -f state=success -f context="Reviewer agent" -f description="Approved by the reviewer agent"
-```
-
-The status belongs to that one commit, so any new push needs a new approval. While a review is running, or when it asks for changes, the status is `pending` or `failure` instead.
+A third check, **Reviewer agent** (`.github/workflows/reviewer.yml`), passes only once the reviewer agent has approved the pull request's latest commit. After an approving review, the build agent adds the label `reviewer-approved` to the pull request, and the check turns green. Any new push takes the label off and turns the check red until the reviewer agent approves again.
 
 ### Required before merging
 
