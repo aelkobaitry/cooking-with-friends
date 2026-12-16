@@ -265,6 +265,86 @@ describe('ranking a new dish', () => {
     )
   })
 
+  it('lets you set the score yourself from the result', async () => {
+    const { data, state, user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Short rib ragù'))
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+    expect(
+      screen.getByText(
+        'Your comparisons set this score. Change it and your number wins over the ranking.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save score' })).not.toBeInTheDocument()
+    // From here the ranking keeps the score you set.
+    data.rerank.mockImplementation(async (category) => {
+      state.reranked.push(category)
+      return { error: null }
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Raise score' }))
+    await user.click(screen.getByRole('button', { name: 'Raise score' }))
+    expect(screen.getByText('9.0')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save score' }))
+
+    expect(await screen.findByText('Set by you')).toBeInTheDocument()
+    expect(data.setManualScore).toHaveBeenCalledWith('v-new', 9)
+    expect(state.reranked).toEqual(['mains', 'mains'])
+    expect(screen.getByRole('group', { name: 'Score' })).toHaveFocus()
+    expect(screen.getByText('Score saved: 9.0.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save score' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Use my rankings' }))
+    expect(await screen.findByText('From your rankings')).toBeInTheDocument()
+    expect(data.setManualScore).toHaveBeenLastCalledWith('v-new', null)
+    expect(state.reranked).toEqual(['mains', 'mains', 'mains'])
+  })
+
+  it('offers to try again when your score can’t be saved', async () => {
+    const { data, user } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Short rib ragù'))
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+    data.setManualScore.mockResolvedValueOnce({ error: 'Couldn’t save your score. Try again.' })
+
+    await user.click(screen.getByRole('button', { name: 'Lower score' }))
+    await user.click(screen.getByRole('button', { name: 'Save score' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your score.')
+    expect(data.rerank).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(data.setManualScore).toHaveBeenCalledTimes(2)
+    expect(data.setManualScore).toHaveBeenLastCalledWith('v-new', 8.7)
+    expect(data.rerank).toHaveBeenCalledTimes(2)
+  })
+
+  it('holds back Redo comparisons while your score is saving', async () => {
+    const { data, user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Short rib ragù'))
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+    let finish = () => {}
+    data.setManualScore.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ error: null }))),
+    )
+    await user.click(screen.getByRole('button', { name: 'Raise score' }))
+    await user.click(screen.getByRole('button', { name: 'Save score' }))
+    const redo = screen.getByRole('button', { name: 'Redo comparisons' })
+    await waitFor(() => expect(redo).toHaveAttribute('aria-disabled', 'true'))
+    await user.click(redo)
+    expect(screen.queryByText('Which was better?')).not.toBeInTheDocument()
+
+    finish()
+    await waitFor(() => expect(redo).not.toHaveAttribute('aria-disabled'))
+    await user.click(redo)
+    expect(await screen.findByText('Which was better?')).toBeInTheDocument()
+  })
+
   it('is only for the cook', async () => {
     const { data } = setup('/p/p-jess/rank', {
       postDetails: [fakePost({ id: 'p-jess', author: jess })],

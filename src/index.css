@@ -1516,6 +1516,8 @@ a.rank-row:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  margin: 0;
   padding: 16px;
 }
 
@@ -1545,6 +1547,55 @@ a.rank-row:hover {
   width: 58px;
   height: 58px;
   font-size: 22px;
+}
+
+.rank-score:focus {
+  outline: none;
+}
+
+.rank-score:focus-visible {
+  outline: 2px solid var(--tomato);
+  outline-offset: 2px;
+}
+
+.score-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.score-step {
+  margin-left: 0;
+  border: 1px solid var(--line-strong);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.score-step[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.score-step[aria-disabled='true']:hover {
+  background: none;
+}
+
+.score-actions,
+.score-error {
+  display: grid;
+  gap: 8px;
+}
+
+.score-error .notice-text {
+  color: var(--tomato-dark);
+}
+
+.post-score-toggle {
+  margin-top: 12px;
+}
+
+.post-score-editor {
+  margin-top: 12px;
 }
 
 .rank-actions {

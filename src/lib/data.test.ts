@@ -606,6 +606,30 @@ describe('saving comparisons and reranking', () => {
     expect(queries).toHaveLength(2)
   })
 
+  it('saves your own score for a version, or clears it', async () => {
+    const { client, queries } = fakeClient({})
+    const data = supabaseData(client)
+    expect(await data.setManualScore(NEW, 8.5)).toEqual({ error: null })
+    expect(await data.setManualScore(NEW, null)).toEqual({ error: null })
+    expect(queries.map((q) => q.calls)).toEqual([
+      [['upsert', [{ variation_id: NEW, manual_score: 8.5 }, { onConflict: 'variation_id' }]]],
+      [['upsert', [{ variation_id: NEW, manual_score: null }, { onConflict: 'variation_id' }]]],
+    ])
+  })
+
+  it('only saves scores from 0 to 10 in steps of 0.1, and says when saving fails', async () => {
+    const { client, queries } = fakeClient({ variation_scores: [{ error: { message: 'no' } }] })
+    const data = supabaseData(client)
+    const failed = { error: 'Couldn’t save your score. Try again.' }
+    for (const bad of [-0.1, 10.1, 7.25, Number.NaN]) {
+      expect(await data.setManualScore(NEW, bad)).toEqual(failed)
+    }
+    expect(await data.setManualScore('not-an-id', 5)).toEqual(failed)
+    expect(queries).toHaveLength(0)
+    expect(await data.setManualScore(NEW, 0.3)).toEqual(failed)
+    expect(queries).toHaveLength(1)
+  })
+
   function withSession(client: SupabaseClient, token: string | null) {
     Object.assign(client, {
       auth: {

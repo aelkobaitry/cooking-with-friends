@@ -149,6 +149,13 @@ export interface DataBackend {
     /** Versions it was compared with earlier in this round of asking; answers against those that weren't asked again are removed. */
     replacing?: string[],
   ): Promise<{ error: string | null }>
+  /**
+   * Sets your own score for one version of a dish, from 0 to 10 in steps of
+   * 0.1. It shows in place of the score from your rankings. Null goes back to
+   * the score from your rankings. Run `rerank` afterwards: the others in the
+   * category move around a score set by hand.
+   */
+  setManualScore(variationId: string, score: number | null): Promise<{ error: string | null }>
   /** Rebuilds your ranked scores in a category from your answers (POST /api/rank). */
   rerank(category: string): Promise<{ error: string | null }>
   avatarUrl(path: string): string
@@ -179,6 +186,16 @@ function toProfile(row: ProfileRow): Profile {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** A score the database takes: 0 to 10 with at most one decimal. */
+export function isManualScore(score: number): boolean {
+  return (
+    Number.isFinite(score) &&
+    score >= 0 &&
+    score <= 10 &&
+    Math.abs(score * 10 - Math.round(score * 10)) < 1e-9
+  )
+}
 
 type OneOrMany<T> = T | T[] | null | undefined
 
@@ -595,6 +612,17 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         if (error) return failed
       }
       return { error: null }
+    },
+
+    async setManualScore(variationId, score) {
+      const failed = { error: 'Couldn’t save your score. Try again.' }
+      if (!UUID.test(variationId) || (score !== null && !isManualScore(score))) return failed
+      // owner_id is filled in by the database. A row may already be there with
+      // a score from your rankings; only the manual score changes.
+      const { error } = await client
+        .from('variation_scores')
+        .upsert({ variation_id: variationId, manual_score: score }, { onConflict: 'variation_id' })
+      return error ? failed : { error: null }
     },
 
     async rerank(category) {

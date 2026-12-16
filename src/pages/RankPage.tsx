@@ -14,7 +14,8 @@ import {
 import { useData, useLoad } from '../lib/data-context'
 import type { DataBackend, PostDetail } from '../lib/data'
 import { rankDishes, type RankedDish } from '../lib/rankings'
-import { Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
+import { Loading, NoData, Retry } from './ProfilePages'
+import { ScoreEditor } from './ScoreEditor'
 
 interface Loaded {
   post: PostDetail
@@ -137,6 +138,7 @@ function Ranker({
 }) {
   const [opponents, setOpponents] = useState(() => opponentsFor(post, dishes))
   const [saving, setSaving] = useState<Saving>({ status: 'asking' })
+  const [scoreSaving, setScoreSaving] = useState(false)
   // A redo starts a fresh round; nothing is saved until it's finished.
   const [round, setRound] = useState(0)
   const busy = useRef(false)
@@ -218,6 +220,15 @@ function Ranker({
         dishes={saving.dishes}
         data={data}
         onRedo={opponents.length > 0 ? () => redo(saving.dishes) : null}
+        onScoreSaved={async () => {
+          const fresh = await loadPostAndDishes(data, post.id)
+          // Only the result moves on; anything else on screen is newer than this save.
+          setSaving((now) =>
+            now.status !== 'done' ? now : fresh ? { status: 'done', ...fresh } : { status: 'gone' },
+          )
+        }}
+        onScoreSavingChange={setScoreSaving}
+        redoHeld={scoreSaving}
       />
     )
   } else {
@@ -390,11 +401,19 @@ function Result({
   dishes,
   data,
   onRedo,
+  onScoreSaved,
+  onScoreSavingChange,
+  redoHeld,
 }: {
   post: PostDetail
   dishes: RankedDish[]
   data: DataBackend
   onRedo: (() => void) | null
+  /** Reloads the dish and your list after you set the score yourself. */
+  onScoreSaved: () => Promise<void>
+  onScoreSavingChange: (saving: boolean) => void
+  /** A score is being saved: a redo now would be undone when it finishes. */
+  redoHeld: boolean
 }) {
   const category = post.dish.categoryName.toLowerCase()
   const { ranked } = rankDishes(dishes, post.dish.category)
@@ -436,30 +455,25 @@ function Result({
         </h1>
         <p className="rank-result-line">{line}</p>
       </div>
-      {post.score !== null && (
-        <div className="rank-score card">
-          <div className="rank-score-row">
-            <div>
-              <div className="rank-score-label">Score</div>
-              <div className="rank-score-source">
-                {post.manual ? 'Set by you' : 'From your rankings'}
-              </div>
-            </div>
-            <ScoreBadge score={post.score} />
-          </div>
-          <p className="rank-score-note">
-            {post.manual
-              ? 'You set this score yourself, so it stays as it is.'
-              : 'Your comparisons set this score.'}
-          </p>
-        </div>
-      )}
+      <ScoreEditor
+        post={post}
+        data={data}
+        onSaved={onScoreSaved}
+        onSavingChange={onScoreSavingChange}
+      />
       <div className="rank-actions">
         <Link className="button" to={`/p/${post.id}`} replace>
           See your dish
         </Link>
         {onRedo && (
-          <button className="button button-quiet" type="button" onClick={onRedo}>
+          <button
+            className="button button-quiet"
+            type="button"
+            aria-disabled={redoHeld || undefined}
+            onClick={() => {
+              if (!redoHeld) onRedo()
+            }}
+          >
             Redo comparisons
           </button>
         )}

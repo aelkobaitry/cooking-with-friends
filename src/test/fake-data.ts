@@ -78,6 +78,7 @@ export function fakeData({
     /** Saved answers, by the version they were saved for. */
     comparisons: {} as Record<string, { otherVariationId: string; newWasBetter: boolean }[]>,
     reranked: [] as string[],
+    manualScores: {} as Record<string, number | null>,
   }
   const byId = (id: string) => state.profiles.find((p) => p.id === id)
   const newestFirst = (ids: string[]) =>
@@ -189,6 +190,19 @@ export function fakeData({
     }),
     saveComparisons: vi.fn<DataBackend['saveComparisons']>(async (variationId, answers) => {
       state.comparisons[variationId] = answers
+      return { error: null }
+    }),
+    setManualScore: vi.fn<DataBackend['setManualScore']>(async (variationId, score) => {
+      state.manualScores[variationId] = score
+      // As the page would read the post back. Going back to the score from your
+      // rankings keeps the score shown; a test can change it.
+      state.postDetails = state.postDetails.map((post) =>
+        post.variationId !== variationId
+          ? post
+          : score === null
+            ? { ...post, manual: false }
+            : { ...post, score, manual: true, dishScore: Math.max(score, post.dishScore ?? 0) },
+      )
       return { error: null }
     }),
     rerank: vi.fn<DataBackend['rerank']>(async (category) => {
