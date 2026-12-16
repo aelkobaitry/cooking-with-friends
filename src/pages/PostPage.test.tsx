@@ -111,10 +111,56 @@ describe('the post page', () => {
     const { data } = setup('/p/p1', {
       postDetails: [{ ...chili, score: 7.9, dishScore: 8.9, version: 2, versions: 3 }],
     })
-    expect(await screen.findByText('Mains · Cooked Dec 13 · Version 2 of 3')).toBeInTheDocument()
+    expect(await screen.findByText('Version 2 of 3')).toBeInTheDocument()
+    expect(screen.getByText('Mains · Cooked Dec 13')).toBeInTheDocument()
     expect(screen.getByText('7.9')).toBeInTheDocument()
     expect(screen.queryByText(/#\d/)).not.toBeInTheDocument()
     expect(data.dishesOf).not.toHaveBeenCalled()
+  })
+
+  it('shows which version this is and how its score moved, linking to all versions', async () => {
+    setup('/p/p1', {
+      postDetails: [
+        {
+          ...chili,
+          version: 3,
+          versions: 3,
+          score: 8.9,
+          dishScore: 8.9,
+          previous: { version: 2, score: 7.9 },
+        },
+      ],
+    })
+    const card = await screen.findByRole('link', { name: /Version 3 of 3 · Best so far/ })
+    expect(card).toHaveAttribute('href', '/d/chili')
+    expect(card).toHaveTextContent('Up from 7.9 on version 2')
+    expect(card).toHaveTextContent('All versions')
+    // Someone else's dish: no new version for you to add.
+    expect(screen.queryByRole('link', { name: 'Cook a new version' })).not.toBeInTheDocument()
+  })
+
+  it('says when a later version isn’t ranked yet', async () => {
+    setup('/p/p1', {
+      postDetails: [
+        { ...chili, version: 2, versions: 2, dishScore: 8, previous: { version: 1, score: 8 } },
+      ],
+    })
+    const card = await screen.findByRole('link', { name: /Version 2 of 2/ })
+    expect(card).not.toHaveTextContent('Best so far')
+    expect(card).toHaveTextContent('Not ranked yet')
+  })
+
+  it('lets you cook a new version of your own dish', async () => {
+    const user = userEvent.setup()
+    const { router } = setup('/p/p2', {
+      postDetails: [fakePost({ id: 'p2', dish: { ...chili.dish, id: 'mine' } })],
+    })
+    const link = await screen.findByRole('link', { name: 'Cook a new version' })
+    expect(link).toHaveAttribute('href', '/d/mine/new')
+    // One version so far: nothing to see in the history yet.
+    expect(screen.queryByRole('link', { name: /All versions/ })).not.toBeInTheDocument()
+    await user.click(link)
+    expect(router.state.location.pathname).toBe('/d/mine/new')
   })
 
   it('says when the score was set by hand', async () => {

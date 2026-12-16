@@ -1630,3 +1630,282 @@ a.rank-row:hover {
 .rank-focus:focus {
   outline: none;
 }
+
+/* A dish's versions: the card on a post, the history at /d/:dishId and the
+   dish a new version belongs to. */
+
+.versions-card,
+.version-base {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.versions-card:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  background: #fffdf9;
+}
+
+.version-base {
+  border: 2px solid var(--tomato);
+}
+
+.versions-card-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--tomato-tint);
+  color: var(--tomato);
+}
+
+.versions-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.versions-card-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.versions-card-line {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.versions-card-more {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tomato);
+}
+
+.versions-head {
+  padding: 4px 4px 0;
+}
+
+.versions-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.versions-sub {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.versions-stats {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 0;
+}
+
+.versions-stat {
+  flex: 1;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.versions-stat dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.versions-stat dd {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.points-up {
+  color: var(--herb);
+}
+
+.points-down {
+  color: var(--tomato-dark);
+}
+
+.versions-list {
+  display: flex;
+  flex-direction: column;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions-item {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding-bottom: 16px;
+}
+
+/* The timeline: a line from each version's marker down to the next one. */
+.versions-item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 32px;
+  bottom: 4px;
+  left: 13px;
+  width: 2px;
+  background: var(--line-strong);
+}
+
+.versions-marker {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #c9b8a6;
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.versions-marker-best {
+  border-color: var(--herb);
+  background: var(--herb);
+}
+
+.versions-card-item {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.versions-best {
+  border: 2px solid var(--herb);
+}
+
+.versions-card-item:not(.versions-best):has(.versions-link):hover {
+  border-color: var(--line-strong);
+}
+
+.versions-card-item:has(.versions-link):hover {
+  background: #fffdf9;
+}
+
+.versions-card-item:has(.versions-link:focus-visible) {
+  outline: 2px solid var(--tomato);
+  outline-offset: 2px;
+}
+
+.versions-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.versions-thumb {
+  width: 56px;
+  height: 56px;
+}
+
+.versions-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.versions-link:hover {
+  color: var(--ink);
+}
+
+.versions-link:focus-visible {
+  outline: none;
+}
+
+/* The whole card opens the version's post. The rank link sits above this layer. */
+.versions-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+
+.versions-rank-link {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.versions-unranked {
+  flex: none;
+  max-width: 5.5em;
+  margin-top: 0;
+  text-align: right;
+}
+
+.versions-label {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.change-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-chip {
+  padding: 4px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.change-added {
+  background: var(--herb-tint);
+  color: #24543a;
+}
+
+.change-removed {
+  background: var(--tomato-tint);
+  color: var(--tomato-dark);
+}
+
+.change-more {
+  border: 1px solid var(--line);
+  background: var(--cream);
+  color: var(--muted);
+}
+
+.versions-actions {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 16px;
+}

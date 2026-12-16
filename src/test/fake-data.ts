@@ -1,5 +1,14 @@
 import { vi } from 'vitest'
-import type { Category, DataBackend, NewDishPost, PostDetail, Profile } from '../lib/data'
+import type {
+  Category,
+  DataBackend,
+  DishHistory,
+  DishVersion,
+  NewDishPost,
+  NewVersionPost,
+  PostDetail,
+  Profile,
+} from '../lib/data'
 import type { RankedDish } from '../lib/rankings'
 import { fakeSession } from './fake-auth'
 
@@ -54,6 +63,34 @@ export function fakePost(overrides: Partial<PostDetail> = {}): PostDetail {
     score: null,
     manual: false,
     dishScore: null,
+    previous: null,
+    ...overrides,
+  }
+}
+
+export function fakeVersion(overrides: Partial<DishVersion> = {}): DishVersion {
+  const version = overrides.version ?? 1
+  return {
+    variationId: `variation-${version}`,
+    version,
+    label: null,
+    cookedAt: '2026-12-13T19:00:00Z',
+    score: null,
+    manual: false,
+    ingredients: [],
+    steps: [],
+    postId: `post-${version}`,
+    thumbPath: `u/post-${version}/a-thumb.webp`,
+    ...overrides,
+  }
+}
+
+/** A dish with its versions, oldest first (Ada's chili with one version by default). */
+export function fakeHistory(overrides: Partial<DishHistory> = {}): DishHistory {
+  return {
+    dish: { id: 'dish-1', name: 'Chili', category: 'mains', categoryName: 'Mains' },
+    owner: fakeProfile(),
+    versions: [fakeVersion()],
     ...overrides,
   }
 }
@@ -67,6 +104,7 @@ export function fakeData({
   dishes = {} as Record<string, RankedDish[]>,
   follows = [] as [string, string][],
   postDetails = [] as PostDetail[],
+  histories = [] as DishHistory[],
   feedPageSize = 20,
 } = {}) {
   const state = {
@@ -74,6 +112,8 @@ export function fakeData({
     dishes,
     follows: [...follows],
     posts: [] as { userId: string; postId: string; post: NewDishPost }[],
+    versionPosts: [] as { userId: string; postId: string; post: NewVersionPost }[],
+    histories: [...histories],
     postDetails: [...postDetails],
     /** Saved answers, by the version they were saved for. */
     comparisons: {} as Record<string, { otherVariationId: string; newWasBetter: boolean }[]>,
@@ -103,6 +143,24 @@ export function fakeData({
     post: vi.fn<DataBackend['post']>(async (id) => {
       const found = state.postDetails.find((p) => p.id === id)
       if (found) return found
+      // A new version made with createVersionPost, as the page would read it back.
+      const version = state.versionPosts.find((p) => p.postId === id)
+      const history = version && state.histories.find((h) => h.dish.id === version.post.dishId)
+      if (version && history) {
+        const count = history.versions.length + 1
+        return fakePost({
+          id,
+          author: history.owner,
+          variationId: `variation-${id}`,
+          dish: history.dish,
+          version: count,
+          versions: count,
+          notes: version.post.notes || null,
+          ingredients: version.post.ingredients,
+          steps: version.post.steps,
+          previous: { version: count - 1, score: history.versions.at(-1)?.score ?? null },
+        })
+      }
       // A post made with createDishPost, as the page would read it back.
       const made = state.posts.find((p) => p.postId === id)
       const author = made && byId(made.userId)
@@ -128,6 +186,9 @@ export function fakeData({
         })),
       })
     }),
+    dishVersions: vi.fn<DataBackend['dishVersions']>(
+      async (dishId) => state.histories.find((h) => h.dish.id === dishId) ?? null,
+    ),
     // Your feed: posts in postDetails by people you (MY_ID) follow, newest first.
     feed: vi.fn<DataBackend['feed']>(async ({ category, after }) => {
       const followed = new Set(state.follows.filter(([a]) => a === MY_ID).map(([, b]) => b))
@@ -186,6 +247,11 @@ export function fakeData({
     createDishPost: vi.fn<DataBackend['createDishPost']>(async (userId, post) => {
       const postId = `post-${state.posts.length + 1}`
       state.posts.push({ userId, postId, post })
+      return { error: null, postId }
+    }),
+    createVersionPost: vi.fn<DataBackend['createVersionPost']>(async (userId, post) => {
+      const postId = `post-${state.posts.length + state.versionPosts.length + 1}`
+      state.versionPosts.push({ userId, postId, post })
       return { error: null, postId }
     }),
     saveComparisons: vi.fn<DataBackend['saveComparisons']>(async (variationId, answers) => {

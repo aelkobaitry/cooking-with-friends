@@ -2,11 +2,13 @@
 import { charLength } from './sign-up-rules'
 import { MAX_PHOTOS_PER_POST } from './photos'
 
-export type PostField = 'photos' | 'name' | 'category' | 'ingredients' | 'steps' | 'notes'
+export type PostField = 'photos' | 'name' | 'category' | 'label' | 'ingredients' | 'steps' | 'notes'
 export type PostErrors = Partial<Record<PostField, string>>
 
 export const DISH_NAME_MAX = 80
 export const NOTES_MAX = 2000
+/** What changed in a new version: the database's variations_label_length. */
+export const LABEL_MAX = 80
 const MAX_LINES = 100
 const INGREDIENT_MAX = 300
 const STEP_MAX = 2000
@@ -78,4 +80,11 @@ export function checkPost(values: PostValues): PostErrors {
     errors.notes = `Keep your notes to ${NOTES_MAX} characters or fewer.`
   }
   return errors
+}
+
+/** Checks the note on what changed in a new version, the same way the database will. */
+export function checkLabel(label: string): string | undefined {
+  const trimmed = label.trim()
+  if (!trimmed) return 'Say what you changed, like “less sugar”.'
+  if (charLength(trimmed) > LABEL_MAX) return `Keep it to ${LABEL_MAX} characters or fewer.`
 }

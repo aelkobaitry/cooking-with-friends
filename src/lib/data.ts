@@ -39,6 +39,42 @@ export interface NewDishPost {
   photos: { full: ResizedPhoto; thumb: ResizedPhoto }[]
 }
 
+/** A new version of one of your dishes, ready to post: text already trimmed and split into lines. */
+export interface NewVersionPost {
+  dishId: string
+  /** What changed since the last version, like "less sugar". */
+  label: string
+  ingredients: string[]
+  steps: string[]
+  notes: string
+  photos: { full: ResizedPhoto; thumb: ResizedPhoto }[]
+}
+
+/** One version of a dish in its history. */
+export interface DishVersion {
+  variationId: string
+  /** Its place among the dish's versions, from 1 (numbers of deleted versions aren't counted). */
+  version: number
+  /** What changed in this version, as the cook put it. The first version usually has none. */
+  label: string | null
+  /** When it was cooked: its newest post, or when the version was added. */
+  cookedAt: string
+  score: number | null
+  manual: boolean
+  ingredients: string[]
+  steps: string[]
+  /** Its newest post and that post's first photo, if it has a post. */
+  postId: string | null
+  thumbPath: string | null
+}
+
+/** A dish with every version of it, oldest first. */
+export interface DishHistory {
+  dish: { id: string; name: string; category: string; categoryName: string }
+  owner: Profile
+  versions: DishVersion[]
+}
+
 /** One photo on a post, as stored: paths in the post-photos bucket and the full size. */
 export interface PostPhoto {
   fullPath: string
@@ -68,6 +104,8 @@ export interface PostDetail {
   manual: boolean
   /** The dish's score: its best version's. Null until any version is ranked. */
   dishScore: number | null
+  /** The version just before this one, and its score. Null for the first version. */
+  previous: { version: number; score: number | null } | null
 }
 
 /** A post in the feed: the post page's details, without the recipe. */
@@ -105,6 +143,8 @@ export interface DataBackend {
   dishesOf(ownerId: string): Promise<RankedDish[]>
   /** One post with its dish, recipe, photos and score, or null if there's no such post. */
   post(id: string): Promise<PostDetail | null>
+  /** A dish and all its versions, oldest first, or null if there's no such dish. */
+  dishVersions(dishId: string): Promise<DishHistory | null>
   /**
    * A page of your feed: posts by the people you follow, newest first,
    * optionally in one category. Start with `after` null.
@@ -137,6 +177,14 @@ export interface DataBackend {
   createDishPost(
     userId: string,
     post: NewDishPost,
+  ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
+  /**
+   * Posts a new version of one of your dishes: uploads the photos, then saves
+   * the version, its recipe, post and photos together. Returns the new post's id.
+   */
+  createVersionPost(
+    userId: string,
+    post: NewVersionPost,
   ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
   /**
    * Saves your "which was better?" answers for one version of a dish. A pair
@@ -280,6 +328,10 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
   const versionScores = versions
     .map((version) => toNumber(one(version.variation_scores)?.score))
     .filter((score) => score !== null)
+  const earlier = versions
+    .filter((other) => other.version < variation.version)
+    .sort((a, b) => a.version - b.version)
+  const previous = earlier.at(-1)
   return {
     id: row.id,
     notes: row.notes,
@@ -306,6 +358,86 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
     score: toNumber(scores?.score),
     manual: toNumber(scores?.manual_score) !== null,
     dishScore: versionScores.length > 0 ? Math.max(...versionScores) : null,
+    previous: previous
+      ? {
+          version: earlier.length,
+          score: toNumber(one(previous.variation_scores)?.score),
+        }
+      : null,
+  }
+}
+
+/** The shape PostgREST returns for a dish's history. Embeds may be objects or arrays. */
+interface DishHistoryRow {
+  id: string
+  name: string
+  category: string
+  categories: OneOrMany<{ name: string }>
+  owner: OneOrMany<ProfileRow>
+  variations: OneOrMany<{
+    id: string
+    version: number
+    label: string | null
+    created_at: string
+    recipes: OneOrMany<{ ingredients: string[] | null; steps: string[] | null }>
+    variation_scores: OneOrMany<{
+      score: number | string | null
+      manual_score: number | string | null
+    }>
+    posts: OneOrMany<{
+      id: string
+      created_at: string
+      post_photos: OneOrMany<{ thumb_path: string; position: number }>
+    }>
+  }>
+}
+
+const DISH_HISTORY_COLUMNS = `id, name, category, categories(name),
+  owner:profiles!dishes_owner_id_fkey(${PROFILE_COLUMNS}),
+  variations(
+    id, version, label, created_at,
+    recipes(ingredients, steps),
+    variation_scores(score, manual_score),
+    posts(id, created_at, post_photos(thumb_path, position))
+  )`.replace(/\s+/g, ' ')
+
+function many<T>(value: OneOrMany<T>): T[] {
+  return (Array.isArray(value) ? value : [value]).filter((item) => item != null)
+}
+
+function toDishHistory(row: DishHistoryRow): DishHistory | null {
+  const owner = one(row.owner)
+  if (!owner) return null
+  const versions = many(row.variations)
+    .sort((a, b) => a.version - b.version)
+    .map((variation, index): DishVersion => {
+      const recipe = one(variation.recipes)
+      const scores = one(variation.variation_scores)
+      // The newest post shows for the version; a version cooked twice has two.
+      const post = many(variation.posts).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+      const cover = many(post?.post_photos).sort((a, b) => a.position - b.position)[0]
+      return {
+        variationId: variation.id,
+        version: index + 1,
+        label: variation.label,
+        cookedAt: post?.created_at ?? variation.created_at,
+        score: toNumber(scores?.score),
+        manual: toNumber(scores?.manual_score) !== null,
+        ingredients: recipe?.ingredients ?? [],
+        steps: recipe?.steps ?? [],
+        postId: post?.id ?? null,
+        thumbPath: cover?.thumb_path ?? null,
+      }
+    })
+  return {
+    dish: {
+      id: row.id,
+      name: row.name,
+      category: row.category,
+      categoryName: one(row.categories)?.name ?? row.category,
+    },
+    owner: toProfile(owner),
+    versions,
   }
 }
 
@@ -363,6 +495,75 @@ export function supabaseData(client: SupabaseClient): DataBackend {
     }
   }
 
+  /**
+   * Uploads a new post's photos, then saves the post with `save`. The files go
+   * first: their paths include the post id. If saving fails, they're removed.
+   */
+  async function postWithPhotos(
+    userId: string,
+    photos: { full: ResizedPhoto; thumb: ResizedPhoto }[],
+    what: 'dish' | 'version',
+    save: (
+      postId: string,
+      rows: { id: string; full_path: string; thumb_path: string; width: number; height: number }[],
+    ) => PromiseLike<{ error: { code?: string; message: string } | null }>,
+  ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }> {
+    const postId = crypto.randomUUID()
+    const bucket = client.storage.from(POST_PHOTOS_BUCKET)
+    const uploaded: string[] = []
+    const rows = []
+    for (const photo of photos) {
+      const id = crypto.randomUUID()
+      const paths = postPhotoPaths(userId, postId, id, photo.full.ext)
+      for (const [path, version] of [
+        [paths.full, photo.full],
+        [paths.thumb, photo.thumb],
+      ] as const) {
+        const result = await bucket.upload(path, version.blob, {
+          contentType: version.ext === 'webp' ? 'image/webp' : 'image/jpeg',
+          upsert: false,
+        })
+        if (result.error) {
+          if (uploaded.length > 0) await bucket.remove(uploaded)
+          return { error: 'Couldn’t upload your photos. Check your connection and try again.' }
+        }
+        uploaded.push(path)
+      }
+      rows.push({
+        id,
+        full_path: paths.full,
+        thumb_path: paths.thumb,
+        width: photo.full.width,
+        height: photo.full.height,
+      })
+    }
+    const { error } = await save(postId, rows)
+    if (error) {
+      // With no database code the request may never have got an answer (a
+      // dropped connection), so the post may well be saved: keep its photos.
+      if (!error.code) {
+        return {
+          error:
+            what === 'dish'
+              ? 'Couldn’t tell whether your dish was saved. Check your profile before posting it again.'
+              : 'Couldn’t tell whether your new version was saved. Check the dish’s versions before posting it again.',
+        }
+      }
+      await bucket.remove(uploaded)
+      // 42501: the dish isn't yours, or it was deleted meanwhile.
+      if (what === 'version' && error.code === '42501') {
+        return { error: 'This dish isn’t yours, or it has been deleted.' }
+      }
+      return {
+        error:
+          what === 'dish'
+            ? 'Couldn’t save your dish. Try again.'
+            : 'Couldn’t save your new version. Try again.',
+      }
+    }
+    return { error: null, postId }
+  }
+
   return {
     profileByUsername: (username) => profileWhere('username', username.toLowerCase()),
     profileById: (id) => profileWhere('id', id),
@@ -416,6 +617,17 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         .maybeSingle<PostDetailRow>()
       if (error) fail('the dish', error)
       return data ? toPostDetail(data) : null
+    },
+
+    async dishVersions(dishId) {
+      if (!UUID.test(dishId)) return null
+      const { data, error } = await client
+        .from('dishes')
+        .select(DISH_HISTORY_COLUMNS)
+        .eq('id', dishId)
+        .maybeSingle<DishHistoryRow>()
+      if (error) fail('the dish', error)
+      return data ? toDishHistory(data) : null
     },
 
     async feed({ category, after }) {
@@ -518,61 +730,35 @@ export function supabaseData(client: SupabaseClient): DataBackend {
     followingOf: (id) => people('following', id),
 
     async createDishPost(userId, post) {
-      const postId = crypto.randomUUID()
-      const bucket = client.storage.from(POST_PHOTOS_BUCKET)
-      const uploaded: string[] = []
-      const rows = []
-      // The files go first: their paths include the post id. If anything after
-      // this fails, the files are removed again.
-      for (const photo of post.photos) {
-        const id = crypto.randomUUID()
-        const paths = postPhotoPaths(userId, postId, id, photo.full.ext)
-        for (const [path, version] of [
-          [paths.full, photo.full],
-          [paths.thumb, photo.thumb],
-        ] as const) {
-          const result = await bucket.upload(path, version.blob, {
-            contentType: version.ext === 'webp' ? 'image/webp' : 'image/jpeg',
-            upsert: false,
-          })
-          if (result.error) {
-            if (uploaded.length > 0) await bucket.remove(uploaded)
-            return { error: 'Couldn’t upload your photos. Check your connection and try again.' }
-          }
-          uploaded.push(path)
-        }
-        rows.push({
-          id,
-          full_path: paths.full,
-          thumb_path: paths.thumb,
-          width: photo.full.width,
-          height: photo.full.height,
-        })
-      }
-      const { error } = await client.rpc('create_dish_post', {
-        p_dish_id: crypto.randomUUID(),
-        p_variation_id: crypto.randomUUID(),
-        p_post_id: postId,
-        p_category: post.category,
-        p_name: post.name,
-        p_ingredients: post.ingredients,
-        p_steps: post.steps,
-        p_notes: post.notes || null,
-        p_photos: rows,
-      })
-      if (error) {
-        // With no database code the request may never have got an answer (a
-        // dropped connection), so the dish may well be saved: keep its photos.
-        if (!error.code) {
-          return {
-            error:
-              'Couldn’t tell whether your dish was saved. Check your profile before posting it again.',
-          }
-        }
-        await bucket.remove(uploaded)
-        return { error: 'Couldn’t save your dish. Try again.' }
-      }
-      return { error: null, postId }
+      return postWithPhotos(userId, post.photos, 'dish', (postId, photos) =>
+        client.rpc('create_dish_post', {
+          p_dish_id: crypto.randomUUID(),
+          p_variation_id: crypto.randomUUID(),
+          p_post_id: postId,
+          p_category: post.category,
+          p_name: post.name,
+          p_ingredients: post.ingredients,
+          p_steps: post.steps,
+          p_notes: post.notes || null,
+          p_photos: photos,
+        }),
+      )
+    },
+
+    async createVersionPost(userId, post) {
+      if (!UUID.test(post.dishId)) return { error: 'Couldn’t save your new version. Try again.' }
+      return postWithPhotos(userId, post.photos, 'version', (postId, photos) =>
+        client.rpc('create_variation_post', {
+          p_dish_id: post.dishId,
+          p_variation_id: crypto.randomUUID(),
+          p_post_id: postId,
+          p_label: post.label,
+          p_ingredients: post.ingredients,
+          p_steps: post.steps,
+          p_notes: post.notes || null,
+          p_photos: photos,
+        }),
+      )
     },
 
     async saveComparisons(variationId, answers, replacing = []) {

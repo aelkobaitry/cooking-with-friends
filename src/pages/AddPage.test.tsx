@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResizedPhoto } from '../lib/photos'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
-import { fakeData, MY_ID } from '../test/fake-data'
+import { fakeData, fakeHistory, fakeProfile, fakeVersion, MY_ID } from '../test/fake-data'
 
 const makePostPhotoVersions = vi.hoisted(() =>
   vi.fn<(file: Blob) => Promise<{ full: ResizedPhoto; thumb: ResizedPhoto }>>(),
@@ -196,5 +196,139 @@ describe('adding a dish', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the categories.')
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('radio', { name: 'Mains' })).toBeInTheDocument()
+  })
+})
+
+describe('adding a new version of a dish', () => {
+  const chili = fakeHistory({
+    dish: { id: 'chili', name: 'Chili', category: 'mains', categoryName: 'Mains' },
+    versions: [
+      fakeVersion({
+        version: 1,
+        cookedAt: '2026-11-02T19:00:00Z',
+        score: 7.6,
+        ingredients: ['1 lb ground beef', 'Kidney beans'],
+        steps: ['Brown the beef.', 'Simmer.'],
+      }),
+    ],
+  })
+
+  function setupVersion(histories = [chili]) {
+    const { data, state } = fakeData({ histories })
+    const result = renderApp('/d/chili/new', fakeAuth(fakeSession()).backend, data)
+    return { ...result, data, state, user: userEvent.setup() }
+  }
+
+  it('starts from the latest recipe, posts what changed, then ranks the new version', async () => {
+    const { data, state, user } = setupVersion()
+    expect(await screen.findByRole('heading', { name: 'New version', level: 1 })).toBeVisible()
+    // The dish is fixed: no name or category to pick.
+    expect(screen.queryByLabelText('Dish name')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByText('Version 2 of Chili')).toBeInTheDocument()
+    expect(screen.getByText('Mains · Version 1 scored 7.6 on Nov 2')).toBeInTheDocument()
+    const ingredients = screen.getByLabelText('Ingredients')
+    expect(ingredients).toHaveValue('1 lb ground beef\nKidney beans')
+    expect(ingredients).toHaveAccessibleDescription('Filled in from version 1. One per line.')
+    expect(screen.getByLabelText('Steps')).toHaveValue('Brown the beef.\nSimmer.')
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/d/chili')
+
+    await user.upload(screen.getByLabelText('Add photo'), photo())
+    await user.type(screen.getByLabelText('What did you change?'), '  Short rib, no beans ')
+    await user.clear(ingredients)
+    await user.type(ingredients, '2 lb short rib')
+    await user.type(screen.getByLabelText('Notes'), 'Much better')
+    await user.click(screen.getByRole('button', { name: 'Post version' }))
+
+    await waitFor(() => expect(data.createVersionPost).toHaveBeenCalled())
+    expect(data.createDishPost).not.toHaveBeenCalled()
+    expect(state.versionPosts).toEqual([
+      {
+        userId: MY_ID,
+        postId: 'post-1',
+        post: {
+          dishId: 'chili',
+          label: 'Short rib, no beans',
+          ingredients: ['2 lb short rib'],
+          steps: ['Brown the beef.', 'Simmer.'],
+          notes: 'Much better',
+          photos: [versions(1600)],
+        },
+      },
+    ])
+    // On to ranking, as for a new dish.
+    expect(
+      await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
+    ).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith('variation-post-1', [], [])
+  })
+
+  it('needs a note on what changed, and focuses it', async () => {
+    const { data, user } = setupVersion()
+    await user.upload(await screen.findByLabelText('Add photo'), photo())
+    await user.click(screen.getByRole('button', { name: 'Post version' }))
+    const label = screen.getByLabelText('What did you change?')
+    expect(label).toHaveFocus()
+    expect(label).toHaveAccessibleDescription(/Say what you changed/)
+    await user.type(label, 'x'.repeat(81))
+    expect(label).toHaveAccessibleDescription(/1 character too many/)
+    await user.click(screen.getByRole('button', { name: 'Post version' }))
+    expect(label).toHaveAccessibleDescription(/Keep it to 80 characters or fewer/)
+    expect(data.createVersionPost).not.toHaveBeenCalled()
+  })
+
+  it('starts with an empty recipe when no version has one', async () => {
+    setupVersion([fakeHistory({ dish: chili.dish, versions: [fakeVersion({ score: null })] })])
+    expect(await screen.findByLabelText('Ingredients')).toHaveValue('')
+    expect(screen.getByLabelText('Ingredients')).toHaveAccessibleDescription(
+      'One per line, like “6 eggs”.',
+    )
+    expect(screen.getByText('Mains · Version 1 cooked Dec 13, not ranked yet')).toBeInTheDocument()
+  })
+
+  it('shows the error when posting fails, and keeps what was typed', async () => {
+    const { data, user } = setupVersion()
+    data.createVersionPost.mockResolvedValueOnce({
+      error: 'This dish isn’t yours, or it has been deleted.',
+    })
+    await user.upload(await screen.findByLabelText('Add photo'), photo())
+    await user.type(screen.getByLabelText('What did you change?'), 'More cumin')
+    await user.click(screen.getByRole('button', { name: 'Post version' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This dish isn’t yours, or it has been deleted.',
+    )
+    expect(screen.getByLabelText('What did you change?')).toHaveValue('More cumin')
+  })
+
+  it('is only for the cook', async () => {
+    const theirs = fakeHistory({
+      dish: chili.dish,
+      owner: fakeProfile({ id: '00000000-0000-0000-0000-000000000002', username: 'jess' }),
+    })
+    setupVersion([theirs])
+    expect(
+      await screen.findByText(/Only the cook can add a version of this dish\./),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See its versions' })).toHaveAttribute(
+      'href',
+      '/d/chili',
+    )
+    expect(screen.queryByRole('button', { name: 'Post version' })).not.toBeInTheDocument()
+  })
+
+  it('says when there is no such dish', async () => {
+    setupVersion([])
+    expect(await screen.findByRole('heading', { name: 'Dish not found', level: 1 })).toBeVisible()
+  })
+
+  it('offers a retry when the dish doesn’t load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { data } = fakeData({ histories: [chili] })
+    data.dishVersions.mockRejectedValueOnce(new Error('down'))
+    renderApp('/d/chili/new', fakeAuth(fakeSession()).backend, data)
+    const user = userEvent.setup()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load this dish.')
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByLabelText('What did you change?')).toBeInTheDocument()
   })
 })

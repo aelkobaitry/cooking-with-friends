@@ -73,6 +73,7 @@ function fakeClient(results: Record<string, Result[]>) {
 }
 
 const ID = '00000000-0000-0000-0000-000000000001'
+const DISH_ID = '00000000-0000-0000-0000-0000000000d1'
 const row = { id: ID, username: 'ada', display_name: 'Ada', bio: null, avatar_path: null }
 
 describe('supabaseData', () => {
@@ -327,6 +328,7 @@ describe('supabaseData', () => {
         score: 7.9,
         manual: false,
         dishScore: 7.9,
+        previous: { version: 1, score: 6 },
       })
       const [select] = queries[0].calls.find(([method]) => method === 'select')![1] as string[]
       expect(select).toContain('author:profiles!posts_author_id_fkey(')
@@ -360,6 +362,7 @@ describe('supabaseData', () => {
         score: 9,
         manual: true,
         dishScore: null,
+        previous: null,
       })
     })
 
@@ -379,7 +382,11 @@ describe('supabaseData', () => {
         },
       }
       const { client } = fakeClient({ posts: [{ data: gap }] })
-      expect(await supabaseData(client).post(POST_ID)).toMatchObject({ version: 2, versions: 2 })
+      expect(await supabaseData(client).post(POST_ID)).toMatchObject({
+        version: 2,
+        versions: 2,
+        previous: { version: 1, score: null },
+      })
     })
 
     it('returns null for a missing post or one whose parts can’t be read', async () => {
@@ -544,6 +551,195 @@ describe('supabaseData', () => {
       expect(result).toEqual({ error: 'Couldn’t save your dish. Try again.' })
       const { upload, remove } = bucket('post-photos')
       expect(remove).toHaveBeenCalledWith(upload.mock.calls.map(([path]) => path))
+    })
+
+    it('shares the photo handling with a new version, and explains a dish that isn’t yours', async () => {
+      const { client, bucket } = fakeClient({
+        'rpc:create_variation_post': [{ error: { code: '42501', message: 'not yours' } }],
+      })
+      const result = await supabaseData(client).createVersionPost(ID, {
+        ...post,
+        dishId: DISH_ID,
+        label: 'More cumin',
+      })
+      expect(result).toEqual({ error: 'This dish isn’t yours, or it has been deleted.' })
+      const { upload, remove } = bucket('post-photos')
+      expect(remove).toHaveBeenCalledWith(upload.mock.calls.map(([path]) => path))
+    })
+  })
+
+  describe('createVersionPost', () => {
+    const version = (w: number) => ({
+      blob: new Blob([String(w)]),
+      width: w,
+      height: w,
+      ext: 'webp' as const,
+    })
+    const post = {
+      dishId: DISH_ID,
+      label: 'More cumin',
+      ingredients: ['6 eggs', 'cumin'],
+      steps: ['Crack the eggs.'],
+      notes: 'Better',
+      photos: [{ full: version(1600), thumb: version(600) }],
+    }
+
+    it('uploads the photos, then saves the version, recipe, post and photos in one call', async () => {
+      const { client, bucket, rpc } = fakeClient({})
+      const result = await supabaseData(client).createVersionPost(ID, post)
+      expect(result.error).toBeNull()
+      const paths = bucket('post-photos').upload.mock.calls.map(([path]) => path)
+      expect(paths).toHaveLength(2)
+      for (const path of paths) expect(path.startsWith(`${ID}/${result.postId}/`)).toBe(true)
+      expect(rpc).toHaveBeenCalledTimes(1)
+      const [name, args] = rpc.mock.calls[0]
+      expect(name).toBe('create_variation_post')
+      expect(args).toMatchObject({
+        p_dish_id: DISH_ID,
+        p_post_id: result.postId,
+        p_label: 'More cumin',
+        p_ingredients: ['6 eggs', 'cumin'],
+        p_steps: ['Crack the eggs.'],
+        p_notes: 'Better',
+        p_photos: [{ full_path: paths[0], thumb_path: paths[1], width: 1600, height: 1600 }],
+      })
+      expect(args).toHaveProperty('p_variation_id', expect.stringMatching(/^[0-9a-f-]{36}$/))
+      expect(bucket('post-photos').remove).not.toHaveBeenCalled()
+    })
+
+    it('removes the files when saving fails, and keeps them when it can’t tell', async () => {
+      const { client, bucket } = fakeClient({
+        'rpc:create_variation_post': [
+          { error: { code: '23514', message: 'check' } },
+          { error: { code: '', message: 'Failed to fetch' } },
+        ],
+      })
+      const data = supabaseData(client)
+      expect(await data.createVersionPost(ID, post)).toEqual({
+        error: 'Couldn’t save your new version. Try again.',
+      })
+      const { upload, remove } = bucket('post-photos')
+      expect(remove).toHaveBeenCalledExactlyOnceWith(upload.mock.calls.map(([path]) => path))
+      expect((await data.createVersionPost(ID, post)).error).toMatch(
+        /Couldn’t tell whether your new version was saved/,
+      )
+      expect(remove).toHaveBeenCalledTimes(1)
+    })
+
+    it('doesn’t upload anything for a dish id that isn’t an id', async () => {
+      const { client, bucket, rpc } = fakeClient({})
+      const result = await supabaseData(client).createVersionPost(ID, { ...post, dishId: 'x' })
+      expect(result.error).toMatch(/Try again/)
+      expect(bucket('post-photos').upload).not.toHaveBeenCalled()
+      expect(rpc).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('dishVersions', () => {
+    const historyRow = {
+      id: DISH_ID,
+      name: 'Chili',
+      category: 'mains',
+      categories: [{ name: 'Mains' }],
+      owner: [row],
+      variations: [
+        {
+          id: 'v3',
+          version: 4,
+          label: 'Short rib',
+          created_at: '2026-12-10T00:00:00Z',
+          recipes: { ingredients: ['short rib'], steps: ['Sear.'] },
+          variation_scores: { score: '8.9', manual_score: null },
+          posts: [
+            {
+              id: 'p-old',
+              created_at: '2026-12-11T00:00:00Z',
+              post_photos: [{ thumb_path: 'old.webp', position: 0 }],
+            },
+            {
+              id: 'p-new',
+              created_at: '2026-12-13T00:00:00Z',
+              post_photos: [
+                { thumb_path: 'second.webp', position: 1 },
+                { thumb_path: 'cover.webp', position: 0 },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'v1',
+          version: 1,
+          label: null,
+          created_at: '2026-10-30T00:00:00Z',
+          recipes: [],
+          variation_scores: [{ score: '6.8', manual_score: '6.8' }],
+          posts: [],
+        },
+      ],
+    }
+
+    it('reads a dish with its owner and versions, oldest first, numbered from 1', async () => {
+      const { client, queries } = fakeClient({ dishes: [{ data: historyRow }] })
+      expect(await supabaseData(client).dishVersions(DISH_ID)).toEqual({
+        dish: { id: DISH_ID, name: 'Chili', category: 'mains', categoryName: 'Mains' },
+        owner: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
+        versions: [
+          {
+            variationId: 'v1',
+            version: 1,
+            label: null,
+            cookedAt: '2026-10-30T00:00:00Z',
+            score: 6.8,
+            manual: true,
+            ingredients: [],
+            steps: [],
+            postId: null,
+            thumbPath: null,
+          },
+          {
+            variationId: 'v3',
+            version: 2,
+            label: 'Short rib',
+            cookedAt: '2026-12-13T00:00:00Z',
+            score: 8.9,
+            manual: false,
+            ingredients: ['short rib'],
+            steps: ['Sear.'],
+            postId: 'p-new',
+            thumbPath: 'cover.webp',
+          },
+        ],
+      })
+      const [select] = queries[0].calls.find(([method]) => method === 'select')![1] as string[]
+      expect(select).toContain('owner:profiles!dishes_owner_id_fkey(')
+      expect(select).toContain('variations( id, version, label, created_at,')
+      expect(queries[0].calls).toContainEqual(['eq', ['id', DISH_ID]])
+    })
+
+    it('returns null for a missing dish, one whose owner can’t be read, or a non-id', async () => {
+      const { client, queries } = fakeClient({
+        dishes: [{ data: null }, { data: { ...historyRow, owner: null } }],
+      })
+      const data = supabaseData(client)
+      expect(await data.dishVersions(DISH_ID)).toBeNull()
+      expect(await data.dishVersions(DISH_ID)).toBeNull()
+      expect(await data.dishVersions('chili')).toBeNull()
+      expect(queries).toHaveLength(2)
+    })
+
+    it('copes with no versions, and throws when the read fails', async () => {
+      const { client } = fakeClient({
+        dishes: [
+          { data: { ...historyRow, categories: null, variations: null } },
+          { error: { message: 'boom' } },
+        ],
+      })
+      const data = supabaseData(client)
+      expect(await data.dishVersions(DISH_ID)).toMatchObject({
+        dish: { categoryName: 'mains' },
+        versions: [],
+      })
+      await expect(data.dishVersions(DISH_ID)).rejects.toThrow(/boom/)
     })
   })
 })

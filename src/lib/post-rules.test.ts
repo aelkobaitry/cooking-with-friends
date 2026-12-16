@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkPost, toLines, toSteps } from './post-rules'
+import { checkLabel, checkPost, toLines, toSteps } from './post-rules'
 
 const ok = {
   photos: 1,
@@ -71,5 +71,16 @@ describe('checkPost', () => {
 
   it('counts characters the way the database does', () => {
     expect(checkPost({ ...ok, name: '🍳'.repeat(80) })).toEqual({})
+  })
+})
+
+describe('checkLabel', () => {
+  it('needs a note on what changed, of at most 80 characters', () => {
+    expect(checkLabel('  Less sugar ')).toBeUndefined()
+    expect(checkLabel('x'.repeat(80))).toBeUndefined()
+    expect(checkLabel('   ')).toBe('Say what you changed, like “less sugar”.')
+    expect(checkLabel('x'.repeat(81))).toBe('Keep it to 80 characters or fewer.')
+    // Characters, not UTF-16 units, as the database counts them.
+    expect(checkLabel('🌶'.repeat(80))).toBeUndefined()
   })
 })

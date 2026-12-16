@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
+import { BackLink } from '../components/BackLink'
+import { VersionsIcon } from '../components/Icons'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
 import { useData, useLoad } from '../lib/data-context'
 import type { DataBackend, PostDetail } from '../lib/data'
 import { formatDay, rankDishes } from '../lib/rankings'
+import { comparedWithPrevious } from '../lib/versions'
 import { Avatar, FollowButton, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 import { ScoreEditor } from './ScoreEditor'
 
@@ -75,7 +78,12 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
     <article className="screen post">
       <title>{`${dish.name} · Cooking with Friends`}</title>
       <header className="post-header">
-        <BackLink post={post} />
+        <BackLink
+          fallback={{
+            to: `/u/${author.username}`,
+            label: `Back to ${author.displayName}’s profile`,
+          }}
+        />
         <Link className="post-author" to={`/u/${author.username}`}>
           <Avatar profile={author} data={data} size={32} />
           <span className="post-author-name">{author.displayName}</span>
@@ -91,7 +99,6 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
             <h1 className="post-title">{dish.name}</h1>
             <p className="post-meta">
               {dish.categoryName} · Cooked {formatDay(post.createdAt)}
-              {post.versions > 1 && ` · Version ${post.version} of ${post.versions}`}
             </p>
           </div>
           {post.score !== null && (
@@ -142,6 +149,13 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
 
         {post.notes && <p className="post-notes">{post.notes}</p>}
 
+        {post.versions > 1 && <VersionsCard post={post} />}
+        {isMine && (
+          <Link className="button button-quiet" to={`/d/${dish.id}/new`}>
+            Cook a new version
+          </Link>
+        )}
+
         {post.ingredients.length > 0 && (
           <section className="post-section" aria-labelledby="post-ingredients">
             <h2 className="post-section-title" id="post-ingredients">
@@ -187,41 +201,27 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
   )
 }
 
-/** Back where you came from, or to the cook's profile when the post was opened directly. */
-function BackLink({ post }: { post: PostDetail }) {
-  const location = useLocation()
-  // In the browser, react-router keeps its place in the history as idx. At 0 there's
-  // no page of this app behind this one (it was opened directly, or replaced the
-  // first page). Without it (as in tests), the first page has the key "default".
-  const idx = (window.history.state as { idx?: unknown } | null)?.idx
-  const canGoBack = typeof idx === 'number' ? idx > 0 : location.key !== 'default'
-  const navigate = useNavigate()
-  const icon = (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M15 5l-7 7 7 7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-  if (canGoBack) {
-    return (
-      <button className="icon-button" type="button" aria-label="Back" onClick={() => navigate(-1)}>
-        {icon}
-      </button>
-    )
-  }
+/**
+ * Which version of the dish this is and how its score moved since the one
+ * before, opening the dish's version history.
+ */
+function VersionsCard({ post }: { post: PostDetail }) {
+  const isBest = post.score !== null && post.score === post.dishScore
   return (
-    <Link
-      className="icon-button"
-      to={`/u/${post.author.username}`}
-      aria-label={`Back to ${post.author.displayName}’s profile`}
-    >
-      {icon}
+    <Link className="versions-card" to={`/d/${post.dish.id}`}>
+      <span className="versions-card-icon">
+        <VersionsIcon />
+      </span>
+      <span className="versions-card-text">
+        <span className="versions-card-title">
+          Version {post.version} of {post.versions}
+          {isBest && ' · Best so far'}
+        </span>
+        <span className="versions-card-line">
+          {comparedWithPrevious(post.score, post.previous)}
+        </span>
+      </span>
+      <span className="versions-card-more">All versions</span>
     </Link>
   )
 }
