@@ -49,11 +49,13 @@ GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every p
 - **Lint, types, tests and build:** formatting, lint, type check, unit tests and a production build.
 - **Database migrations and policies:** applies every migration to a fresh Postgres and runs the database tests.
 
-A third check, **Reviewer agent** (`.github/workflows/reviewer.yml`), passes only once the reviewer agent has approved the pull request's latest commit. After an approving review, the build agent adds the label `reviewer-approved` to the pull request, and the check turns green. Any new push takes the label off and turns the check red until the reviewer agent approves again.
+A third check, **Reviewer agent** (`.github/workflows/reviewer.yml`), passes only once the reviewer agent has approved the pull request's current head commit. After an approving review of commit `X`, the build agent first confirms the pull request's head is still `X`, then adds the label `approved-X` (the full 40-character sha). A new push changes the head commit, so the old label no longer counts and the check goes red until the reviewer agent approves again. The build agent takes the label off, and deletes it from the repo, once the pull request is merged or the label is out of date.
+
+The workflow runs on `pull_request_target`, so it always uses `main`'s copy and a pull request can't change its own check. It reads only the event's labels and head commit and never runs the pull request's code. Because of that, a pull request that adds or changes this workflow is judged by the copy already on `main`.
 
 ### Required before merging
 
-On `main`, a branch rule makes all three checks required, so nothing merges until CI is green and the reviewer agent has approved the latest commit. The rule asks for no human review: GitHub doesn't let you approve your own pull request, and these are opened from the owner's account.
+To make `main` wait for all three checks, the repo owner adds a branch rule that requires them (GitHub > Settings > Rules). Nothing merges until CI is green and the reviewer agent has approved the latest commit. The rule asks for no human review: GitHub doesn't let you approve your own pull request, and these are opened from the owner's account.
 
 ## Deploys (Vercel)
 
