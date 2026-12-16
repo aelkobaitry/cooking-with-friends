@@ -184,9 +184,12 @@ function Ranker({
       busy.current = true
       setSaving({ status: 'saving' })
       try {
-        const saved = await data.saveComparisons(post.variationId, answers, savedRound.current)
+        // A redo with only "too close to call" keeps the earlier round's
+        // answers, since the score it gave stays too.
+        const replacing = answers.length === 0 ? [] : savedRound.current
+        const saved = await data.saveComparisons(post.variationId, answers, replacing)
         if (saved.error) throw new Error(saved.error)
-        savedRound.current = answers.map((a) => a.otherVariationId)
+        if (answers.length > 0) savedRound.current = answers.map((a) => a.otherVariationId)
         const ranked = await data.rerank(post.dish.category)
         if (ranked.error) throw new Error(ranked.error)
         const fresh = await loadPostAndDishes(data, post.id)

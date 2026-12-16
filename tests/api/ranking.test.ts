@@ -341,7 +341,7 @@ describe('rankCategory', () => {
             ]),
           ).map((s) => [s.variationId, s.rankedScore]),
         ),
-      ).toEqual({ X: 5, Y: 8, Z: 2.5 })
+      ).toEqual({ X: 5, Y: 8, Z: 4 })
     })
 
     it('keeps its own score while the answers place the rest', () => {
@@ -351,7 +351,42 @@ describe('rankCategory', () => {
           ['a', 9],
           ['b', 7],
         ]),
-      ).toEqual({ x1: 3, a: 6.5, b: 1.5 })
+      ).toEqual({ x1: 3, a: 6.7, b: 3.3 })
+    })
+
+    it('never moves the rest of the list, as after a redo with only too close to call', () => {
+      // n was ranked at the top of a chain, then its redo was all "too close",
+      // which took its answers away and left its score.
+      const chain = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+      const answers = beats(
+        ...chain.slice(1).map((loser, i): [string, string] => [chain[i], loser]),
+      )
+      const before = Object.fromEntries(
+        rankCategory(chain, answers).map((s) => [s.variationId, s.rankedScore]),
+      )
+      const current = Object.entries(before) as [string, number][]
+      expect(rankWith([...chain, 'n'], answers, [...current, ['n', 9]])).toEqual({
+        ...before,
+        n: 9,
+      })
+    })
+
+    it('keeps its ranked score when it is also scored by hand', () => {
+      expect(
+        Object.fromEntries(
+          rankCategory(
+            ['x', 'a', 'b'],
+            beats(['a', 'b']),
+            new Map([['x', 6]]),
+            undefined,
+            new Map([
+              ['x', 4],
+              ['a', 9],
+              ['b', 7],
+            ]),
+          ).map((s) => [s.variationId, s.rankedScore]),
+        ),
+      ).toEqual({ x: 4, a: 6.7, b: 3.3 })
     })
 
     it('hands over to the answers once a group reaches it', () => {
@@ -406,6 +441,21 @@ describe('rankCategory', () => {
           [],
         ),
       ).toEqual({ n: 8, m: 5, c: 3.3, d: 1.7 })
+    })
+
+    it('stays quick with hundreds of hand-set scores', () => {
+      // 300 variations, all set by hand, in pairs that each answered once, so
+      // hardly any answer orders one hand-set score against another.
+      const ids = Array.from({ length: 300 }, (_, i) => `v${i}`)
+      const comparisons = beats(
+        ...ids.filter((_, i) => i % 2 === 0).map((id, i): [string, string] => [id, ids[2 * i + 1]]),
+      )
+      const manual = ids.map((id, i): [string, number] => [id, ((i * 37) % 300) / 30])
+      const started = performance.now()
+      const scores = rankWith(ids, comparisons, manual, manual)
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(scores.v0).toBe(0)
+      expect(scores.v1).toBe(1.2)
     })
   })
 

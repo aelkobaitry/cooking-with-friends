@@ -11,9 +11,9 @@
  *    the rest. Saved ranked scores never decide the order, so ranking again
  *    with nothing new gives the same scores.
  * 2. Scores: variations the cook scored by hand keep that score and act as
- *    anchors, and so do kept scores (see below). The rest are spread evenly between their neighbours in the order:
- *    between two anchors, between the top anchor and 10, or between the bottom
- *    anchor and 0. With no anchors, n variations get 10 * k / (n + 1), so one
+ *    anchors. The rest are spread evenly between their neighbours in the
+ *    order: between two anchors, between the top anchor and 10, or between
+ *    the bottom anchor and 0. With no anchors, n variations get 10 * k / (n + 1), so one
  *    variation gets 5.0, two get 6.7 and 3.3, nine get 9.0 down to 1.0.
  *
  * Manual scores that disagree with the answers (a beat b, but a is scored
@@ -43,9 +43,10 @@
  * placed versions first, and the versions page compares only versions that
  * have a score once another dish in the category has one. A variation that
  * holds a ranked score with no answers behind it (the stand-in, once a second
- * dish joins the category, or after "too close to call") keeps its place,
- * keeps that score as an anchor (like a hand-set one) until answers reach it,
- * so it never loses or changes its score through answers about other dishes.
+ * dish joins the category, or after "too close to call") keeps that score as
+ * saved until answers reach it. A kept score neither orders nor anchors
+ * anything, so it never moves the rest of the list, and answers about other
+ * dishes never change it.
  *
  * Versions of one dish are ranked like any other variations, in the same
  * order as the cook's other dishes, so a dish's score (its best version's)
@@ -291,10 +292,10 @@ function placedVariations(
   const groups = answerGroups(ids, beat)
   const anchored = groups.filter((group) => group.some(holdsScore))
   // A ranked score with no answers behind it (a lone dish's stand-in once a
-  // second dish joins, or after "too close to call") keeps that score, as an
-  // anchor, until answers reach it.
+  // second dish joins, or after "too close to call") stays as saved until
+  // answers reach it, hand-set score or not.
   const grouped = new Set(groups.flat())
-  const kept = ids.filter((id) => !manualScores.has(id) && holdsScore(id) && !grouped.has(id))
+  const kept = ids.filter((id) => (currentScores?.get(id) ?? null) !== null && !grouped.has(id))
   if (anchored.length > 0) return { placed: [...anchored.flat(), ...kept], kept }
 
   // No group holds a score. A lone dish keeps (or gets) its stand-in, unless
@@ -314,43 +315,56 @@ function placedVariations(
  * Orderings between anchors where no answer decides, the higher score first.
  * Each is added only if nothing already orders the pair the other way, so it
  * never overrides an answer and never makes a new circle.
+ *
+ * Anchors are linked from the lowest score up, each to the nearest lower
+ * anchors it doesn't already reach, so a chain of hand-set scores needs one
+ * link each and the work stays about one search per anchor.
  */
 function scoreOrderings(
   placed: string[],
   beat: Map<string, Set<string>>,
   anchorScores: Map<string, number>,
 ): [string, string][] {
-  const valueOf = (id: string) => anchorScores.get(id) ?? null
-  const byValue = (x: string, y: string) =>
-    valueOf(y)! - valueOf(x)! || (x < y ? -1 : x > y ? 1 : 0)
-  const anchors = placed.filter((id) => anchorScores.has(id)).sort(byValue)
+  const valueOf = (id: string) => anchorScores.get(id)!
+  const anchors = placed
+    .filter((id) => anchorScores.has(id))
+    .sort((x, y) => valueOf(x) - valueOf(y) || (x < y ? -1 : x > y ? 1 : 0))
 
   const edges = new Map([...beat].map(([id, losers]) => [id, new Set(losers)]))
-  const reaches = (from: string, to: string) => {
-    const seen = new Set([from])
-    const queue = [from]
+  const into = new Map(placed.map((id) => [id, new Set<string>()]))
+  for (const [winner, losers] of edges) for (const loser of losers) into.get(loser)!.add(winner)
+  // Adds everything reachable from start (over links) to seen.
+  const spread = (start: string, links: Map<string, Set<string>>, seen: Set<string>) => {
+    const queue = [start]
+    seen.add(start)
     while (queue.length > 0) {
-      for (const next of edges.get(queue.pop()!)!) {
-        if (next === to) return true
+      for (const next of links.get(queue.pop()!)!) {
         if (!seen.has(next)) {
           seen.add(next)
           queue.push(next)
         }
       }
     }
-    return false
   }
 
   const implied: [string, string][] = []
-  for (const anchor of anchors) {
-    for (const other of anchors) {
-      if (other === anchor || valueOf(other) === valueOf(anchor)) continue
-      const [higher, lower] = valueOf(anchor)! > valueOf(other)! ? [anchor, other] : [other, anchor]
-      if (edges.get(higher)!.has(lower) || reaches(lower, higher)) continue
+  anchors.forEach((higher, index) => {
+    // What higher already comes before, and what already comes before it.
+    // Links added here only leave higher, and never to anything above it, so
+    // above stays true while higher is linked.
+    const below = new Set<string>()
+    spread(higher, edges, below)
+    const above = new Set<string>()
+    spread(higher, into, above)
+    for (let next = index - 1; next >= 0; next--) {
+      const lower = anchors[next]
+      if (valueOf(lower) === valueOf(higher) || below.has(lower) || above.has(lower)) continue
       edges.get(higher)!.add(lower)
+      into.get(lower)!.add(higher)
       implied.push([higher, lower])
+      spread(lower, edges, below)
     }
-  }
+  })
   return implied
 }
 
@@ -382,11 +396,13 @@ export function rankCategory(
     dishes,
     currentScores,
   )
-  // Anchors keep their score: hand-set ones, and kept ranked scores.
-  const anchors = new Map(manualScores)
-  for (const id of kept) anchors.set(id, currentScores!.get(id)!)
-  const implied = scoreOrderings(placedIds, beatGraph(placedIds, comparisons), anchors)
-  const ranked = order(placedIds, comparisons, implied)
+  // Kept scores stay as saved and take no part in the order, so a score with
+  // no answers behind it never moves the rest of the list.
+  const keptSet = new Set(kept)
+  const orderIds = placedIds.filter((id) => !keptSet.has(id))
+  const anchors = manualScores
+  const implied = scoreOrderings(orderIds, beatGraph(orderIds, comparisons), anchors)
+  const ranked = order(orderIds, comparisons, implied)
 
   const scores = new Map<string, number>()
   // Walk the order in runs between anchors (the ends are 10 and 0).
@@ -410,6 +426,7 @@ export function rankCategory(
     upperValue = manual
   }
   flush(0)
+  for (const id of kept) scores.set(id, currentScores!.get(id)!)
 
   return ids.map((variationId) => ({ variationId, rankedScore: scores.get(variationId) ?? null }))
 }
