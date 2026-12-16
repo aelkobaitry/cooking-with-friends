@@ -324,6 +324,36 @@ describe('rankCategory', () => {
       expect(rankWith(['x1', 'y1'], [], [['x1', 5]])).toEqual({ x1: 5, y1: null })
     })
 
+    it('keeps its score beside a group anchored by a hand-set score', () => {
+      // X held the lone dish's 5.0; Y was too close to call and then set to 8
+      // by hand; Z lost to Y.
+      expect(
+        Object.fromEntries(
+          rankCategory(
+            ['X', 'Y', 'Z'],
+            beats(['Y', 'Z']),
+            new Map([['Y', 8]]),
+            undefined,
+            new Map([
+              ['X', 5],
+              ['Y', null],
+              ['Z', null],
+            ]),
+          ).map((s) => [s.variationId, s.rankedScore]),
+        ),
+      ).toEqual({ X: 5, Y: 8, Z: 2.5 })
+    })
+
+    it('keeps its own score while the others spread around it', () => {
+      expect(
+        rankWith(['x1', 'a', 'b'], beats(['a', 'b']), [
+          ['x1', 3],
+          ['a', 9],
+          ['b', 7],
+        ]),
+      ).toEqual({ x1: 3, a: 7.7, b: 5.3 })
+    })
+
     it('hands over to the answers once a group reaches it', () => {
       expect(rankWith(['x1', 'y1', 'y2'], beats(['y2', 'y1'], ['y1', 'x1']), [['x1', 5]])).toEqual({
         y2: 7.5,

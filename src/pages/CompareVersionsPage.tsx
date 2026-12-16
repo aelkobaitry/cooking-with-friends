@@ -62,13 +62,16 @@ export function CompareVersionsPage() {
     return (
       <Screen title="Dish not found">
         <p className="muted">
-          This dish isn’t here. It may have been deleted. <Link to="/">Go to your feed</Link>
+          This dish isn’t here. It may have been deleted.{' '}
+          <Link to="/" replace>
+            Go to your feed
+          </Link>
         </p>
       </Screen>
     )
   }
   const { history, dishes } = loaded.value
-  const back = <Link to={`/d/${history.dish.id}`}>See the versions</Link>
+  const back = <VersionsLink dishId={history.dish.id}>See the versions</VersionsLink>
   if (history.owner.id !== user?.id) {
     return (
       <Screen title="Compare versions">
@@ -114,11 +117,12 @@ function CantCompare({
     text = versions.every((v) => v.score === null) ? (
       <>
         Rank this dish against your other {dish.categoryName.toLowerCase()} first, then you can
-        compare its versions. {rank}
+        compare its versions. {rank} · {back}
       </>
     ) : (
       <>
-        Rank version {next.version} first so it has a score, then you can compare it. {rank}
+        Rank version {next.version} first so it has a score, then you can compare it. {rank} ·{' '}
+        {back}
       </>
     )
   }
@@ -126,6 +130,48 @@ function CantCompare({
     <Screen title="Compare versions">
       <p className="muted">{text}</p>
     </Screen>
+  )
+}
+
+/**
+ * Back to the dish's versions: a step back when this page was opened from
+ * them, so no second entry is left in the history; else the versions page in
+ * this page's place.
+ */
+function useLeave(dishId: string) {
+  const navigate = useNavigate()
+  const fromVersions = (useLocation().state as CompareOpened | null)?.fromVersions === true
+  return () => void (fromVersions ? navigate(-1) : navigate(`/d/${dishId}`, { replace: true }))
+}
+
+function VersionsLink({
+  dishId,
+  disabled = false,
+  children,
+  ...rest
+}: {
+  dishId: string
+  /** While saving: the answer finishes first. */
+  disabled?: boolean
+  children: ReactNode
+  className?: string
+  'aria-label'?: string
+  title?: string
+}) {
+  const leave = useLeave(dishId)
+  return (
+    <Link
+      {...rest}
+      to={`/d/${dishId}`}
+      replace
+      aria-disabled={disabled || undefined}
+      onClick={(event) => {
+        event.preventDefault()
+        if (!disabled) leave()
+      }}
+    >
+      {children}
+    </Link>
   )
 }
 
@@ -149,9 +195,7 @@ function Comparer({
   data: DataBackend
 }) {
   const { dish, versions } = history
-  const navigate = useNavigate()
-  // Opened from the versions page: going back returns to that same page.
-  const fromVersions = (useLocation().state as CompareOpened | null)?.fromVersions === true
+  const leave = useLeave(dish.id)
   const pickable = pickableVersions(versions, rule)
   const [firstId, setFirstId] = useState(start[0].variationId)
   const [secondId, setSecondId] = useState(start[1].variationId)
@@ -159,12 +203,19 @@ function Comparer({
   const busy = useRef(false)
   const first = pickable.find((v) => v.variationId === firstId) ?? start[0]
   const second = pickable.find((v) => v.variationId === secondId) ?? start[1]
-  const historyPath = `/d/${dish.id}`
-
-  const leave = () => (fromVersions ? navigate(-1) : navigate(historyPath, { replace: true }))
+  // Left already (browser Back while saving): the answer is saved, but
+  // there's nowhere to go back from and no note to leave.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const goBack = (compared: string) => {
+    if (!mounted.current) return
     leaveComparedNote(dish.id, compared)
-    void leave()
+    leave()
   }
 
   // Runs once per answer, from the press (an event), so nothing is saved twice.
@@ -237,17 +288,12 @@ function Comparer({
     <section className="screen rank">
       <title>{`Compare ${dish.name} versions · Cooking with Friends`}</title>
       <header className="rank-header">
-        <Link
+        <VersionsLink
+          dishId={dish.id}
           className="icon-button"
-          to={historyPath}
-          replace
-          onClick={(event) => {
-            if (!fromVersions) return
-            event.preventDefault()
-            void leave()
-          }}
           aria-label="Back to the versions"
           title="Back to the versions"
+          disabled={step.step === 'saving'}
         >
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -259,7 +305,7 @@ function Comparer({
               strokeLinejoin="round"
             />
           </svg>
-        </Link>
+        </VersionsLink>
         <span className="rank-context">
           {dish.name} · {dish.categoryName}
         </span>

@@ -41,6 +41,15 @@ function ranks(state: ReturnType<typeof setup>['state'], scores: (number | null)
   }))
 }
 
+/** Browser Back, waiting until the page on screen has changed too. */
+async function leftTo(router: ReturnType<typeof setup>['router'], path: string) {
+  await router.navigate(-1)
+  await waitFor(() => expect(router.state.location.pathname).toBe(path))
+  await waitFor(() =>
+    expect(screen.queryByRole('heading', { name: 'Chili versions' })).not.toBeInTheDocument(),
+  )
+}
+
 function pick(name: string) {
   return screen.getByRole('button', { name: new RegExp(`^${name}`) })
 }
@@ -91,13 +100,14 @@ describe('comparing two versions of a dish', () => {
     // Back on the history, re-ranked, saying what happened.
     const note = await screen.findByText('Version 3 beat version 2. Your scores are updated.')
     expect(note.tagName).toBe('OUTPUT')
-    expect(note).toHaveFocus()
-    expect(router.state.location.pathname).toBe('/d/chili')
+    // The router can run ahead of the screen (it updates in a transition).
+    await waitFor(() => expect(note).toHaveFocus())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/d/chili'))
     expect(data.saveComparisons).toHaveBeenCalledWith('variation-3', [
       { otherVariationId: 'variation-2', newWasBetter: true },
     ])
     expect(state.reranked).toEqual(['mains'])
-    const list = screen.getByRole('list', { name: 'Versions, best first' })
+    const list = await screen.findByRole('list', { name: 'Versions, best first' })
     expect(within(list).getAllByRole('article')[0]).toHaveAccessibleName('Version 3')
   })
 
@@ -111,10 +121,10 @@ describe('comparing two versions of a dish', () => {
       await screen.findByText('Version 3 beat version 2. Your scores are updated.'),
     ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/d/chili')
-    await router.navigate(-1)
-    await waitFor(() => expect(router.state.location.pathname).toBe('/u/ada'))
+    await leftTo(router, '/u/ada')
     // Coming forward again doesn't show the note a second time.
     await router.navigate(1)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/d/chili'))
     expect(await screen.findByRole('heading', { name: 'Chili versions' })).toBeVisible()
     expect(screen.queryByText(/beat version/)).not.toBeInTheDocument()
   })
@@ -124,9 +134,54 @@ describe('comparing two versions of a dish', () => {
     await router.navigate('/d/chili')
     await user.click(await screen.findByRole('link', { name: 'Compare two versions' }))
     await user.click(await screen.findByRole('link', { name: 'Back to the versions' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/d/chili'))
+    expect(await screen.findByRole('heading', { name: 'Chili versions' })).toBeVisible()
+    await leftTo(router, '/u/ada')
+  })
+
+  it('stays where you went if you go back while the answer saves', async () => {
+    const { data, state, user, router } = setup('/u/ada')
+    let finish = () => {}
+    data.rerank.mockImplementation(
+      (category) =>
+        new Promise((resolve) => {
+          finish = () => {
+            state.reranked.push(category)
+            resolve({ error: null })
+          }
+        }),
+    )
+    await router.navigate('/d/chili')
+    await user.click(await screen.findByRole('link', { name: 'Compare two versions' }))
+    await user.click(await screen.findByRole('button', { name: 'Compare' }))
+    await user.click(pick('Version 3'))
+    expect(await screen.findByText('Updating your rankings…')).toBeInTheDocument()
+    // The header link waits for the answer.
+    const header = screen.getByRole('link', { name: 'Back to the versions' })
+    expect(header).toHaveAttribute('aria-disabled', 'true')
+    await user.click(header)
+    expect(router.state.location.pathname).toBe('/d/chili/compare')
+    // Browser Back instead: the answer still saves, and nothing moves you on.
     await router.navigate(-1)
-    await waitFor(() => expect(router.state.location.pathname).toBe('/u/ada'))
+    expect(await screen.findByRole('heading', { name: 'Chili versions' })).toBeVisible()
+    finish()
+    await waitFor(() => expect(state.reranked).toEqual(['mains']))
+    expect(router.state.location.pathname).toBe('/d/chili')
+    expect(screen.queryByText(/beat version/)).not.toBeInTheDocument()
+  })
+
+  it('steps back from a pair it can’t compare', async () => {
+    const two = fakeHistory({
+      ...chili,
+      versions: [fakeVersion({ version: 1, score: 6.8 }), fakeVersion({ version: 2 })],
+    })
+    const { user, router } = setup('/u/ada', [two], {
+      dishes: { [fakeProfile().id]: [fakeDish({ category: 'mains', score: 7.5 })] },
+    })
+    await router.navigate('/d/chili')
+    await user.click(await screen.findByRole('link', { name: 'Compare two versions' }))
+    await user.click(await screen.findByRole('link', { name: 'See the versions' }))
+    expect(await screen.findByRole('heading', { name: 'Chili versions' })).toBeVisible()
+    await leftTo(router, '/u/ada')
   })
 
   it('records the second version winning', async () => {

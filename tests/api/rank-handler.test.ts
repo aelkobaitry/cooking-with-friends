@@ -14,7 +14,7 @@ function fakeStore(overrides: Partial<RankingStore> = {}) {
       manualScores: new Map(),
       currentScores: new Map<string, number | null>([
         ['a', 6.7],
-        ['c', 2],
+        ['c', null],
       ]),
       dishes: new Map([
         ['a', { dishId: 'a', version: 1 }],
@@ -51,13 +51,34 @@ describe('POST /api/rank', () => {
         { variationId: 'c', rankedScore: null },
       ],
     })
-    // a is unchanged, b is new, and c was placed before but isn't now.
+    // a is unchanged, b is new, and c still has no place.
+    expect(saved).toEqual([{ userId: 'user-1', scores: [{ variationId: 'b', rankedScore: 3.3 }] }])
+  })
+
+  it('writes a score that is taken away', async () => {
+    // A lone dish's two versions with old scores and no answers: one keeps 5.0.
+    const { store, saved } = fakeStore({
+      load: async () => ({
+        variationIds: ['v1', 'v2'],
+        comparisons: [],
+        manualScores: new Map(),
+        currentScores: new Map<string, number | null>([
+          ['v1', 6.7],
+          ['v2', 3.3],
+        ]),
+        dishes: new Map([
+          ['v1', { dishId: 'd', version: 1 }],
+          ['v2', { dishId: 'd', version: 2 }],
+        ]),
+      }),
+    })
+    await handleRank(request({ category: 'mains' }), store)
     expect(saved).toEqual([
       {
         userId: 'user-1',
         scores: [
-          { variationId: 'b', rankedScore: 3.3 },
-          { variationId: 'c', rankedScore: null },
+          { variationId: 'v1', rankedScore: 5 },
+          { variationId: 'v2', rankedScore: null },
         ],
       },
     ])
