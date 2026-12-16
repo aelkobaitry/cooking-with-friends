@@ -157,7 +157,7 @@ function CommentRow({
       </Link>
       <div className="comment-text">
         <Link className="comment-author" to={profile}>
-          {author.displayName}
+          {author.username}
         </Link>{' '}
         <time className="comment-when" dateTime={comment.createdAt}>
           {timeAgo(comment.createdAt)}

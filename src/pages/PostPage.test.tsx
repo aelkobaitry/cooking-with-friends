@@ -20,7 +20,7 @@ function deferred<T>() {
 }
 
 const OTHER_ID = '00000000-0000-0000-0000-000000000002'
-const jess = fakeProfile({ id: OTHER_ID, username: 'jess', displayName: 'Jess Rivera' })
+const jess = fakeProfile({ id: OTHER_ID, username: 'jess' })
 
 const chili = fakePost({
   id: 'p1',
@@ -77,9 +77,9 @@ describe('the post page', () => {
         .map((li) => li.textContent),
     ).toEqual(['1Sear the short rib.', '2Simmer for 3 hours.'])
 
-    expect(screen.getByRole('link', { name: 'Jess Rivera' })).toHaveAttribute('href', '/u/jess')
+    expect(screen.getByRole('link', { name: 'jess' })).toHaveAttribute('href', '/u/jess')
     expect(screen.getByRole('link', { name: 'Sign in to follow' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back to Jess Rivera’s profile' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back to jess’s profile' })).toHaveAttribute(
       'href',
       '/u/jess',
     )
@@ -201,7 +201,7 @@ describe('the post page', () => {
   it('goes back within the app when you came from another page', async () => {
     const user = userEvent.setup()
     const { router } = setup('/u/jess', { postDetails: [chili] })
-    await screen.findByRole('heading', { name: 'Jess Rivera', level: 1 })
+    await screen.findByRole('heading', { name: 'jess', level: 1 })
     await router.navigate('/p/p1')
     await user.click(await screen.findByRole('button', { name: 'Back' }))
     expect(router.state.location.pathname).toBe('/u/jess')
@@ -572,7 +572,6 @@ describe('the post page', () => {
     const ben = fakeProfile({
       id: '00000000-0000-0000-0000-000000000003',
       username: 'ben',
-      displayName: 'Ben Okafor',
     })
     const thread = [
       fakeComment({
@@ -602,8 +601,8 @@ describe('the post page', () => {
       expect(screen.getByRole('heading', { name: 'Comments 2', level: 2 })).toBeInTheDocument()
       const items = within(region()).getAllByRole('listitem')
       expect(items.map((item) => within(item).getByRole('link').textContent)).toEqual([
-        'Jess Rivera',
-        'Ben Okafor',
+        'jess',
+        'ben',
       ])
       expect(within(items[0]).getByRole('link')).toHaveAttribute('href', '/u/jess')
       expect(within(items[0]).getByText('3h')).toHaveAttribute('datetime', '2026-12-14T09:00:00Z')
@@ -649,7 +648,7 @@ describe('the post page', () => {
       await user.click(screen.getByRole('button', { name: 'Post' }))
 
       const mine = await within(region()).findByText('Made it too!')
-      expect(within(mine.closest('li')!).getByRole('link')).toHaveTextContent('Ada Lovelace')
+      expect(within(mine.closest('li')!).getByRole('link')).toHaveTextContent('ada')
       expect(within(mine.closest('li')!).getByText('Just now')).toBeInTheDocument()
       expect(data.addComment).toHaveBeenCalledWith('p1', '  Made it too!  ')
       expect(box).toHaveValue('')

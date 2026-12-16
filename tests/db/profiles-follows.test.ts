@@ -50,6 +50,19 @@ describe('profiles', () => {
     expect(res.rows).toEqual([{ username: 'dee' }])
   })
 
+  it('use the username as display name when created without one, and keep it on renames', async () => {
+    const fay = await db.createUser('fay@example.com')
+    await removeProfile(fay)
+    const upsert =
+      'insert into public.profiles (id, username, bio) values ($1, $2, null) on conflict (id) do update set username = excluded.username, bio = excluded.bio returning username, display_name'
+    const [created, renamed] = await db.as('authenticated', fay, async (q) => [
+      await q.query(upsert, [fay, 'fay']),
+      await q.query(upsert, [fay, 'fay_2']),
+    ])
+    expect(created.rows).toEqual([{ username: 'fay', display_name: 'fay' }])
+    expect(renamed.rows).toEqual([{ username: 'fay_2', display_name: 'fay' }])
+  })
+
   it('can be edited by their owner', async () => {
     const res = await db.as('authenticated', ada, (q) =>
       q.query("update public.profiles set bio = 'I cook' where id = $1 returning bio", [ada]),

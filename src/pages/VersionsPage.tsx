@@ -102,7 +102,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   const latest = versions.at(-1)
   const back = latest?.postId
     ? { to: `/p/${latest.postId}`, label: 'Back to the dish' }
-    : { to: `/u/${owner.username}`, label: `Back to ${owner.displayName}’s profile` }
+    : { to: `/u/${owner.username}`, label: `Back to ${owner.username}’s profile` }
 
   return (
     <section className="screen versions">
@@ -111,7 +111,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
         <BackLink fallback={back} />
         <Link className="post-author" to={`/u/${owner.username}`}>
           <Avatar profile={owner} data={data} size={32} />
-          <span className="post-author-name">{owner.displayName}</span>
+          <span className="post-author-name">{owner.username}</span>
         </Link>
       </header>
 

@@ -251,7 +251,6 @@ export function SignInPage() {
 
 // Order matters: the first field with an error gets focus.
 const FIELD_NAMES: [SignUpField, string][] = [
-  ['displayName', 'name'],
   ['username', 'username'],
   ['email', 'email'],
   ['password', 'password'],
@@ -260,7 +259,6 @@ const FIELD_NAMES: [SignUpField, string][] = [
 export function SignUpPage() {
   const auth = useAuth()
   const [values, setValues] = useState<Record<SignUpField, string>>({
-    displayName: '',
     username: '',
     email: '',
     password: '',
@@ -336,7 +334,6 @@ export function SignUpPage() {
       email,
       password: values.password,
       username: values.username,
-      displayName: values.displayName.trim(),
     })
     setBusy(false)
     if (result.error !== null) setFormError(result.error)
@@ -354,18 +351,8 @@ export function SignUpPage() {
           </p>
         )}
         <Field
-          label="Name"
-          hint="Shown on your dishes and profile."
-          name="name"
-          autoComplete="name"
-          maxLength={60}
-          value={values.displayName}
-          error={errors.displayName}
-          onChange={(e) => set('displayName', e.target.value)}
-        />
-        <Field
           label="Username"
-          hint={`For your profile link. ${USERNAME_RULE}`}
+          hint={`Shown on your profile and dishes. ${USERNAME_RULE}`}
           name="username"
           autoComplete="username"
           autoCapitalize="none"

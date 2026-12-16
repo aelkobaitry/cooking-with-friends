@@ -1,6 +1,6 @@
 // These checks must match the database's rules on profiles (see the profiles migration).
 
-export type SignUpField = 'displayName' | 'username' | 'email' | 'password'
+export type SignUpField = 'username' | 'email' | 'password'
 export type SignUpErrors = Partial<Record<SignUpField, string>>
 
 export const USERNAME_RULE = 'Use 3 to 30 lowercase letters, numbers or underscores.'
@@ -9,12 +9,6 @@ export const BIO_MAX = 280
 // Postgres counts code points, not UTF-16 units.
 export function charLength(text: string) {
   return [...text].length
-}
-
-export function nameProblem(displayName: string): string | undefined {
-  const name = displayName.trim()
-  if (!name) return 'Enter your name.'
-  if (charLength(name) > 60) return 'Keep your name to 60 characters or fewer.'
 }
 
 export function usernameProblem(username: string): string | undefined {
@@ -27,8 +21,6 @@ export function bioProblem(bio: string): string | undefined {
 
 export function checkSignUp(values: Record<SignUpField, string>): SignUpErrors {
   const errors: SignUpErrors = {}
-  const name = nameProblem(values.displayName)
-  if (name) errors.displayName = name
   const username = usernameProblem(values.username)
   if (username) errors.username = username
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {

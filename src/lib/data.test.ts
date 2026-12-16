@@ -69,7 +69,7 @@ function fakeClient(results: Record<string, Result[]>) {
 
 const ID = '00000000-0000-0000-0000-000000000001'
 const DISH_ID = '00000000-0000-0000-0000-0000000000d1'
-const row = { id: ID, username: 'ada', display_name: 'Ada', bio: null, avatar_path: null }
+const row = { id: ID, username: 'ada', bio: null, avatar_path: null }
 
 describe('supabaseData', () => {
   it('finds a profile by username, in lower case', async () => {
@@ -77,7 +77,6 @@ describe('supabaseData', () => {
     expect(await supabaseData(client).profileByUsername('Ada')).toEqual({
       id: ID,
       username: 'ada',
-      displayName: 'Ada',
       bio: null,
       avatarPath: null,
     })
@@ -191,7 +190,7 @@ describe('supabaseData', () => {
 
   it('lists followers and following page by page, newest first', async () => {
     const followRow = (id: string) => ({
-      profile: { id, username: id, display_name: id, bio: null, avatar_path: null },
+      profile: { id, username: id, bio: null, avatar_path: null },
     })
     const { client, queries } = fakeClient({
       follows: [
@@ -235,11 +234,11 @@ describe('supabaseData', () => {
       ],
     })
     const data = supabaseData(client)
-    const changes = { displayName: 'Ada', username: 'ada', bio: '' }
+    const changes = { username: 'ada', bio: '' }
     expect(await data.saveProfile(ID, changes)).toEqual({ error: null })
     expect(queries[0].calls[0]).toEqual([
       'upsert',
-      [{ id: ID, display_name: 'Ada', username: 'ada', bio: null }, { onConflict: 'id' }],
+      [{ id: ID, username: 'ada', bio: null }, { onConflict: 'id' }],
     ])
     expect((await data.saveProfile(ID, changes)).error).toMatch(/username is taken/)
     expect((await data.saveProfile(ID, changes)).error).toMatch(/Try again/)
@@ -325,7 +324,7 @@ describe('supabaseData', () => {
         id: POST_ID,
         notes: 'Smoky',
         createdAt: '2026-12-13T19:00:00Z',
-        author: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
+        author: { id: ID, username: 'ada', bio: null, avatarPath: null },
         dish: { id: 'dish-1', name: 'Chili', category: 'mains', categoryName: 'Mains' },
         variationId: 'v2',
         version: 2,
@@ -543,7 +542,7 @@ describe('supabaseData', () => {
         id: 'a0000',
         body: 'Comment a0000',
         createdAt: '2026-12-14T09:00:00Z',
-        author: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
+        author: { id: ID, username: 'ada', bio: null, avatarPath: null },
       })
       expect(comments.at(-1)).toEqual(
         expect.objectContaining({ id: 'c', author: expect.objectContaining({ username: 'ada' }) }),
@@ -847,7 +846,7 @@ describe('supabaseData', () => {
       const { client, queries } = fakeClient({ dishes: [{ data: historyRow }] })
       expect(await supabaseData(client).dishVersions(DISH_ID)).toEqual({
         dish: { id: DISH_ID, name: 'Chili', category: 'mains', categoryName: 'Mains' },
-        owner: { id: ID, username: 'ada', displayName: 'Ada', bio: null, avatarPath: null },
+        owner: { id: ID, username: 'ada', bio: null, avatarPath: null },
         versions: [
           {
             variationId: 'v1',

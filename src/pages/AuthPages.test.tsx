@@ -6,15 +6,9 @@ import { checkSignUp } from '../lib/sign-up-rules'
 
 async function fillSignUp(
   user: ReturnType<typeof userEvent.setup>,
-  values: { name?: string; username?: string; email?: string; password?: string } = {},
+  values: { username?: string; email?: string; password?: string } = {},
 ) {
-  const {
-    name = 'Ada Lovelace',
-    username = 'ada',
-    email = 'ada@example.com',
-    password = 'bakes4ever',
-  } = values
-  if (name) await user.type(screen.getByLabelText('Name'), name)
+  const { username = 'ada', email = 'ada@example.com', password = 'bakes4ever' } = values
   if (username) await user.type(screen.getByLabelText('Username'), username)
   if (email) await user.type(screen.getByLabelText('Email'), email)
   if (password) await user.type(screen.getByLabelText('Password'), password)
@@ -182,7 +176,7 @@ describe('signing in', () => {
 
   it('lets profiles and dishes be seen without signing in', async () => {
     renderApp('/u/ada', fakeAuth().backend)
-    expect(await screen.findByRole('heading', { name: '@ada' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'ada' })).toBeInTheDocument()
   })
 
   it('links to creating an account', async () => {
@@ -407,12 +401,13 @@ describe('signing out', () => {
 })
 
 describe('signing up', () => {
-  it('sends the name and username with the sign-up, then asks to check email', async () => {
+  it('sends the username with the sign-up, without asking for a name, then asks to check email', async () => {
     const user = userEvent.setup()
     const { backend } = fakeAuth()
     renderApp('/sign-up', backend)
     await screen.findByRole('heading', { name: 'Create an account', level: 1 })
-    await fillSignUp(user, { name: '  Ada Lovelace ', username: 'Ada_L' })
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
+    await fillSignUp(user, { username: 'Ada_L' })
     expect(screen.getByLabelText('Username')).toHaveValue('ada_l')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(
@@ -424,7 +419,6 @@ describe('signing up', () => {
       email: 'ada@example.com',
       password: 'bakes4ever',
       username: 'ada_l',
-      displayName: 'Ada Lovelace',
     })
   })
 
@@ -436,7 +430,7 @@ describe('signing up', () => {
       return { error: null, needsConfirmation: false }
     })
     renderApp('/sign-up', backend)
-    await screen.findByLabelText('Name')
+    await screen.findByLabelText('Username')
     await fillSignUp(user)
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('heading', { name: 'Feed', level: 1 })).toBeInTheDocument()
@@ -446,13 +440,12 @@ describe('signing up', () => {
     const user = userEvent.setup()
     const { backend } = fakeAuth()
     renderApp('/sign-up', backend)
-    await screen.findByLabelText('Name')
-    await fillSignUp(user, { name: '', username: 'a', email: 'not-an-email', password: 'short' })
+    await screen.findByLabelText('Username')
+    await fillSignUp(user, { username: 'a', email: 'not-an-email', password: 'short' })
     await user.click(screen.getByRole('button', { name: 'Create account' }))
-    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(/Enter your name/)
-    expect(screen.getByLabelText('Name')).toHaveFocus()
-    expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Username')).toHaveAccessibleDescription(/Use 3 to 30/)
+    expect(screen.getByLabelText('Username')).toHaveFocus()
+    expect(screen.getByLabelText('Username')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(/name@example.com/)
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(/at least 8 characters/)
     expect(backend.signUp).not.toHaveBeenCalled()
@@ -461,14 +454,15 @@ describe('signing up', () => {
   it('has the error on a field by the time it gets focus, so screen readers read it', async () => {
     const user = userEvent.setup()
     renderApp('/sign-up', fakeAuth().backend)
-    const name = await screen.findByLabelText('Name')
+    const username = await screen.findByLabelText('Username')
+    await fillSignUp(user, { username: 'a' })
+    await user.click(screen.getByLabelText('Email'))
     const seen: (string | null)[] = []
-    name.addEventListener('focus', () => {
-      seen.push(name.getAttribute('aria-invalid'), name.getAttribute('aria-describedby'))
+    username.addEventListener('focus', () => {
+      seen.push(username.getAttribute('aria-invalid'), username.getAttribute('aria-describedby'))
     })
-    await fillSignUp(user, { name: '' })
     await user.click(screen.getByRole('button', { name: 'Create account' }))
-    expect(name).toHaveFocus()
+    expect(username).toHaveFocus()
     expect(seen[0]).toBe('true')
     expect(seen[1]).toMatch(/-error/)
   })
@@ -476,7 +470,7 @@ describe('signing up', () => {
   it('moves focus to the check-email screen', async () => {
     const user = userEvent.setup()
     renderApp('/sign-up', fakeAuth().backend)
-    await screen.findByLabelText('Name')
+    await screen.findByLabelText('Username')
     await fillSignUp(user)
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     await screen.findByRole('heading', { name: 'Check your email', level: 1 })
@@ -488,7 +482,7 @@ describe('signing up', () => {
     const { backend } = fakeAuth()
     backend.isUsernameTaken.mockResolvedValueOnce(true)
     renderApp('/sign-up', backend)
-    await screen.findByLabelText('Name')
+    await screen.findByLabelText('Username')
     await fillSignUp(user)
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     await waitFor(() =>
@@ -503,7 +497,7 @@ describe('signing up', () => {
     const { backend } = fakeAuth()
     backend.signUp.mockResolvedValueOnce({ error: 'Too many tries. Wait a minute and try again.' })
     renderApp('/sign-up', backend)
-    await screen.findByLabelText('Name')
+    await screen.findByLabelText('Username')
     await fillSignUp(user)
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries.')
@@ -512,7 +506,6 @@ describe('signing up', () => {
 
 describe('checkSignUp', () => {
   const good = {
-    displayName: 'Ada',
     username: 'ada_l',
     email: 'ada@example.com',
     password: 'bakes4ever',
@@ -523,8 +516,6 @@ describe('checkSignUp', () => {
   })
 
   it.each([
-    ['displayName', '   '],
-    ['displayName', 'x'.repeat(61)],
     ['username', 'ab'],
     ['username', '___'],
     ['username', 'Ada'],

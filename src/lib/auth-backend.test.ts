@@ -200,20 +200,19 @@ describe('supabaseAuthBackend', () => {
     ).toMatch(expected)
   })
 
-  it('sends the username and name for the profile, and says when email confirmation is needed', async () => {
+  it('sends the username for the profile, and says when email confirmation is needed', async () => {
     const { client, auth } = fakeClient()
     const result = await supabaseAuthBackend(client).signUp({
       email: 'ada@example.com',
       password: 'bakes4ever',
       username: 'ada',
-      displayName: 'Ada',
     })
     expect(result).toEqual({ error: null, needsConfirmation: true })
     expect(auth.signUp).toHaveBeenCalledWith({
       email: 'ada@example.com',
       password: 'bakes4ever',
       options: {
-        data: { username: 'ada', display_name: 'Ada' },
+        data: { username: 'ada' },
         emailRedirectTo: `${window.location.origin}/`,
       },
     })
@@ -229,7 +228,6 @@ describe('supabaseAuthBackend', () => {
       email: 'ada@example.com',
       password: 'bakes4ever',
       username: 'ada',
-      displayName: 'Ada',
     })
     expect(result).toEqual({ error: null, needsConfirmation: false })
   })
@@ -244,7 +242,6 @@ describe('supabaseAuthBackend', () => {
       email: 'ada@example.com',
       password: 'x',
       username: 'ada',
-      displayName: 'Ada',
     })
     expect(result.error).toMatch(/stronger password/)
   })

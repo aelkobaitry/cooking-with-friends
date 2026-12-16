@@ -9,7 +9,7 @@ afterEach(() => {
 })
 
 const OTHER_ID = '00000000-0000-0000-0000-000000000002'
-const theo = fakeProfile({ id: OTHER_ID, username: 'theo', displayName: 'Theo Park' })
+const theo = fakeProfile({ id: OTHER_ID, username: 'theo' })
 
 const chili = fakeHistory({
   dish: { id: 'chili', name: 'Chili', category: 'mains', categoryName: 'Mains' },
@@ -58,7 +58,7 @@ describe('a dish’s versions', () => {
     expect(await screen.findByRole('heading', { name: 'Chili versions', level: 1 })).toBeVisible()
     await waitFor(() => expect(document.title).toBe('Chili versions · Cooking with Friends'))
     expect(screen.getByText('Mains · 3 versions, ranked against each other')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Theo Park' })).toHaveAttribute('href', '/u/theo')
+    expect(screen.getByRole('link', { name: 'theo' })).toHaveAttribute('href', '/u/theo')
 
     const [newest, middle, oldest] = items('Versions, best first')
     expect(newest).toHaveAccessibleName('Version 3')
@@ -265,7 +265,7 @@ describe('a dish’s versions', () => {
     setup('/d/dish-1', { histories: [bare] })
     const [only] = await waitFor(items)
     expect(within(only).queryByRole('link')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back to Theo Park’s profile' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back to theo’s profile' })).toHaveAttribute(
       'href',
       '/u/theo',
     )
@@ -274,7 +274,7 @@ describe('a dish’s versions', () => {
   it('goes back within the app when you came from another page', async () => {
     const user = userEvent.setup()
     const { router } = setup('/u/theo', { histories: [chili] })
-    await screen.findByRole('heading', { name: 'Theo Park', level: 1 })
+    await screen.findByRole('heading', { name: 'theo', level: 1 })
     await router.navigate('/d/chili')
     await user.click(await screen.findByRole('button', { name: 'Back' }))
     expect(router.state.location.pathname).toBe('/u/theo')

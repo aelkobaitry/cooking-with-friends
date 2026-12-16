@@ -86,12 +86,12 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
         <BackLink
           fallback={{
             to: `/u/${author.username}`,
-            label: `Back to ${author.displayName}’s profile`,
+            label: `Back to ${author.username}’s profile`,
           }}
         />
         <Link className="post-author" to={`/u/${author.username}`}>
           <Avatar profile={author} data={data} size={32} />
-          <span className="post-author-name">{author.displayName}</span>
+          <span className="post-author-name">{author.username}</span>
         </Link>
         {!isMine && <FollowButton profile={author} data={data} onChange={() => {}} />}
       </header>

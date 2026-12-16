@@ -12,17 +12,14 @@ import {
   BIO_MAX,
   bioProblem,
   charLength,
-  nameProblem,
   USERNAME_RULE,
   usernameProblem,
 } from '../lib/sign-up-rules'
 
 const TITLE_SUFFIX = ' · Cooking with Friends'
 
-function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words
-  return letters.map((word) => [...word][0]?.toUpperCase() ?? '').join('')
+function initial(username: string) {
+  return (/[a-z0-9]/i.exec(username)?.[0] ?? '?').toUpperCase()
 }
 
 export function Avatar({
@@ -30,7 +27,7 @@ export function Avatar({
   data,
   size = 76,
 }: {
-  profile: Pick<Profile, 'displayName' | 'avatarPath'>
+  profile: Pick<Profile, 'username' | 'avatarPath'>
   data: DataBackend
   size?: number
 }) {
@@ -41,7 +38,7 @@ export function Avatar({
   }
   return (
     <span className="avatar avatar-initials" aria-hidden="true" style={style}>
-      {initials(profile.displayName)}
+      {initial(profile.username)}
     </span>
   )
 }
@@ -149,7 +146,7 @@ export function FollowButton({
   if (loaded.status === 'error') {
     return (
       <Retry
-        message={`Couldn’t check whether you follow ${profile.displayName}.`}
+        message={`Couldn’t check whether you follow ${profile.username}.`}
         retry={loaded.retry}
       />
     )
@@ -171,9 +168,7 @@ export function FollowButton({
     }
     setChanged({ key, following: !following })
     setSaid(
-      following
-        ? `You unfollowed ${profile.displayName}.`
-        : `You’re following ${profile.displayName}.`,
+      following ? `You unfollowed ${profile.username}.` : `You’re following ${profile.username}.`,
     )
     onChange()
   }
@@ -416,12 +411,11 @@ function ProfileView({
   const stats = useLoad(load)
   return (
     <div className="profile">
-      <title>{`${profile.displayName} (@${profile.username})${TITLE_SUFFIX}`}</title>
+      <title>{`${profile.username}${TITLE_SUFFIX}`}</title>
       <div className="profile-head">
         <Avatar profile={profile} data={data} />
         <div className="profile-names">
-          <h1 className="profile-name">{profile.displayName}</h1>
-          <p className="profile-username">@{profile.username}</p>
+          <h1 className="profile-name">{profile.username}</h1>
           {profile.bio && <p className="profile-bio">{profile.bio}</p>}
         </div>
       </div>
@@ -493,7 +487,7 @@ export function ProfilePage() {
 
   if (!data) {
     return (
-      <Screen title={`@${username}`}>
+      <Screen title={username}>
         <NoData />
       </Screen>
     )
@@ -501,7 +495,7 @@ export function ProfilePage() {
   if (loaded.status === 'loading') return <Loading />
   if (loaded.status === 'error') {
     return (
-      <Screen title={`@${username}`}>
+      <Screen title={username}>
         <Retry message="Couldn’t load this profile." retry={loaded.retry} />
       </Screen>
     )
@@ -510,7 +504,7 @@ export function ProfilePage() {
     return (
       <Screen title="Profile not found">
         <p className="muted">
-          No one here goes by @{username}. <Link to="/">Go to your feed</Link>
+          No one here goes by {username}. <Link to="/">Go to your feed</Link>
         </p>
       </Screen>
     )
@@ -564,11 +558,10 @@ function bioHint(left: number) {
   return left >= 0 ? `${count(left)} left.` : `${count(-left)} too many.`
 }
 
-type EditField = 'displayName' | 'username' | 'bio' | 'avatar'
+type EditField = 'username' | 'bio' | 'avatar'
 type EditErrors = Partial<Record<EditField, string>>
 const FIELD_NAMES: [EditField, string][] = [
   ['avatar', 'avatar'],
-  ['displayName', 'name'],
   ['username', 'username'],
   ['bio', 'bio'],
 ]
@@ -612,7 +605,6 @@ function EditProfileForm({
 }) {
   const navigate = useNavigate()
   const form = useRef<HTMLFormElement>(null)
-  const [displayName, setDisplayName] = useState(profile?.displayName ?? '')
   const [username, setUsername] = useState(profile?.username ?? '')
   const [bio, setBio] = useState(profile?.bio ?? '')
   const [avatar, setAvatar] = useState<File | null>(null)
@@ -661,8 +653,6 @@ function EditProfileForm({
     if (busy) return
     setFormError(null)
     const found: EditErrors = {}
-    const nameError = nameProblem(displayName)
-    if (nameError) found.displayName = nameError
     const usernameError = usernameProblem(username)
     if (usernameError) found.username = usernameError
     const bioError = bioProblem(bio)
@@ -691,11 +681,7 @@ function EditProfileForm({
         showErrors({ username: 'That username is taken. Try another.' })
         return
       }
-      const saved = await data.saveProfile(userId, {
-        displayName: displayName.trim(),
-        username,
-        bio: bio.trim(),
-      })
+      const saved = await data.saveProfile(userId, { username, bio: bio.trim() })
       if (saved.error) {
         if (saved.error.includes('username')) showErrors({ username: saved.error })
         else setFormError(saved.error)
@@ -734,7 +720,7 @@ function EditProfileForm({
               aria-hidden="true"
               style={{ width: 76, height: 76, fontSize: 28 }}
             >
-              {initials(displayName || '?')}
+              {initial(username)}
             </span>
           )}
           <Field
@@ -748,18 +734,8 @@ function EditProfileForm({
           />
         </div>
         <Field
-          label="Name"
-          hint="Shown on your dishes and profile."
-          name="name"
-          autoComplete="name"
-          maxLength={60}
-          value={displayName}
-          error={errors.displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-        />
-        <Field
           label="Username"
-          hint={`For your profile link. ${USERNAME_RULE}`}
+          hint={`Shown on your profile and dishes. ${USERNAME_RULE}`}
           name="username"
           autoComplete="username"
           autoCapitalize="none"
