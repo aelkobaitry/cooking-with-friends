@@ -321,7 +321,7 @@ function DishRow({
         <Link
           className="button button-quiet rank-row-action"
           to={rankLink}
-          aria-label={`Rank ${dish.name}`}
+          aria-label={`Rank it: ${dish.name}`}
         >
           Rank it
         </Link>

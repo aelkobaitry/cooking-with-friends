@@ -642,14 +642,15 @@ button {
 
 .rank-action-space {
   flex: none;
-  width: 72px;
+  width: 6.4em;
+  font-size: 13px;
 }
 
 .rank-row-action {
   position: absolute;
   top: 50%;
   right: 12px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   transform: translateY(-50%);
   font-size: 13px;

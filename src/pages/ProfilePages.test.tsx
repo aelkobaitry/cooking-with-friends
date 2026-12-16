@@ -274,7 +274,7 @@ describe('your own profile', () => {
     })
     const panel = await screen.findByRole('tabpanel')
     expect(await within(panel).findByText('Score set by you')).toBeInTheDocument()
-    expect(within(panel).getByRole('link', { name: 'Rank Toast' })).toHaveAttribute(
+    expect(within(panel).getByRole('link', { name: 'Rank it: Toast' })).toHaveAttribute(
       'href',
       '/p/p-toast/rank',
     )
@@ -283,8 +283,10 @@ describe('your own profile', () => {
       '/p/p-toast',
     )
     // Ranking starts from a dish's post, so a dish with none has no link.
-    expect(within(panel).queryByRole('link', { name: 'Rank Draft' })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('link', { name: 'Rank it: Draft' })).not.toBeInTheDocument()
     expect(within(panel).getByText('No score yet')).toBeInTheDocument()
+    // A dish that already has a score isn't offered for ranking.
+    expect(within(panel).queryByRole('link', { name: 'Rank it: Ragù' })).not.toBeInTheDocument()
   })
 
   it('doesn’t offer to rank someone else’s dishes', async () => {
@@ -292,7 +294,7 @@ describe('your own profile', () => {
       dishes: { [OTHER_ID]: [fakeDish({ name: 'Toast', score: null, postId: 'p-toast' })] },
     })
     await screen.findByRole('heading', { name: 'Not ranked yet', level: 3 })
-    expect(screen.queryByRole('link', { name: 'Rank Toast' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Rank it: Toast' })).not.toBeInTheDocument()
   })
 
   it('treats your own public profile as yours', async () => {
