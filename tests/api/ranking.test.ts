@@ -420,6 +420,76 @@ describe('rankCategory', () => {
     expect(scoresOf(ids, comparisons, manual)).toEqual({ m: 4, n: 8, c: 2 })
   })
 
+  describe('ranking again with nothing new', () => {
+    function rerank(
+      ids: string[],
+      comparisons: Comparison[],
+      manual: Map<string, number>,
+      current: Map<string, number | null>,
+    ) {
+      return new Map(
+        rankCategory(ids, comparisons, manual, undefined, current).map((s) => [
+          s.variationId,
+          s.rankedScore,
+        ]),
+      )
+    }
+
+    it('keeps a variation saved at an anchor’s value beside it', () => {
+      // K holds 5 with no answers; X was saved at 5.0 too, and X beat Y beat Z.
+      const ids = ['K', 'X', 'Y', 'Z']
+      const comparisons = beats(['X', 'Y'], ['Y', 'Z'])
+      const first = rerank(
+        ids,
+        comparisons,
+        new Map(),
+        new Map([
+          ['K', 5],
+          ['X', 5],
+        ]),
+      )
+      expect(first.get('K')).toBe(5)
+      expect(first.get('X')).toBeLessThanOrEqual(5)
+      expect(rerank(ids, comparisons, new Map(), first)).toEqual(first)
+    })
+
+    it('keeps a variation saved at a hand-set score’s value beside it', () => {
+      // m is set to 4; v tied with it after rounding, below a and above b.
+      const ids = ['a', 'm', 'v', 'b']
+      const comparisons = beats(['a', 'm'], ['a', 'v'], ['v', 'b'], ['m', 'b'])
+      const manual = new Map([['m', 4]])
+      const first = rerank(
+        ids,
+        comparisons,
+        manual,
+        new Map([
+          ['a', 7],
+          ['v', 4],
+          ['b', 2],
+        ]),
+      )
+      expect(first.get('v')).toBeLessThanOrEqual(4)
+      expect(rerank(ids, comparisons, manual, first)).toEqual(first)
+    })
+
+    it('leaves a newly placed variation where it is', () => {
+      // n is new: placed by its answers, with no saved score yet.
+      const ids = ['a', 'b', 'c', 'n']
+      const comparisons = beats(['a', 'b'], ['b', 'c'], ['a', 'n'], ['n', 'c'])
+      const manual = new Map([['b', 6]])
+      const first = rerank(
+        ids,
+        comparisons,
+        manual,
+        new Map([
+          ['a', 8],
+          ['c', 3],
+        ]),
+      )
+      expect(rerank(ids, comparisons, manual, first)).toEqual(first)
+    })
+  })
+
   it('keeps every score between 0 and 10 with one decimal place', () => {
     const ids = Array.from({ length: 40 }, (_, i) => `v${String(i).padStart(2, '0')}`)
     const chain = beats(...ids.slice(1).map((id, i): [string, string] => [ids[i], id]))

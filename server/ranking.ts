@@ -353,8 +353,11 @@ function scoreOrderings(
   const implied: [string, string][] = []
   for (const anchor of anchors) {
     for (const other of valued) {
-      if (other === anchor || valueOf(other) === valueOf(anchor)) continue
-      const [higher, lower] = valueOf(anchor)! > valueOf(other)! ? [anchor, other] : [other, anchor]
+      if (other === anchor) continue
+      // On equal scores the anchor goes first: a variation saved at an
+      // anchor's value (after rounding) stays beside it.
+      const [higher, lower] =
+        valueOf(anchor)! >= valueOf(other)! ? [anchor, other] : [other, anchor]
       if (edges.get(higher)!.has(lower) || reaches(lower, higher)) continue
       edges.get(higher)!.add(lower)
       implied.push([higher, lower])
@@ -383,6 +386,29 @@ export function rankCategory(
   currentScores?: Map<string, number | null>,
 ): RankedScore[] {
   ids = [...new Set(ids)]
+  // Rank again with each result as the saved scores until it settles, so the
+  // next rerank with nothing new changes nothing (a variation placed for the
+  // first time has no saved score to hold it in place on the first pass).
+  let result = rankOnce(ids, comparisons, manualScores, dishes, currentScores)
+  for (let pass = 1; pass < MAX_PASSES; pass++) {
+    const saved = new Map(result.map((s) => [s.variationId, s.rankedScore]))
+    const next = rankOnce(ids, comparisons, manualScores, dishes, saved)
+    if (next.every((s, i) => s.rankedScore === result[i].rankedScore)) break
+    result = next
+  }
+  return result
+}
+
+/** How many times rankCategory ranks at most before it takes the result as settled. */
+const MAX_PASSES = 8
+
+function rankOnce(
+  ids: string[],
+  comparisons: Comparison[],
+  manualScores: Map<string, number>,
+  dishes: Map<string, VariationDish> | undefined,
+  currentScores: Map<string, number | null> | undefined,
+): RankedScore[] {
   const beat = beatGraph(ids, comparisons)
   const { placed: placedIds, kept } = placedVariations(
     ids,

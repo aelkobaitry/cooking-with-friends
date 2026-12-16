@@ -166,6 +166,9 @@ function VersionsLink({
       replace
       aria-disabled={disabled || undefined}
       onClick={(event) => {
+        // A new tab or window opens the versions page as a link does.
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return
         event.preventDefault()
         if (!disabled) leave()
       }}
