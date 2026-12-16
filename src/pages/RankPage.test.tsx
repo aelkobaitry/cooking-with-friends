@@ -338,6 +338,14 @@ describe('ranking a new dish', () => {
     expect(await screen.findByText('From your rankings')).toBeInTheDocument()
     expect(data.setManualScore).toHaveBeenLastCalledWith('v-new', null)
     expect(state.reranked).toEqual(['mains', 'mains', 'mains'])
+
+    // Saving with Enter leaves you in the box you typed in.
+    const box = screen.getByRole('textbox', { name: 'Type a score' })
+    await user.clear(box)
+    await user.type(box, '6{Enter}')
+    expect(await screen.findByText('Set by you')).toBeInTheDocument()
+    expect(data.setManualScore).toHaveBeenLastCalledWith('v-new', 6)
+    expect(box).toHaveFocus()
   })
 
   it('offers to try again when your score can’t be saved', async () => {

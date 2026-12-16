@@ -330,6 +330,22 @@ describe('the post page', () => {
       expect(data.setManualScore).toHaveBeenCalledWith(expect.any(String), 7.5)
     })
 
+    it('saves nothing on Enter with a mistake or an unchanged score', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      const box = screen.getByRole('textbox', { name: 'Type a score' })
+      await user.type(box, '{Enter}')
+      await user.clear(box)
+      expect(box).not.toHaveAttribute('aria-invalid')
+      expect(screen.queryByText(/Type a number from 0 to 10/)).not.toBeInTheDocument()
+      await user.type(box, '85{Enter}')
+      expect(box).toHaveAttribute('aria-invalid', 'true')
+      expect(data.setManualScore).not.toHaveBeenCalled()
+    })
+
     it('clears a typed mistake when the slider moves', async () => {
       const user = userEvent.setup()
       setup('/p/p3', { postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })] })

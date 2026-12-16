@@ -10,7 +10,7 @@ function tenths(score: number) {
   return Math.round(score * 10) / 10
 }
 
-/** Takes a decimal comma too, as phone keypads in many regions only offer one. */
+/** Phone keypads in many regions offer only a decimal comma. */
 function parseTyped(text: string) {
   const trimmed = text.trim().replace(',', '.')
   return /^(\d{1,2}(\.\d?)?|\.\d)$/.test(trimmed) ? Number(trimmed) : NaN
@@ -113,8 +113,10 @@ export function ScoreEditor({
       if (!mounted.current) return
       setStatus({ state: 'idle' })
       setAnnounce(message)
-      // The Save button is gone now, so keep focus on the card.
-      card.current?.focus()
+      // The Save button is gone now, so keep focus on the card; the slider and box stay.
+      const active = document.activeElement
+      if (!(active instanceof HTMLInputElement && card.current?.contains(active)))
+        card.current?.focus()
     } catch (error) {
       console.error(error)
       if (!mounted.current) return
@@ -139,6 +141,7 @@ export function ScoreEditor({
   const step = (by: number) => choose(draft + by, true)
 
   const typedValid = isManualScore(parseTyped(typed))
+  const showHint = typed.trim() !== '' && !typedValid
   const type = (text: string) => {
     if (busy || status.state === 'saved-only') return
     setTyped(text)
@@ -216,8 +219,8 @@ export function ScoreEditor({
             inputMode="decimal"
             value={typed}
             aria-label="Type a score"
-            aria-invalid={!typedValid || undefined}
-            aria-describedby={typedValid ? undefined : typedHint}
+            aria-invalid={showHint || undefined}
+            aria-describedby={showHint ? typedHint : undefined}
             readOnly={locked}
             onChange={(event) => type(event.target.value)}
             onBlur={() => {
@@ -230,7 +233,7 @@ export function ScoreEditor({
           />
         </div>
         <p className="score-typed-hint" id={typedHint} aria-live="polite">
-          {typedValid ? '' : 'Type a number from 0 to 10, with at most one decimal.'}
+          {showHint ? 'Type a number from 0 to 10, with at most one decimal.' : ''}
         </p>
       </div>
       <p className="rank-score-note">{note}</p>
@@ -259,7 +262,7 @@ export function ScoreEditor({
               className="button"
               type="button"
               aria-disabled={busy || !typedValid || undefined}
-              aria-describedby={typedValid ? undefined : typedHint}
+              aria-describedby={showHint ? typedHint : undefined}
               onClick={() => {
                 if (typedValid) void save({ kind: 'set', score: draft }, 'start')
               }}
