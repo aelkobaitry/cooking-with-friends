@@ -11,6 +11,9 @@ export interface SignInStore {
   signIn(email: string, password: string): Promise<SessionTokens | SignInFailure>
 }
 
+// .invalid is a reserved top-level domain, so no account can have this address.
+export const NO_ACCOUNT_EMAIL = 'no-account@sign-in.invalid'
+
 const STATUS: Record<SignInFailure | 'bad_request' | 'json_required', number> = {
   bad_request: 400,
   json_required: 415,
@@ -57,7 +60,11 @@ export async function handleSignIn(request: Request, store: SignInStore): Promis
   // Unknown usernames answer exactly like wrong passwords, so they can't be told apart.
   const handle = username.trim().toLowerCase()
   const email = /^[a-z0-9_]{1,30}$/.test(handle) ? await store.emailForUsername(handle) : null
-  if (!email) return fail('invalid_credentials')
+  if (!email) {
+    // Still ask Supabase, so an unknown username takes as long and meets the same rate limit.
+    const result = await store.signIn(NO_ACCOUNT_EMAIL, password)
+    return fail(result === 'over_request_rate_limit' ? result : 'invalid_credentials')
+  }
 
   const result = await store.signIn(email, password)
   if (typeof result === 'string') return fail(result)

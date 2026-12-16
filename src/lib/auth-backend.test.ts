@@ -167,8 +167,29 @@ describe('supabaseAuthBackend', () => {
     })
   })
 
+  it('answers a real account’s per-email send limit the same as an email with no account', async () => {
+    const { client, auth } = fakeClient()
+    const backend = supabaseAuthBackend(client)
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: { code: 'otp_disabled', message: 'Signups not allowed for otp', status: 422 },
+    })
+    const unknown = await backend.sendSignInLink('nobody@example.com', '/')
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: {
+        code: 'over_email_send_rate_limit',
+        message: 'For security purposes, you can only request this after 60 seconds.',
+        status: 429,
+      },
+    })
+    const known = await backend.sendSignInLink('ada@example.com', '/')
+    expect(known).toEqual(unknown)
+    expect(known).toEqual({ error: null })
+  })
+
   it.each([
-    [{ code: 'over_email_send_rate_limit', message: 'rate', status: 429 }, /Too many tries/],
+    [{ code: 'over_request_rate_limit', message: 'rate', status: 429 }, /Too many tries/],
     [{ message: 'Failed to fetch', status: 0 }, /Check your connection/],
     [{ code: 'unexpected_failure', message: 'boom', status: 500 }, /Something went wrong/],
   ])('explains a link that couldn’t be sent (%#)', async (error, expected) => {

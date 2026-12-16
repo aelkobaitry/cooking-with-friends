@@ -128,7 +128,6 @@ export function SignInPage() {
       return
     }
     setSentTo(email)
-    // Drops a failed link from the address, and its notice with it.
     if (signInLinkFailed) navigate('/sign-in', { replace: true, state: { from } })
   }
 
@@ -138,6 +137,9 @@ export function SignInPage() {
         <p>
           If there’s an account for <strong>{sentTo}</strong>, a sign-in link is on its way. Open it
           on this device.
+        </p>
+        <p className="muted">
+          If it doesn’t arrive in a few minutes, try again later or sign in with your password.
         </p>
         <p className="auth-switch">
           <button
@@ -163,8 +165,8 @@ export function SignInPage() {
       {auth.status === 'unavailable' && <Unavailable />}
       {signInLinkFailed ? (
         <output className="notice">
-          That sign-in link didn’t work. It may have expired or been opened on another device. Ask
-          for a new one.
+          That sign-in link didn’t work. It may have expired or already been used. Ask for a new
+          one.
         </output>
       ) : (
         state?.linkError === true && (

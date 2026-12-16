@@ -27,8 +27,14 @@ const GENERIC_ERROR = 'Something went wrong. Try again.'
 const NETWORK_ERROR = 'Couldn’t reach the server. Check your connection and try again.'
 const USERNAME_MISMATCH = "That username and password don't match. Check them and try again."
 
-// With shouldCreateUser off, Supabase answers these for an email with no account.
-const NO_ACCOUNT = new Set(['otp_disabled', 'user_not_found', 'signup_disabled'])
+// With shouldCreateUser off, Supabase answers the first three for an email with no account. Only a real
+// account hits the per-email send limit, so it must look the same, or it would reveal the account.
+const SAME_AS_SENT = new Set([
+  'otp_disabled',
+  'user_not_found',
+  'signup_disabled',
+  'over_email_send_rate_limit',
+])
 
 interface SignInReply {
   access_token?: unknown
@@ -107,7 +113,7 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
           emailRedirectTo: `${window.location.origin}/sign-in?next=${encodeURIComponent(safeRedirect(next))}`,
         },
       })
-      if (!error || (error.code && NO_ACCOUNT.has(error.code))) return { error: null }
+      if (!error || (error.code && SAME_AS_SENT.has(error.code))) return { error: null }
       return { error: friendlyAuthError(error) }
     },
 

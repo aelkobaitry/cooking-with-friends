@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
-import { handleSignIn, type SignInStore } from '../../server/sign-in-handler.js'
+import { handleSignIn, NO_ACCOUNT_EMAIL, type SignInStore } from '../../server/sign-in-handler.js'
 
 const EMAIL = 'ada.private@example.com'
 
@@ -60,11 +60,51 @@ describe('POST /api/sign-in', () => {
     expect(wrong).toEqual(unknown)
   })
 
-  it('never looks up a username that could not exist', async () => {
+  it('never looks up a username that could not exist, but still asks Supabase', async () => {
     const store = fakeStore()
     const res = await handleSignIn(request({ username: 'a%b', password: 'pw' }), store)
     expect(await read(res)).toMatchObject({ status: 401, body: '{"error":"invalid_credentials"}' })
     expect(store.emailForUsername).not.toHaveBeenCalled()
+    expect(store.signIn).toHaveBeenCalledExactlyOnceWith(NO_ACCOUNT_EMAIL, 'pw')
+  })
+
+  it('asks Supabase for an unknown username too, with an address no account can have', async () => {
+    const store = fakeStore()
+    await handleSignIn(request({ username: 'nobody', password: 'bakes4ever' }), store)
+    expect(store.signIn).toHaveBeenCalledExactlyOnceWith(NO_ACCOUNT_EMAIL, 'bakes4ever')
+    expect(NO_ACCOUNT_EMAIL).toMatch(/\.invalid$/)
+  })
+
+  it('never signs anyone in through the stand-in address', async () => {
+    const store = fakeStore({
+      signIn: async () => ({ access_token: 'access-x', refresh_token: 'refresh-x' }),
+    })
+    const res = await handleSignIn(request({ username: 'nobody', password: 'bakes4ever' }), store)
+    const { body, ...rest } = await read(res)
+    expect(rest).toEqual({ status: 401, cache: 'no-store' })
+    expect(body).toBe('{"error":"invalid_credentials"}')
+  })
+
+  it('rate-limits an unknown username the same as a known one', async () => {
+    const limited = () => fakeStore({ signIn: async () => 'over_request_rate_limit' })
+    const unknown = await read(
+      await handleSignIn(request({ username: 'nobody', password: 'pw' }), limited()),
+    )
+    const known = await read(
+      await handleSignIn(request({ username: 'ada', password: 'pw' }), limited()),
+    )
+    expect(unknown).toEqual({
+      status: 429,
+      body: '{"error":"over_request_rate_limit"}',
+      cache: 'no-store',
+    })
+    expect(known).toEqual(unknown)
+  })
+
+  it('answers an unknown username as a wrong password even if Supabase says unconfirmed', async () => {
+    const store = fakeStore({ signIn: async () => 'email_not_confirmed' })
+    const res = await handleSignIn(request({ username: 'nobody', password: 'pw' }), store)
+    expect(await read(res)).toMatchObject({ status: 401, body: '{"error":"invalid_credentials"}' })
   })
 
   it.each([

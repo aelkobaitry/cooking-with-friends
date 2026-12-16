@@ -267,6 +267,11 @@ describe('signing in with a username or an emailed link', () => {
     expect(screen.getByRole('main')).toHaveTextContent(
       'If there’s an account for ada@example.com, a sign-in link is on its way. Open it on this device.',
     )
+    expect(
+      screen.getByText(
+        'If it doesn’t arrive in a few minutes, try again later or sign in with your password.',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveFocus()
     expect(backend.sendSignInLink).toHaveBeenCalledWith('ada@example.com', '/add')
     await user.click(screen.getByRole('button', { name: 'Sign in with a password instead' }))
@@ -312,6 +317,30 @@ describe('signing in with a username or an emailed link', () => {
     expect(backend.sendSignInLink).toHaveBeenCalledOnce()
   })
 
+  it('doesn’t switch to a link while signing in with a password', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    let finish: () => void = () => {}
+    backend.signIn.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ error: 'Something went wrong. Try again.' })
+      }),
+    )
+    renderApp('/sign-in', backend)
+    await user.type(await screen.findByLabelText('Email or username'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Password'), 'bakes4ever')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    const switchButton = screen.getByRole('button', { name: 'Email me a sign-in link instead' })
+    expect(switchButton).toHaveAttribute('aria-disabled', 'true')
+    await user.click(switchButton)
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()
+    finish()
+    await screen.findByRole('alert')
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(backend.sendSignInLink).not.toHaveBeenCalled()
+  })
+
   it('goes where a returning sign-in link says, but only inside the app', async () => {
     renderApp('/sign-in?next=%2Fadd', fakeAuth(fakeSession()).backend)
     expect(await screen.findByRole('heading', { name: 'New dish', level: 1 })).toBeInTheDocument()
@@ -335,7 +364,7 @@ describe('signing in with a username or an emailed link', () => {
     )
     expect(
       await screen.findByText(
-        'That sign-in link didn’t work. It may have expired or been opened on another device. Ask for a new one.',
+        'That sign-in link didn’t work. It may have expired or already been used. Ask for a new one.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/That email link didn’t work/)).not.toBeInTheDocument()
