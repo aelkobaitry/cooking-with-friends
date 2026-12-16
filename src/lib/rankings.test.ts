@@ -125,6 +125,10 @@ describe('dishMeta', () => {
     [{ lastCookedAt: '2025-11-18T12:00:00Z' }, 'Cooked Nov 18, 2025'],
     [{}, ''],
   ])('describes %j as %j', (overrides, expected) => {
-    expect(dishMeta(fakeDish(overrides), now)).toBe(expected)
+    expect(dishMeta(fakeDish(overrides), { now })).toBe(expected)
+  })
+
+  it('says a score you set is yours on your own profile', () => {
+    expect(dishMeta(fakeDish({ manual: true }), { now, isMine: true })).toBe('Score set by you')
   })
 })
