@@ -427,8 +427,16 @@ function Result({
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
 
+  // A new version of your only dish here has nothing to be compared with yet:
+  // comparing versions of one dish comes later (T-27).
+  const onlyDish =
+    post.versions > 1 &&
+    dishes.every((dish) => dish.category !== post.dish.category || dish.id === post.dish.id)
+
   let line: string
-  if (!placed) {
+  if (!placed && onlyDish) {
+    line = `This is your only dish in ${category}, so there’s nothing to compare it with yet. You’ll be able to compare versions soon.`
+  } else if (!placed) {
     line = 'It gets a place once you’ve picked between it and another of your dishes.'
   } else if (ranked.length === 1) {
     line = `It’s the first dish in your ${category}.`

@@ -55,3 +55,24 @@ export function PersonIcon({ size = 24 }: IconProps) {
     </svg>
   )
 }
+
+/** A branching line: versions of a dish. */
+export function VersionsIcon({ size = 20 }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="6" cy="5" r="2" />
+      <circle cx="6" cy="19" r="2" />
+      <circle cx="18" cy="9" r="2" />
+      <path d="M6 7v10M18 11c0 4-6 3-11 6" />
+    </svg>
+  )
+}

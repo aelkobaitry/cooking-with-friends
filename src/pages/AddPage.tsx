@@ -8,21 +8,25 @@ import {
   type FormEvent,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Field, TextAreaField } from '../components/Field'
+import { VersionsIcon } from '../components/Icons'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
-import type { Category, DataBackend } from '../lib/data'
+import type { Category, DataBackend, DishHistory } from '../lib/data'
 import { useData, useLoad } from '../lib/data-context'
 import { makePostPhotoVersions, MAX_PHOTOS_PER_POST, PhotoError, photoProblem } from '../lib/photos'
 import {
+  checkLabel,
   checkPost,
+  LABEL_MAX,
   NOTES_MAX,
   toLines,
   toSteps,
   type PostErrors,
   type PostField,
 } from '../lib/post-rules'
+import { formatDay } from '../lib/rankings'
 import { charLength } from '../lib/sign-up-rules'
 import { Loading, Retry } from './ProfilePages'
 
@@ -37,6 +41,7 @@ const FIELD_NAMES: [PostField, string][] = [
   ['photos', 'photos'],
   ['name', 'name'],
   ['category', 'category'],
+  ['label', 'label'],
   ['ingredients', 'ingredients'],
   ['steps', 'steps'],
   ['notes', 'notes'],
@@ -71,26 +76,99 @@ export function AddPage() {
       </Screen>
     )
   }
-  return <NewDishForm userId={user.id} categories={categories.value} data={data} />
+  return (
+    <PostForm
+      userId={user.id}
+      target={{ kind: 'dish', categories: categories.value }}
+      data={data}
+    />
+  )
 }
 
-function NewDishForm({
-  userId,
-  categories,
-  data,
-}: {
-  userId: string
-  categories: Category[]
-  data: DataBackend
-}) {
+/** Add a new version of one of your dishes: /d/:dishId/new. */
+export function NewVersionPage() {
+  const { dishId = '' } = useParams()
+  const data = useData()
+  const { user } = useAuth()
+  const load = useCallback(
+    () => (data ? data.dishVersions(dishId) : Promise.resolve(null)),
+    [data, dishId],
+  )
+  const loaded = useLoad(data ? load : null)
+
+  if (!data || !user) {
+    return (
+      <Screen title="New version">
+        <output className="notice">
+          Adding versions can’t work yet. The Supabase settings are missing (see the README).
+        </output>
+      </Screen>
+    )
+  }
+  if (loaded.status === 'loading') return <Loading />
+  if (loaded.status === 'error') {
+    return (
+      <Screen title="New version">
+        <Retry message="Couldn’t load this dish." retry={loaded.retry} />
+      </Screen>
+    )
+  }
+  const history = loaded.value
+  if (!history) {
+    return (
+      <Screen title="Dish not found">
+        <p className="muted">
+          This dish isn’t here. It may have been deleted. <Link to="/add">Add a new dish</Link>
+        </p>
+      </Screen>
+    )
+  }
+  if (history.owner.id !== user.id) {
+    return (
+      <Screen title="New version">
+        <p className="muted">
+          Only the cook can add a version of this dish.{' '}
+          <Link to={`/d/${history.dish.id}`}>See its versions</Link>
+        </p>
+      </Screen>
+    )
+  }
+  return (
+    <PostForm
+      key={history.dish.id}
+      userId={user.id}
+      target={{ kind: 'version', history }}
+      data={data}
+    />
+  )
+}
+
+/** What the form posts: a new dish, or a new version of one of yours. */
+type Target = { kind: 'dish'; categories: Category[] } | { kind: 'version'; history: DishHistory }
+
+/** The newest version with a recipe, to start a new version from. */
+function startingRecipe(history: DishHistory) {
+  const withRecipe = history.versions.filter((v) => v.ingredients.length > 0 || v.steps.length > 0)
+  return withRecipe.at(-1) ?? null
+}
+
+function PostForm({ userId, target, data }: { userId: string; target: Target; data: DataBackend }) {
   const navigate = useNavigate()
   const form = useRef<HTMLFormElement>(null)
   const ids = useId()
+  const history = target.kind === 'version' ? target.history : null
+  const categories = target.kind === 'dish' ? target.categories : []
   const [photos, setPhotos] = useState<PickedPhoto[]>([])
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
-  const [ingredients, setIngredients] = useState('')
-  const [steps, setSteps] = useState('')
+  const [label, setLabel] = useState('')
+  // A new version starts from the latest recipe, to change what changed.
+  const [ingredients, setIngredients] = useState(() =>
+    history ? (startingRecipe(history)?.ingredients.join('\n') ?? '') : '',
+  )
+  const [steps, setSteps] = useState(() =>
+    history ? (startingRecipe(history)?.steps.join('\n') ?? '') : '',
+  )
   const [notes, setNotes] = useState('')
   const [errors, setErrors] = useState<PostErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -109,8 +187,8 @@ function NewDishForm({
     const first = FIELD_NAMES.find(([field]) => next[field])
     if (!first) return
     const control = form.current?.elements.namedItem(first[1])
-    const target = control instanceof RadioNodeList ? control[0] : control
-    if (target instanceof HTMLElement) target.focus()
+    const focusable = control instanceof RadioNodeList ? control[0] : control
+    if (focusable instanceof HTMLElement) focusable.focus()
   }
 
   function pickPhotos(event: ChangeEvent<HTMLInputElement>) {
@@ -150,12 +228,17 @@ function NewDishForm({
     setFormError(null)
     const found = checkPost({
       photos: photos.length,
-      name,
-      category,
+      // A new version keeps the dish's name and category.
+      name: history ? history.dish.name : name,
+      category: history ? history.dish.category : category,
       ingredients,
       steps,
       notes,
     })
+    if (history) {
+      const problem = checkLabel(label)
+      if (problem) found.label = problem
+    }
     if (Object.keys(found).length > 0) {
       showErrors(found)
       return
@@ -177,14 +260,19 @@ function NewDishForm({
           return
         }
       }
-      const result = await data.createDishPost(userId, {
-        name: name.trim(),
-        category,
+      const recipe = {
         ingredients: toLines(ingredients),
         steps: toSteps(steps),
         notes: notes.trim(),
         photos: versions,
-      })
+      }
+      const result = history
+        ? await data.createVersionPost(userId, {
+            dishId: history.dish.id,
+            label: label.trim(),
+            ...recipe,
+          })
+        : await data.createDishPost(userId, { name: name.trim(), category, ...recipe })
       if (result.error !== null) {
         setFormError(result.error)
         return
@@ -192,7 +280,11 @@ function NewDishForm({
       navigate(`/p/${result.postId}/rank`, { replace: true })
     } catch (error) {
       console.error(error)
-      setFormError('Couldn’t post your dish. Try again.')
+      setFormError(
+        history
+          ? 'Couldn’t post your new version. Try again.'
+          : 'Couldn’t post your dish. Try again.',
+      )
     } finally {
       setBusy(false)
     }
@@ -203,9 +295,11 @@ function NewDishForm({
   const categoryErrorId = `${ids}-category-error`
   const notesLeft = NOTES_MAX - charLength(notes.trim())
   const full = photos.length >= MAX_PHOTOS_PER_POST
+  const labelLeft = LABEL_MAX - charLength(label.trim())
+  const startedFrom = history ? startingRecipe(history) : null
 
   return (
-    <Screen title="New dish">
+    <Screen title={history ? 'New version' : 'New dish'}>
       <form ref={form} className="form" onSubmit={onSubmit} noValidate>
         {formError && (
           <p className="form-error" role="alert">
@@ -280,43 +374,67 @@ function NewDishForm({
           </p>
         </div>
 
-        <Field
-          label="Dish name"
-          name="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          error={errors.name}
-          autoComplete="off"
-          maxLength={200}
-        />
+        {history ? (
+          <>
+            <VersionBase history={history} />
+            <Field
+              label="What did you change?"
+              name="label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              error={errors.label}
+              autoComplete="off"
+              maxLength={200}
+              hint={
+                labelLeft >= 0
+                  ? `Like “less sugar” or “added feta”. ${labelLeft} ${labelLeft === 1 ? 'character' : 'characters'} left.`
+                  : `${-labelLeft} ${labelLeft === -1 ? 'character' : 'characters'} too many.`
+              }
+            />
+          </>
+        ) : (
+          <>
+            <Field
+              label="Dish name"
+              name="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              error={errors.name}
+              autoComplete="off"
+              maxLength={200}
+            />
 
-        <fieldset className={errors.category ? 'field chips-field invalid' : 'field chips-field'}>
-          <legend className="field-label">Category</legend>
-          <div className="chips">
-            {categories.map((c) => (
-              <label key={c.slug} className="chip-option">
-                <input
-                  className="visually-hidden"
-                  type="radio"
-                  name="category"
-                  value={c.slug}
-                  checked={category === c.slug}
-                  onChange={() => {
-                    setCategory(c.slug)
-                    setErrors((current) => ({ ...current, category: undefined }))
-                  }}
-                  aria-describedby={errors.category ? categoryErrorId : undefined}
-                />
-                <span className="chip-face">{c.name}</span>
-              </label>
-            ))}
-          </div>
-          {errors.category && (
-            <p className="field-error" id={categoryErrorId}>
-              {errors.category}
-            </p>
-          )}
-        </fieldset>
+            <fieldset
+              className={errors.category ? 'field chips-field invalid' : 'field chips-field'}
+            >
+              <legend className="field-label">Category</legend>
+              <div className="chips">
+                {categories.map((c) => (
+                  <label key={c.slug} className="chip-option">
+                    <input
+                      className="visually-hidden"
+                      type="radio"
+                      name="category"
+                      value={c.slug}
+                      checked={category === c.slug}
+                      onChange={() => {
+                        setCategory(c.slug)
+                        setErrors((current) => ({ ...current, category: undefined }))
+                      }}
+                      aria-describedby={errors.category ? categoryErrorId : undefined}
+                    />
+                    <span className="chip-face">{c.name}</span>
+                  </label>
+                ))}
+              </div>
+              {errors.category && (
+                <p className="field-error" id={categoryErrorId}>
+                  {errors.category}
+                </p>
+              )}
+            </fieldset>
+          </>
+        )}
 
         <TextAreaField
           label="Ingredients"
@@ -325,7 +443,11 @@ function NewDishForm({
           value={ingredients}
           onChange={(e) => setIngredients(e.target.value)}
           error={errors.ingredients}
-          hint="One per line, like “6 eggs”."
+          hint={
+            startedFrom
+              ? `Filled in from version ${startedFrom.version}. One per line.`
+              : 'One per line, like “6 eggs”.'
+          }
         />
 
         <TextAreaField
@@ -350,14 +472,44 @@ function NewDishForm({
         />
 
         <div className="form-actions">
-          <Link className="button button-quiet" to="/">
+          <Link className="button button-quiet" to={history ? `/d/${history.dish.id}` : '/'}>
             Cancel
           </Link>
           <button className="button" type="submit" aria-disabled={busy || undefined}>
-            {busy ? 'Posting…' : 'Post dish'}
+            {busy ? 'Posting…' : history ? 'Post version' : 'Post dish'}
           </button>
         </div>
       </form>
     </Screen>
+  )
+}
+
+/**
+ * The dish a new version belongs to, fixed: its name and category, and how the
+ * latest version did, like the design's "Yes, take two of Shakshuka".
+ */
+function VersionBase({ history }: { history: DishHistory }) {
+  const latest = history.versions.at(-1)
+  const next = history.versions.length + 1
+  let line = history.dish.categoryName
+  if (latest) {
+    const when = formatDay(latest.cookedAt)
+    line +=
+      latest.score !== null
+        ? ` · Version ${latest.version} scored ${latest.score.toFixed(1)} on ${when}`
+        : ` · Version ${latest.version} cooked ${when}, not ranked yet`
+  }
+  return (
+    <div className="version-base">
+      <span className="versions-card-icon">
+        <VersionsIcon />
+      </span>
+      <span className="versions-card-text">
+        <span className="versions-card-title">
+          Version {next} of {history.dish.name}
+        </span>
+        <span className="versions-card-line">{line}</span>
+      </span>
+    </div>
   )
 }

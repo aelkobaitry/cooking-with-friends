@@ -1,4 +1,4 @@
-import { rankCategory, type Comparison, type RankedScore } from './ranking.js'
+import { rankCategory, type Comparison, type RankedScore, type VariationDish } from './ranking.js'
 
 /** What the ranking endpoint reads and writes. The Supabase version is in rank-store.ts. */
 export interface RankingStore {
@@ -15,6 +15,8 @@ export interface RankingStore {
     manualScores: Map<string, number>
     /** Ranked scores saved now, for variations that have a score row. */
     currentScores: Map<string, number | null>
+    /** Which dish each variation belongs to, and its version number. */
+    dishes: Map<string, VariationDish>
   }>
   save(userId: string, scores: RankedScore[], rankedAt: Date): Promise<void>
 }
@@ -45,11 +47,11 @@ export async function handleRank(request: Request, store: RankingStore): Promise
     return error(400, 'Unknown category.')
   }
 
-  const { variationIds, comparisons, manualScores, currentScores } = await store.load(
+  const { variationIds, comparisons, manualScores, currentScores, dishes } = await store.load(
     userId,
     category,
   )
-  const scores = rankCategory(variationIds, comparisons, manualScores)
+  const scores = rankCategory(variationIds, comparisons, manualScores, dishes, currentScores)
   // Write only what changed: new or moved scores, and ones that were placed
   // before but aren't now.
   const changed = scores.filter((s) => (currentScores.get(s.variationId) ?? null) !== s.rankedScore)

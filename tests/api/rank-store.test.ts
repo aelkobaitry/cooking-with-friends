@@ -61,9 +61,19 @@ describe('supabaseRankingStore', () => {
       if (call.url.searchParams.get('offset') !== '0') return []
       if (call.url.pathname.endsWith('/variations')) {
         return [
-          { id: 'a', variation_scores: { manual_score: 8, ranked_score: 6.7 } },
-          { id: 'b', variation_scores: [{ manual_score: null, ranked_score: '3.3' }] },
-          { id: 'c', variation_scores: null },
+          {
+            id: 'a',
+            dish_id: 'dish-1',
+            version: 1,
+            variation_scores: { manual_score: 8, ranked_score: 6.7 },
+          },
+          {
+            id: 'b',
+            dish_id: 'dish-1',
+            version: 2,
+            variation_scores: [{ manual_score: null, ranked_score: '3.3' }],
+          },
+          { id: 'c', dish_id: 'dish-2', version: 1, variation_scores: null },
         ]
       }
       if (call.url.pathname.endsWith('/comparisons')) {
@@ -81,6 +91,11 @@ describe('supabaseRankingStore', () => {
         ['a', 6.7],
         ['b', 3.3],
       ]),
+      dishes: new Map([
+        ['a', { dishId: 'dish-1', version: 1 }],
+        ['b', { dishId: 'dish-1', version: 2 }],
+        ['c', { dishId: 'dish-2', version: 1 }],
+      ]),
     })
     // One page with rows, then an empty page that ends each read.
     expect(calls).toHaveLength(4)
@@ -88,6 +103,7 @@ describe('supabaseRankingStore', () => {
     expect(variations.url.searchParams.get('owner_id')).toBe('eq.user-1')
     expect(variations.url.searchParams.get('dishes.category')).toBe('eq.mains')
     expect(variations.url.searchParams.get('select')).toContain('dishes!inner(category)')
+    expect(variations.url.searchParams.get('select')).toContain('dish_id,version')
     expect(variations.url.searchParams.get('order')).toBe('id.asc')
     const comparisons = calls.find((c) => c.url.pathname.endsWith('/comparisons'))!
     expect(comparisons.url.searchParams.get('owner_id')).toBe('eq.user-1')

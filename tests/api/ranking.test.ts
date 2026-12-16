@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { order, rankCategory, type Comparison } from '../../server/ranking.js'
+import { order, rankCategory, type Comparison, type VariationDish } from '../../server/ranking.js'
 
 /** "x beat y" answers, stored the way the table stores them. */
 function beats(...pairs: [string, string][]): Comparison[] {
@@ -110,6 +110,82 @@ describe('rankCategory', () => {
   it("doesn't place variations with no answers yet", () => {
     expect(scoresOf(['a', 'b', 'c'], beats(['a', 'b']))).toEqual({ a: 6.7, b: 3.3, c: null })
     expect(scoresOf(['a', 'b'], [])).toEqual({ a: null, b: null })
+  })
+
+  describe('a lone dish with more than one version and no answers', () => {
+    /** Versions 1, 2, 3... of one dish, or of the dish named in each id ("x2"). */
+    function dishesOf(ids: string[]): Map<string, VariationDish> {
+      return new Map(ids.map((id) => [id, { dishId: id[0], version: Number(id.slice(1)) }]))
+    }
+    function rank(ids: string[], current: [string, number | null][] = [], comparisons = []) {
+      return Object.fromEntries(
+        rankCategory(ids, comparisons, new Map(), dishesOf(ids), new Map(current)).map((s) => [
+          s.variationId,
+          s.rankedScore,
+        ]),
+      )
+    }
+
+    it('keeps the version that already has a score at 5.0', () => {
+      expect(rank(['d1', 'd2'], [['d1', 5]])).toEqual({ d1: 5, d2: null })
+      expect(rank(['d1', 'd2', 'd3'], [['d1', 5]])).toEqual({ d1: 5, d2: null, d3: null })
+      expect(rank(['d3', 'd1', 'd2'], [['d2', 5]])).toEqual({ d1: null, d2: 5, d3: null })
+    })
+
+    it('keeps the best-scored version when more than one has a score', () => {
+      expect(
+        rank(
+          ['d1', 'd2'],
+          [
+            ['d1', 5],
+            ['d2', 6.7],
+          ],
+        ),
+      ).toEqual({ d1: null, d2: 5 })
+      expect(
+        rank(
+          ['d1', 'd2', 'd3'],
+          [
+            ['d1', 6.7],
+            ['d2', 3.3],
+          ],
+        ),
+      ).toEqual({ d1: 5, d2: null, d3: null })
+      // A tie goes to the newer version, as the dish's best version does.
+      expect(
+        rank(
+          ['d1', 'd2'],
+          [
+            ['d1', 5],
+            ['d2', 5],
+          ],
+        ),
+      ).toEqual({ d1: null, d2: 5 })
+    })
+
+    it('places the lowest version when none has a score', () => {
+      expect(rank(['d2', 'd3'])).toEqual({ d2: 5, d3: null })
+      expect(rank(['d1', 'd2'], [['d1', null]])).toEqual({ d1: 5, d2: null })
+    })
+
+    it('still places nothing for two dishes with no answers', () => {
+      expect(rank(['a1', 'b1'], [['a1', 5]])).toEqual({ a1: null, b1: null })
+      expect(rank(['a1', 'a2', 'b1'])).toEqual({ a1: null, a2: null, b1: null })
+    })
+
+    it('goes by the answers once versions have been compared', () => {
+      const ids = ['d1', 'd2', 'd3']
+      const result = rankCategory(ids, beats(['d2', 'd1']), new Map(), dishesOf(ids))
+      expect(Object.fromEntries(result.map((s) => [s.variationId, s.rankedScore]))).toEqual({
+        d1: 3.3,
+        d2: 6.7,
+        d3: null,
+      })
+    })
+
+    it('needs to know the dishes to tell versions from dishes', () => {
+      expect(scoresOf(['d1', 'd2'], [])).toEqual({ d1: null, d2: null })
+    })
   })
 
   it('uses manual scores as anchors for the rest', () => {

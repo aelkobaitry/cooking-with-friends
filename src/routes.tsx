@@ -3,16 +3,18 @@ import { Layout } from './components/Layout'
 import { RequireAuth, Root } from './components/Root'
 import { SignInPage, SignUpPage } from './pages/AuthPages'
 import { FollowersPage, FollowingPage } from './pages/FollowPages'
-import { AddPage } from './pages/AddPage'
+import { AddPage, NewVersionPage } from './pages/AddPage'
 import { FeedPage } from './pages/FeedPage'
 import { NotFoundPage } from './pages/Placeholder'
 import { PostPage } from './pages/PostPage'
 import { RankPage } from './pages/RankPage'
 import { EditProfilePage, MyProfilePage, ProfilePage } from './pages/ProfilePages'
+import { VersionsPage } from './pages/VersionsPage'
 
 /**
- * Every screen in the app. Profiles and dish pages are public; the feed, adding
- * a dish, ranking it and your own profile need you to be signed in.
+ * Every screen in the app. Profiles, dish pages and a dish's versions are
+ * public; the feed, adding a dish or a new version of one, ranking it and your
+ * own profile need you to be signed in.
  */
 export const routes: RouteObject[] = [
   {
@@ -31,12 +33,14 @@ export const routes: RouteObject[] = [
               { path: 'profile', element: <MyProfilePage /> },
               { path: 'profile/edit', element: <EditProfilePage /> },
               { path: 'p/:postId/rank', element: <RankPage /> },
+              { path: 'd/:dishId/new', element: <NewVersionPage /> },
             ],
           },
           { path: 'u/:username', element: <ProfilePage /> },
           { path: 'u/:username/followers', element: <FollowersPage /> },
           { path: 'u/:username/following', element: <FollowingPage /> },
           { path: 'p/:postId', element: <PostPage /> },
+          { path: 'd/:dishId', element: <VersionsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

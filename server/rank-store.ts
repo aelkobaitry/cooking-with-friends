@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { RankingStore } from './rank-handler.js'
+import type { VariationDish } from './ranking.js'
 
 /** Rows asked for per request (PostgREST's max_rows is 1000 by default). */
 export const PAGE_SIZE = 1000
@@ -31,6 +32,8 @@ type ScoreEmbed = { manual_score: number | string | null; ranked_score: number |
 
 interface VariationRow {
   id: string
+  dish_id: string
+  version: number
   // An array of 0 or 1 rows here (the foreign key isn't the primary key, so
   // PostgREST treats it as one-to-many); an object is handled too.
   variation_scores: ScoreEmbed | ScoreEmbed[] | null
@@ -86,7 +89,9 @@ export function supabaseRankingStore(
         readAll<VariationRow>((from, to) =>
           supabase
             .from('variations')
-            .select('id, dishes!inner(category), variation_scores(manual_score, ranked_score)')
+            .select(
+              'id, dish_id, version, dishes!inner(category), variation_scores(manual_score, ranked_score)',
+            )
             .eq('owner_id', userId)
             .eq('dishes.category', category)
             .order('id')
@@ -105,7 +110,9 @@ export function supabaseRankingStore(
 
       const manualScores = new Map<string, number>()
       const currentScores = new Map<string, number | null>()
+      const dishes = new Map<string, VariationDish>()
       for (const row of variations) {
+        dishes.set(row.id, { dishId: row.dish_id, version: Number(row.version) })
         const embed = row.variation_scores
         const score = Array.isArray(embed) ? embed[0] : embed
         if (!score) continue
@@ -122,6 +129,7 @@ export function supabaseRankingStore(
         })),
         manualScores,
         currentScores,
+        dishes,
       }
     },
 

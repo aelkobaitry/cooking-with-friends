@@ -19,13 +19,24 @@
  * other, so they can score above a variation that beat them.
  *
  * A variation with no answers yet isn't placed (its ranked score is null),
- * unless it is the only variation in the category.
+ * with one exception: when the category holds a single dish and none of its
+ * versions has been compared yet, exactly one version is placed, at 5.0. That
+ * is the version that already holds the best ranked score, if any (so adding
+ * a second version doesn't take the dish's score away), or else the lowest version
+ * number. Its other versions stay unplaced until there are answers, and then
+ * the usual rule applies.
  */
 
 export interface Comparison {
   a: string
   b: string
   better: string
+}
+
+/** Which dish a variation belongs to, and its version number in that dish. */
+export interface VariationDish {
+  dishId: string
+  version: number
 }
 
 export interface RankedScore {
@@ -170,16 +181,50 @@ function roundScore(value: number): number {
 }
 
 /**
+ * The one version to place when the category holds a single dish and nothing
+ * in it has been compared: the version that already holds a ranked score (the
+ * one with the highest score, the newer winning a tie, if more than one does),
+ * else the lowest version.
+ * Null when that rule doesn't apply.
+ */
+function loneDishVersion(
+  ids: string[],
+  compared: Set<string>,
+  dishes: Map<string, VariationDish> | undefined,
+  currentScores: Map<string, number | null> | undefined,
+): string | null {
+  if (ids.length === 0 || compared.size > 0) return null
+  if (ids.length === 1) return ids[0]
+  if (!dishes) return null
+  const versions = ids.map((id) => ({ id, dish: dishes.get(id) }))
+  const dishId = versions[0].dish?.dishId
+  if (dishId === undefined || versions.some((v) => v.dish?.dishId !== dishId)) return null
+  const byVersion = (x: (typeof versions)[number], y: (typeof versions)[number]) =>
+    x.dish!.version - y.dish!.version || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
+  const scoreOf = (v: (typeof versions)[number]) => currentScores?.get(v.id) ?? null
+  const scored = versions.filter((v) => scoreOf(v) !== null)
+  if (scored.length === 0) return versions.sort(byVersion)[0].id
+  // The dish keeps its best score: highest first, the newer version on a tie.
+  return scored.sort((x, y) => scoreOf(y)! - scoreOf(x)! || byVersion(y, x))[0].id
+}
+
+/**
  * Ranked scores for every variation in the category.
  *
  * @param ids all of the cook's variations in the category
  * @param comparisons the cook's answers in the category
  * @param manualScores the cook's own scores, which anchor the rest
+ * @param dishes which dish each variation belongs to, and its version number;
+ *   without it, only a category with a single variation counts as a lone dish
+ * @param currentScores the ranked scores saved now, so a lone dish keeps the
+ *   version that already has one
  */
 export function rankCategory(
   ids: string[],
   comparisons: Comparison[],
   manualScores: Map<string, number> = new Map(),
+  dishes?: Map<string, VariationDish>,
+  currentScores?: Map<string, number | null>,
 ): RankedScore[] {
   ids = [...new Set(ids)]
   const known = new Set(ids)
@@ -190,7 +235,8 @@ export function rankCategory(
       compared.add(b)
     }
   }
-  const placedIds = ids.length === 1 ? ids : ids.filter((id) => compared.has(id))
+  const lone = loneDishVersion(ids, compared, dishes, currentScores)
+  const placedIds = lone !== null ? [lone] : ids.filter((id) => compared.has(id))
   const ranked = order(placedIds, comparisons)
 
   const scores = new Map<string, number>()

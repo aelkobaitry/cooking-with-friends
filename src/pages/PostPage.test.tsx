@@ -93,7 +93,7 @@ describe('the post page', () => {
 
   it('shows the score and where the dish ranks in its category', async () => {
     const { data } = setup('/p/p1', {
-      postDetails: [{ ...chili, score: 8.9, dishScore: 8.9 }],
+      postDetails: [{ ...chili, score: 8.9, dishScore: 8.9, bestVariationId: chili.variationId }],
       dishes: {
         [OTHER_ID]: [
           fakeDish({ id: 'ragu', name: 'Ragù', score: 9.2 }),
@@ -111,10 +111,78 @@ describe('the post page', () => {
     const { data } = setup('/p/p1', {
       postDetails: [{ ...chili, score: 7.9, dishScore: 8.9, version: 2, versions: 3 }],
     })
-    expect(await screen.findByText('Mains · Cooked Dec 13 · Version 2 of 3')).toBeInTheDocument()
+    expect(await screen.findByText('Version 2 of 3')).toBeInTheDocument()
+    expect(screen.getByText('Mains · Cooked Dec 13')).toBeInTheDocument()
     expect(screen.getByText('7.9')).toBeInTheDocument()
     expect(screen.queryByText(/#\d/)).not.toBeInTheDocument()
     expect(data.dishesOf).not.toHaveBeenCalled()
+  })
+
+  it('shows which version this is and how its score moved, linking to all versions', async () => {
+    setup('/p/p1', {
+      postDetails: [
+        {
+          ...chili,
+          version: 3,
+          versions: 3,
+          score: 8.9,
+          dishScore: 8.9,
+          bestVariationId: chili.variationId,
+          previous: { version: 2, score: 7.9 },
+        },
+      ],
+    })
+    const card = await screen.findByRole('link', { name: /Version 3 of 3 · Best so far/ })
+    expect(card).toHaveAttribute('href', '/d/chili')
+    expect(card).toHaveTextContent('Up from 7.9 on version 2')
+    expect(card).toHaveTextContent('All versions')
+    // Someone else's dish: no new version for you to add.
+    expect(screen.queryByRole('link', { name: 'Cook a new version' })).not.toBeInTheDocument()
+  })
+
+  it('marks only the newer of two versions with the same score as best', async () => {
+    const { data } = setup('/p/p1', {
+      postDetails: [
+        {
+          ...chili,
+          version: 2,
+          versions: 3,
+          score: 8.9,
+          dishScore: 8.9,
+          bestVariationId: 'variation-3',
+          previous: { version: 1, score: 7.9 },
+        },
+      ],
+    })
+    const card = await screen.findByRole('link', { name: /Version 2 of 3/ })
+    expect(card).not.toHaveTextContent('Best so far')
+    // Only the best version says where the dish ranks.
+    expect(screen.queryByText(/#\d+ in mains/)).not.toBeInTheDocument()
+    expect(data.dishesOf).not.toHaveBeenCalled()
+  })
+
+  it('says when a later version isn’t ranked yet', async () => {
+    setup('/p/p1', {
+      postDetails: [
+        { ...chili, version: 2, versions: 2, dishScore: 8, previous: { version: 1, score: 8 } },
+      ],
+    })
+    const card = await screen.findByRole('link', { name: /Version 2 of 2/ })
+    expect(card).not.toHaveTextContent('Best so far')
+    expect(card).toHaveTextContent('Not ranked yet')
+  })
+
+  it('lets you cook a new version of your own dish', async () => {
+    const user = userEvent.setup()
+    const { router } = setup('/p/p2', {
+      postDetails: [fakePost({ id: 'p2', dish: { ...chili.dish, id: 'mine' } })],
+    })
+    const link = await screen.findByRole('link', { name: 'Cook a new version' })
+    expect(link).toHaveAttribute('href', '/d/mine/new')
+    // One version so far: nothing to see in the history yet.
+    expect(screen.queryByRole('link', { name: /All versions/ })).not.toBeInTheDocument()
+    await user.click(link)
+    expect(router.state.location.pathname).toBe('/d/mine/new')
   })
 
   it('says when the score was set by hand', async () => {
@@ -174,7 +242,12 @@ describe('the post page', () => {
   describe('setting your own score', () => {
     it('changes the score on your own dish', async () => {
       const user = userEvent.setup()
-      const mine = fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })
+      const mine = fakePost({
+        id: 'p3',
+        score: 7.2,
+        dishScore: 7.2,
+        bestVariationId: 'variation-1',
+      })
       const { data, state } = setup('/p/p3', { postDetails: [mine] })
       await user.click(await screen.findByRole('button', { name: 'Change score' }))
       expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true')
@@ -257,7 +330,12 @@ describe('the post page', () => {
 
     it('shows where a score you set puts the dish', async () => {
       const user = userEvent.setup()
-      const mine = fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })
+      const mine = fakePost({
+        id: 'p3',
+        score: 7.2,
+        dishScore: 7.2,
+        bestVariationId: 'variation-1',
+      })
       const { data, state } = setup('/p/p3', {
         postDetails: [mine],
         dishes: { [MY_ID]: [fakeDish({ id: 'dish-1', score: 7.2 }), fakeDish({ score: 8 })] },
