@@ -142,6 +142,8 @@ export interface DataBackend {
   unfollow(followerId: string, followeeId: string): Promise<{ error: string | null }>
   followersOf(id: string): Promise<Profile[]>
   followingOf(id: string): Promise<Profile[]>
+  // Up to PEOPLE_SEARCH_LIMIT, usernames starting with the search before those containing it.
+  searchProfiles(query: string): Promise<Profile[]>
   createDishPost(
     userId: string,
     post: NewDishPost,
@@ -193,6 +195,19 @@ function toProfile(row: ProfileRow): Profile {
     bio: row.bio,
     avatarPath: row.avatar_path,
   }
+}
+
+export const PEOPLE_SEARCH_LIMIT = 20
+
+// People often type the @ they see in handles elsewhere.
+export function usernameQuery(text: string): string {
+  return text.trim().replace(/^@+/, '').trim().toLowerCase()
+}
+
+export function byUsernameMatch(query: string) {
+  return (a: Profile, b: Profile) =>
+    Number(!a.username.startsWith(query)) - Number(!b.username.startsWith(query)) ||
+    (a.username < b.username ? -1 : a.username > b.username ? 1 : 0)
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -733,6 +748,17 @@ export function supabaseData(client: SupabaseClient): DataBackend {
 
     followersOf: (id) => people('followers', id),
     followingOf: (id) => people('following', id),
+
+    async searchProfiles(text) {
+      const query = usernameQuery(text)
+      if (!query) return []
+      const { data, error } = await client
+        .rpc('search_profiles', { p_query: query, p_limit: PEOPLE_SEARCH_LIMIT })
+        .select(PROFILE_COLUMNS)
+      if (error) fail('the search', error)
+      // The function returns them in order, but PostgREST's select doesn't promise to keep it.
+      return ((data ?? []) as unknown as ProfileRow[]).map(toProfile).sort(byUsernameMatch(query))
+    },
 
     async createDishPost(userId, post) {
       return postWithPhotos(userId, post.photos, 'dish', (postId, photos) =>

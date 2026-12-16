@@ -1,14 +1,17 @@
 import { vi } from 'vitest'
-import type {
-  Category,
-  DataBackend,
-  DishHistory,
-  DishVersion,
-  NewDishPost,
-  NewVersionPost,
-  PostComment,
-  PostDetail,
-  Profile,
+import {
+  byUsernameMatch,
+  PEOPLE_SEARCH_LIMIT,
+  usernameQuery,
+  type Category,
+  type DataBackend,
+  type DishHistory,
+  type DishVersion,
+  type NewDishPost,
+  type NewVersionPost,
+  type PostComment,
+  type PostDetail,
+  type Profile,
 } from '../lib/data'
 import type { RankedDish } from '../lib/rankings'
 import { fakeSession } from './fake-auth'
@@ -257,6 +260,14 @@ export function fakeData({
     followingOf: vi.fn<DataBackend['followingOf']>(async (id) =>
       newestFirst(state.follows.filter(([a]) => a === id).map(([, b]) => b)),
     ),
+    searchProfiles: vi.fn<DataBackend['searchProfiles']>(async (text) => {
+      const query = usernameQuery(text)
+      if (!query) return []
+      return state.profiles
+        .filter((p) => p.username.includes(query))
+        .sort(byUsernameMatch(query))
+        .slice(0, PEOPLE_SEARCH_LIMIT)
+    }),
     createDishPost: vi.fn<DataBackend['createDishPost']>(async (userId, post) => {
       const postId = `post-${state.posts.length + 1}`
       state.posts.push({ userId, postId, post })

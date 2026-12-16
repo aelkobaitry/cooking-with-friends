@@ -1,7 +1,8 @@
-import { Link, NavLink, Outlet } from 'react-router'
-import { HomeIcon, PersonIcon, PlusIcon } from './Icons'
+import { Link, NavLink, Outlet, useMatch } from 'react-router'
+import { HomeIcon, PersonIcon, PlusIcon, SearchIcon } from './Icons'
 
 export function Layout() {
+  const onFeed = useMatch('/')
   return (
     <div className="app">
       <a className="skip-link" href="#content">
@@ -11,6 +12,11 @@ export function Layout() {
         <Link to="/" className="app-name">
           Cooking with Friends
         </Link>
+        {onFeed && (
+          <Link to="/people" className="icon-button header-action" aria-label="Find people">
+            <SearchIcon />
+          </Link>
+        )}
       </header>
       <main id="content" className="app-main" tabIndex={-1}>
         <Outlet />
