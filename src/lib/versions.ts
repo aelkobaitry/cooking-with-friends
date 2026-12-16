@@ -18,6 +18,88 @@ export function bestVersion<T extends { score: number | null }>(versions: T[]): 
   return best
 }
 
+/**
+ * Versions ranked against each other: scored ones best first (the newer on a
+ * tie, so the first is `bestVersion`), then the rest newest first.
+ */
+export function rankVersions<T extends { score: number | null; version: number }>(
+  versions: T[],
+): T[] {
+  const scored = versions
+    .filter((v) => v.score !== null)
+    .sort((a, b) => b.score! - a.score! || b.version - a.version)
+  const rest = versions.filter((v) => v.score === null).sort((a, b) => b.version - a.version)
+  return [...scored, ...rest]
+}
+
+/** The versions with a post to show, which the compare page can offer. */
+export function comparableVersions<T extends { postId: string | null }>(versions: T[]): T[] {
+  return versions.filter((v) => v.postId !== null)
+}
+
+/** Whether "Compare two versions" makes sense: two versions with posts. */
+export function canCompareVersions(versions: { postId: string | null }[]): boolean {
+  return comparableVersions(versions).length >= 2
+}
+
+/**
+ * Which pairs of versions can be compared. One answer between two versions is
+ * all that links them, so:
+ * - `both-scored` once another of your dishes in the category has a score: a
+ *   version with no score would be placed among those dishes by that one
+ *   answer alone, so it's ranked against them first (the rank page);
+ * - `one-scored` while only this dish has scores there: an unscored version
+ *   needs a scored one to be placed beside;
+ * - `any` while nothing in the category has a score (the first answers).
+ */
+export type PairRule = 'any' | 'one-scored' | 'both-scored'
+
+export function pairRule(versions: { score: number | null }[], otherDishScored: boolean): PairRule {
+  if (otherDishScored) return 'both-scored'
+  return versions.some((v) => v.score !== null) ? 'one-scored' : 'any'
+}
+
+/** The versions the compare page offers under `rule`: with a post, and a score if both need one. */
+export function pickableVersions<T extends DishVersion>(versions: T[], rule: PairRule): T[] {
+  const posted = comparableVersions(versions)
+  return rule === 'both-scored' ? posted.filter((v) => v.score !== null) : posted
+}
+
+/**
+ * The pair the compare page starts with: the newest pickable version, against
+ * the best of the others (the one to beat), or the one before it while none
+ * of the others has a score. Null with fewer than two to pick from, or when
+ * `rule` needs a score and none of them has one. `versions` must be oldest first.
+ */
+export function defaultPair<T extends DishVersion>(
+  versions: T[],
+  rule: PairRule = 'any',
+): [T, T] | null {
+  const pickable = pickableVersions(versions, rule)
+  const latest = pickable.at(-1)
+  if (!latest || pickable.length < 2) return null
+  if (rule === 'one-scored' && pickable.every((v) => v.score === null)) return null
+  const others = pickable.filter((v) => v !== latest)
+  return [latest, bestVersion(others) ?? others.at(-1)!]
+}
+
+/** Why two versions can't be compared under `rule` (see PairRule), or null when they can. */
+export function pairProblem(
+  first: DishVersion,
+  second: DishVersion,
+  rule: PairRule,
+): string | null {
+  if (first.variationId === second.variationId) return 'Pick two different versions.'
+  const unscored = [first, second].filter((v) => v.score === null).length
+  if (rule === 'both-scored' && unscored > 0) {
+    return 'Pick two versions that have a score. Rank the others first, so they keep their place in your list.'
+  }
+  if (rule === 'one-scored' && unscored === 2) {
+    return 'Pick at least one version that has a score, so these stay in order with the rest of your list.'
+  }
+  return null
+}
+
 /** Rounds away floating-point noise: scores have one decimal place. */
 function tenths(n: number) {
   return Math.round(n * 10) / 10

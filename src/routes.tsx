@@ -4,6 +4,7 @@ import { RequireAuth, Root } from './components/Root'
 import { SignInPage, SignUpPage } from './pages/AuthPages'
 import { FollowersPage, FollowingPage } from './pages/FollowPages'
 import { AddPage, NewVersionPage } from './pages/AddPage'
+import { CompareVersionsPage } from './pages/CompareVersionsPage'
 import { FeedPage } from './pages/FeedPage'
 import { NotFoundPage } from './pages/Placeholder'
 import { PostPage } from './pages/PostPage'
@@ -14,7 +15,7 @@ import { VersionsPage } from './pages/VersionsPage'
 /**
  * Every screen in the app. Profiles, dish pages and a dish's versions are
  * public; the feed, adding a dish or a new version of one, ranking it and your
- * own profile need you to be signed in.
+ * own profile need you to be signed in, and so does comparing two versions.
  */
 export const routes: RouteObject[] = [
   {
@@ -34,6 +35,7 @@ export const routes: RouteObject[] = [
               { path: 'profile/edit', element: <EditProfilePage /> },
               { path: 'p/:postId/rank', element: <RankPage /> },
               { path: 'd/:dishId/new', element: <NewVersionPage /> },
+              { path: 'd/:dishId/compare', element: <CompareVersionsPage /> },
             ],
           },
           { path: 'u/:username', element: <ProfilePage /> },

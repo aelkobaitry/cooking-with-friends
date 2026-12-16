@@ -3,6 +3,14 @@
  * placed in its category's ranked list by binary search: each answer halves
  * the part of the list it can still go in. Kept free of React so it can be
  * tested on its own.
+ *
+ * A new version of a dish is placed in the same list, which holds the dish's
+ * other versions beside your other dishes. The versions are asked about
+ * first (a binary search among them), so a new version is always compared
+ * with another version directly; then the search goes on among the dishes
+ * between the two versions it landed between. Searching the versions on
+ * their own first can take a few more questions than one search over the
+ * whole list would (see questionsLeft).
  */
 
 /** A dish your new one can be compared with: another of your dishes in the category. */
@@ -16,6 +24,11 @@ export interface Opponent {
   /** Its place in your list, from 1, or null for a dish that has no place yet. */
   rank: number | null
   thumbPath: string | null
+  /**
+   * Set for another version of the dish being ranked: its version number.
+   * Versions are asked about before other dishes.
+   */
+  version?: number
 }
 
 export type Choice = 'new' | 'other' | 'tie'
@@ -46,25 +59,47 @@ export function startComparing(opponents: Opponent[]): Comparing {
   return { candidates, lo: 0, hi: candidates.length, answers: [], asked: 0 }
 }
 
-function middle(state: Comparing) {
+/** Where the dish's other versions are in the part of the list still open. */
+function versionsOpen(state: Comparing): number[] {
+  const found: number[] = []
+  for (let i = state.lo; i < state.hi; i++) {
+    if (state.candidates[i].version !== undefined) found.push(i)
+  }
+  return found
+}
+
+/** The one to ask about next: the middle version while any is open, else the middle dish. */
+function pivot(state: Comparing): number {
+  const versions = versionsOpen(state)
+  if (versions.length > 0) return versions[Math.floor(versions.length / 2)]
   return Math.floor((state.lo + state.hi) / 2)
 }
 
 /** The dish to ask about next, or null when the new dish's place is found. */
 export function nextOpponent(state: Comparing): Opponent | null {
-  return state.lo < state.hi ? state.candidates[middle(state)] : null
+  return state.lo < state.hi ? state.candidates[pivot(state)] : null
+}
+
+/** Questions a binary search over n candidates takes at most. */
+function searchLength(n: number) {
+  return n > 0 ? Math.ceil(Math.log2(n + 1)) : 0
 }
 
 /** How many more questions it can take at most, before any "too close to call". */
 export function questionsLeft(state: Comparing): number {
-  const open = state.hi - state.lo
-  return open > 0 ? Math.ceil(Math.log2(open + 1)) : 0
+  const versions = versionsOpen(state)
+  if (versions.length === 0) return searchLength(state.hi - state.lo)
+  // First among the versions, then among the dishes in the widest gap between two of them.
+  const edges = [state.lo - 1, ...versions, state.hi]
+  let widest = 0
+  for (let i = 1; i < edges.length; i++) widest = Math.max(widest, edges[i] - edges[i - 1] - 1)
+  return searchLength(versions.length) + searchLength(widest)
 }
 
 export function answer(state: Comparing, choice: Choice): Comparing {
   const opponent = nextOpponent(state)
   if (!opponent) return state
-  const mid = middle(state)
+  const mid = pivot(state)
   const asked = state.asked + 1
   if (choice === 'tie') {
     // No answer is saved for a tie: the dish is dropped from this round and the

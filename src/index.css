@@ -1776,16 +1776,36 @@ a.versions-card:hover {
 
 .versions-marker {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   width: 28px;
   height: 28px;
   border: 2px solid #c9b8a6;
   border-radius: 14px;
   background: var(--card);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .versions-marker-best {
   border-color: var(--herb);
   background: var(--herb);
+  color: #fff;
+}
+
+/* What happened when you compared two versions. */
+.versions-note {
+  display: block;
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--herb-tint);
+  color: #24543a;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .versions-card-item {
@@ -1915,6 +1935,21 @@ a.versions-card:hover {
 
 .versions-actions {
   display: flex;
-  flex-direction: column;
+  gap: 10px;
   padding: 4px 0 16px;
+}
+
+.versions-actions > .button {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+/* The pick step of comparing two versions. */
+.compare-intro {
+  margin-top: -6px;
+}
+
+.compare-repick {
+  align-self: center;
 }

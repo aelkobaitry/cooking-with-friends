@@ -81,6 +81,30 @@ describe('comparisons', () => {
     expect(rows).toEqual([{ better_variation_id: a }])
   })
 
+  it("takes the app's save for two versions of one dish, filling in the category", async () => {
+    // Comparing two versions (T-27) sends the pair with no owner or category,
+    // the later-picked version second, as data.ts saveComparisons does.
+    const first = await addVariation(ada, 'desserts')
+    const second = await addVariation(ada, 'desserts', await dishOf(first))
+    const rows = await db.as('authenticated', ada, async (q) => {
+      await q.query(
+        `insert into public.comparisons (variation_a_id, variation_b_id, better_variation_id)
+          values ($1, $2, $3)
+          on conflict (owner_id, variation_a_id, variation_b_id) do update
+          set variation_a_id = excluded.variation_a_id, variation_b_id = excluded.variation_b_id,
+              better_variation_id = excluded.better_variation_id`,
+        [second, first, second],
+      )
+      return (
+        await q.query(
+          'select owner_id, category, better_variation_id from public.comparisons where $1 in (variation_a_id, variation_b_id)',
+          [first],
+        )
+      ).rows
+    })
+    expect(rows).toEqual([{ owner_id: ada, category: 'desserts', better_variation_id: second }])
+  })
+
   it('keeps one answer per pair, and answering again replaces it', async () => {
     const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
     const rows = await db.as('authenticated', ada, async (q) => {

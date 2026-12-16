@@ -48,21 +48,19 @@ function setup(
   return { ...result, data, state }
 }
 
-function items() {
-  return within(screen.getByRole('list', { name: 'Versions, newest first' })).getAllByRole(
-    'article',
-  )
+function items(name: string | RegExp = /^Versions, /) {
+  return within(screen.getByRole('list', { name })).getAllByRole('article')
 }
 
 describe('a dish’s versions', () => {
-  it('shows every version to anyone, newest first, with its date, score and changes', async () => {
+  it('shows every version to anyone, ranked, with its date, score and changes', async () => {
     setup('/d/chili', { signedIn: false, histories: [chili] })
     expect(await screen.findByRole('heading', { name: 'Chili versions', level: 1 })).toBeVisible()
     await waitFor(() => expect(document.title).toBe('Chili versions · Cooking with Friends'))
-    expect(screen.getByText('Mains · 3 versions, newest first')).toBeInTheDocument()
+    expect(screen.getByText('Mains · 3 versions, ranked against each other')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Theo Park' })).toHaveAttribute('href', '/u/theo')
 
-    const [newest, middle, oldest] = items()
+    const [newest, middle, oldest] = items('Versions, best first')
     expect(newest).toHaveAccessibleName('Version 3')
     expect(within(newest).getByRole('link', { name: 'Version 3' })).toHaveAttribute(
       'href',
@@ -71,7 +69,7 @@ describe('a dish’s versions', () => {
     expect(newest).toHaveTextContent('Dec 13 · Latest · Best so far')
     expect(within(newest).getByText('8.9')).toHaveTextContent('Score 8.9')
     expect(newest).toHaveTextContent('What changed: Extra chipotle and short rib')
-    const changes = within(newest).getByRole('list', { name: 'Ingredient changes' })
+    const changes = within(newest).getByRole('list', { name: 'Changes since version 2' })
     expect(
       within(changes)
         .getAllByRole('listitem')
@@ -85,25 +83,67 @@ describe('a dish’s versions', () => {
 
     expect(middle).toHaveTextContent('Nov 22')
     expect(middle).not.toHaveTextContent('Best so far')
-    expect(within(middle).getByRole('list', { name: 'Ingredient changes' })).toHaveTextContent(
+    expect(within(middle).getByRole('list', { name: 'Changes since version 1' })).toHaveTextContent(
       '+ Added: Dark beer− Removed: Kidney beans',
     )
 
     expect(oldest).toHaveTextContent('Oct 30 · The original')
     expect(within(oldest).queryByRole('list')).not.toBeInTheDocument()
+    // Each version's place among them, beside it.
+    expect(newest.parentElement).toHaveTextContent(/^#1/)
+    // The place is read out with the version, as the marker beside it is hidden.
+    expect(newest).toHaveTextContent(/^Number 1\. /)
+    expect(middle.parentElement).toHaveTextContent(/^#2/)
+    expect(oldest.parentElement).toHaveTextContent(/^#3/)
 
     // The best version and how far it came.
     const best = screen.getByText('Best version').closest('div')!
     expect(best).toHaveTextContent('Version 3')
     expect(screen.getByText('Since version 1').closest('div')).toHaveTextContent('+2.1 points')
 
-    // Only the cook adds versions.
+    // Only the cook adds and compares versions.
     expect(screen.queryByRole('link', { name: 'Cook a new version' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Compare two versions' })).not.toBeInTheDocument()
     // Opened directly: back goes to the newest version's post.
     expect(screen.getByRole('link', { name: 'Back to the dish' })).toHaveAttribute(
       'href',
       '/p/post-3',
     )
+  })
+
+  it('ranks scored versions best first, then the unranked ones newest first', async () => {
+    const mixed = fakeHistory({
+      owner: theo,
+      versions: [
+        fakeVersion({ version: 1, score: 8 }),
+        fakeVersion({ version: 2, score: 9 }),
+        fakeVersion({ version: 3 }),
+        fakeVersion({ version: 4, score: 7 }),
+        fakeVersion({ version: 5 }),
+      ],
+    })
+    setup('/d/dish-1', { histories: [mixed] })
+    const shown = await waitFor(() => items('Versions, best first'))
+    expect(shown.map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Version 2',
+      'Version 1',
+      'Version 4',
+      'Version 5',
+      'Version 3',
+    ])
+    expect(
+      shown.map((item) => item.parentElement!.querySelector('.versions-marker')!.textContent),
+    ).toEqual(['#1', '#2', '#3', '', ''])
+    expect(shown[0]).toHaveTextContent('Best so far')
+    expect(shown[3]).toHaveTextContent('Latest')
+    expect(screen.getByText('Mains · 5 versions, ranked against each other')).toBeInTheDocument()
+  })
+
+  it('lets the cook compare two versions', async () => {
+    const user = userEvent.setup()
+    const { router } = setup('/d/chili', { histories: [{ ...chili, owner: fakeProfile() }] })
+    await user.click(await screen.findByRole('link', { name: 'Compare two versions' }))
+    expect(router.state.location.pathname).toBe('/d/chili/compare')
   })
 
   it('says which versions aren’t ranked yet, and keeps long change lists short', async () => {
@@ -115,7 +155,7 @@ describe('a dish’s versions', () => {
       ],
     })
     setup('/d/dish-1', { histories: [many] })
-    const [newest] = await waitFor(items)
+    const [newest] = await waitFor(() => items('Versions, newest first'))
     expect(newest).toHaveTextContent('Not ranked yet')
     expect(screen.queryByRole('link', { name: /Rank it/ })).not.toBeInTheDocument()
     const chips = within(newest).getAllByRole('listitem')
@@ -144,15 +184,18 @@ describe('a dish’s versions', () => {
       'href',
       '/p/post-2/rank',
     )
-    expect(data.dishCount).toHaveBeenCalledWith(MY_ID, 'mains')
-    // Only one version is scored: no best version or change to show yet.
+    // Another version to rank it against: no need to count dishes.
+    expect(data.dishCount).not.toHaveBeenCalled()
+    // Only one version is scored: no best version or change to show yet, and
+    // no order but newest first.
+    expect(screen.getByText('Mains · 2 versions, newest first')).toBeInTheDocument()
     expect(screen.queryByText('Best version')).not.toBeInTheDocument()
     expect(screen.queryByText('Since version 1')).not.toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Cook a new version' }))
     expect(router.state.location.pathname).toBe('/d/dish-1/new')
   })
 
-  it('doesn’t offer to rank a version of your only dish in its category', async () => {
+  it('offers to rank a new version of your only dish here against the other versions', async () => {
     const mine = fakeHistory({
       versions: [fakeVersion({ version: 1, score: 5 }), fakeVersion({ version: 2 })],
     })
@@ -162,24 +205,51 @@ describe('a dish’s versions', () => {
         [MY_ID]: [fakeDish({ id: 'dish-1' }), fakeDish({ id: 'pie', category: 'desserts' })],
       },
     })
-    const [newest] = await waitFor(items)
-    // Let the count arrive before checking.
+    expect(await screen.findByRole('link', { name: 'Rank it: Chili, version 2' })).toHaveAttribute(
+      'href',
+      '/p/post-2/rank',
+    )
+    expect(data.dishCount).not.toHaveBeenCalled()
+  })
+
+  it('doesn’t offer to rank the one version of your only dish here', async () => {
+    const mine = fakeHistory({ versions: [fakeVersion({ version: 1 })] })
+    const { data } = setup('/d/dish-1', {
+      histories: [mine],
+      dishes: {
+        [MY_ID]: [fakeDish({ id: 'dish-1' }), fakeDish({ id: 'pie', category: 'desserts' })],
+      },
+    })
+    let count: (value: number) => void = () => {}
+    data.dishCount.mockImplementation(() => new Promise((resolve) => (count = resolve)))
+    const [only] = await waitFor(items)
+    // Nothing shows in its place while the count loads, so it doesn't flicker.
     await waitFor(() => expect(data.dishCount).toHaveBeenCalledWith(MY_ID, 'mains'))
-    await act(() => data.dishCount.mock.results[0].value)
-    expect(newest).toHaveTextContent('Not ranked yet')
+    expect(only).not.toHaveTextContent('Not ranked yet')
+    expect(screen.queryByRole('link', { name: /Rank it/ })).not.toBeInTheDocument()
+    await act(async () => count(1))
+    expect(only).toHaveTextContent('Not ranked yet')
     expect(screen.queryByRole('link', { name: /Rank it/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Cook a new version' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Compare two versions' })).not.toBeInTheDocument()
+  })
+
+  it('offers to rank the one version of a dish once there’s another dish here', async () => {
+    const mine = fakeHistory({ versions: [fakeVersion({ version: 1 })] })
+    setup('/d/dish-1', {
+      histories: [mine],
+      dishes: { [MY_ID]: [fakeDish({ id: 'dish-1' }), fakeDish({ id: 'ragu' })] },
+    })
+    expect(await screen.findByRole('link', { name: 'Rank it: Chili, version 1' })).toBeVisible()
   })
 
   it('still offers to rank when your dishes can’t be counted', async () => {
-    const mine = fakeHistory({
-      versions: [fakeVersion({ version: 1, score: 5 }), fakeVersion({ version: 2 })],
-    })
+    const mine = fakeHistory({ versions: [fakeVersion({ version: 1 })] })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { data } = fakeData({ profiles: [fakeProfile()], histories: [mine] })
     data.dishCount.mockRejectedValue(new Error('offline'))
     renderApp('/d/dish-1', fakeAuth(fakeSession()).backend, data)
-    expect(await screen.findByRole('link', { name: 'Rank it: Chili, version 2' })).toBeVisible()
+    expect(await screen.findByRole('link', { name: 'Rank it: Chili, version 1' })).toBeVisible()
   })
 
   it('doesn’t count dishes for someone else’s dish', async () => {
