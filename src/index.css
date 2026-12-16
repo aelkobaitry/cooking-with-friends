@@ -341,6 +341,10 @@ button {
   color: var(--muted);
 }
 
+.field-status:empty {
+  margin-top: -6px;
+}
+
 .field-error,
 .form-error {
   margin: 0;

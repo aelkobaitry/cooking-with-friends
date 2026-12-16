@@ -15,6 +15,7 @@ import {
   USERNAME_RULE,
   usernameProblem,
 } from '../lib/sign-up-rules'
+import { USERNAME_TAKEN, useUsernameCheck, usernameStatusText } from '../lib/username-check'
 
 const TITLE_SUFFIX = ' · Cooking with Friends'
 
@@ -612,6 +613,8 @@ function EditProfileForm({
   const [errors, setErrors] = useState<EditErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const isTaken = useCallback((name: string) => data.isUsernameTaken(name, userId), [data, userId])
+  const usernameCheck = useUsernameCheck(username, isTaken, profile?.username)
 
   useEffect(() => {
     if (!preview) return
@@ -655,6 +658,7 @@ function EditProfileForm({
     const found: EditErrors = {}
     const usernameError = usernameProblem(username)
     if (usernameError) found.username = usernameError
+    else if (usernameCheck.status === 'taken') found.username = USERNAME_TAKEN
     const bioError = bioProblem(bio)
     if (bioError) found.bio = bioError
     if (errors.avatar) found.avatar = errors.avatar
@@ -677,9 +681,13 @@ function EditProfileForm({
           return
         }
       }
-      if (username !== profile?.username && (await data.isUsernameTaken(username, userId))) {
-        showErrors({ username: 'That username is taken. Try another.' })
-        return
+      if (username !== profile?.username) {
+        const taken = await data.isUsernameTaken(username, userId)
+        usernameCheck.record(username, taken)
+        if (taken === true) {
+          showErrors({ username: USERNAME_TAKEN })
+          return
+        }
       }
       const saved = await data.saveProfile(userId, { username, bio: bio.trim() })
       if (saved.error) {
@@ -742,8 +750,12 @@ function EditProfileForm({
           spellCheck={false}
           maxLength={30}
           value={username}
-          error={errors.username}
-          onChange={(e) => setUsername(e.target.value.toLowerCase().trim())}
+          error={errors.username ?? (usernameCheck.status === 'taken' ? USERNAME_TAKEN : undefined)}
+          status={usernameStatusText(usernameCheck.status, username)}
+          onChange={(e) => {
+            setUsername(e.target.value.toLowerCase().trim())
+            setErrors((current) => ({ ...current, username: undefined }))
+          }}
         />
         <TextAreaField
           label="Bio"

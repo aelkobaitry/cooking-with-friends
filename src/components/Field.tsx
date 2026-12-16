@@ -4,6 +4,8 @@ interface FieldProps {
   label: string
   hint?: ReactNode
   error?: string
+  // Announced politely as it changes; pass '' to keep the live region ready.
+  status?: ReactNode
 }
 
 function useFieldIds(hint: ReactNode, error: string | undefined) {
@@ -22,6 +24,7 @@ function FieldShell({
   label,
   hint,
   error,
+  status,
   ids,
   children,
 }: FieldProps & { ids: ReturnType<typeof useFieldIds>; children: ReactNode }) {
@@ -32,6 +35,11 @@ function FieldShell({
       {error && (
         <p className="field-error" id={ids.errorId}>
           {error}
+        </p>
+      )}
+      {status !== undefined && (
+        <p className="hint field-status" aria-live="polite">
+          {status}
         </p>
       )}
       {hint && (
@@ -47,11 +55,12 @@ export function Field({
   label,
   hint,
   error,
+  status,
   ...input
 }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
   const ids = useFieldIds(hint, error)
   return (
-    <FieldShell label={label} hint={hint} error={error} ids={ids}>
+    <FieldShell label={label} hint={hint} error={error} status={status} ids={ids}>
       <input {...input} {...ids.control} className="input" />
     </FieldShell>
   )

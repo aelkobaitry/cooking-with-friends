@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
 import { checkSignUp } from '../lib/sign-up-rules'
 
@@ -501,6 +501,175 @@ describe('signing up', () => {
     await fillSignUp(user)
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries.')
+  })
+})
+
+describe('checking a username as it’s typed', () => {
+  it('says a free username is available once it’s typed, checking only the latest', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    renderApp('/sign-up', backend)
+    const username = await screen.findByLabelText('Username')
+    await user.type(username, 'Adam')
+    expect(screen.getByText('Checking…')).toHaveAttribute('aria-live', 'polite')
+    expect(await screen.findByText('adam is available')).toHaveAttribute('aria-live', 'polite')
+    expect(backend.isUsernameTaken.mock.calls).toEqual([['adam']])
+    expect(username).toHaveFocus()
+  })
+
+  it('doesn’t check a username that breaks the rules', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    renderApp('/sign-up', backend)
+    await user.type(await screen.findByLabelText('Username'), 'ab')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(backend.isUsernameTaken).not.toHaveBeenCalled()
+    expect(screen.queryByText('Checking…')).not.toBeInTheDocument()
+  })
+
+  it('says a taken username on the field, and won’t sign up until it’s changed', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    backend.isUsernameTaken.mockImplementation(async (name) => name === 'ada')
+    renderApp('/sign-up', backend)
+    const username = await screen.findByLabelText('Username')
+    await user.type(username, 'ada')
+    await waitFor(() => expect(username).toHaveAccessibleDescription(/is taken/))
+    expect(username).toHaveAttribute('aria-invalid', 'true')
+    await fillSignUp(user, { username: '' })
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(username).toHaveFocus()
+    expect(backend.signUp).not.toHaveBeenCalled()
+
+    await user.type(username, 'm')
+    expect(await screen.findByText('adam is available')).toBeInTheDocument()
+    expect(username).not.toHaveAccessibleDescription(/is taken/)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await screen.findByRole('heading', { name: 'Check your email', level: 1 })
+    expect(backend.signUp).toHaveBeenCalledWith(expect.objectContaining({ username: 'adam' }))
+    expect(backend.isUsernameTaken).toHaveBeenLastCalledWith('adam')
+  })
+
+  it('ignores an answer about a username that has since changed', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    let answerAda: (taken: boolean) => void = () => {}
+    backend.isUsernameTaken.mockImplementation((name) =>
+      name === 'ada' ? new Promise((resolve) => (answerAda = resolve)) : Promise.resolve(false),
+    )
+    renderApp('/sign-up', backend)
+    const username = await screen.findByLabelText('Username')
+    await user.type(username, 'ada')
+    await waitFor(() => expect(backend.isUsernameTaken).toHaveBeenCalledWith('ada'))
+    await user.type(username, 'm')
+    answerAda(true)
+    expect(await screen.findByText('adam is available')).toBeInTheDocument()
+    expect(username).not.toHaveAccessibleDescription(/is taken/)
+  })
+
+  it('says when it couldn’t check, and leaves the decision to the check on submit', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    backend.isUsernameTaken.mockResolvedValueOnce(null).mockResolvedValueOnce(true)
+    renderApp('/sign-up', backend)
+    await screen.findByLabelText('Username')
+    await fillSignUp(user)
+    expect(await screen.findByText('Couldn’t check that username. Try again.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Username')).toHaveAccessibleDescription(/is taken/),
+    )
+    expect(backend.isUsernameTaken).toHaveBeenCalledTimes(2)
+    expect(backend.signUp).not.toHaveBeenCalled()
+  })
+
+  it('signs up when neither check could run, since the database keeps usernames unique', async () => {
+    const user = userEvent.setup()
+    const { backend } = fakeAuth()
+    backend.isUsernameTaken.mockResolvedValue(null)
+    renderApp('/sign-up', backend)
+    await screen.findByLabelText('Username')
+    await fillSignUp(user)
+    await screen.findByText('Couldn’t check that username. Try again.')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await screen.findByRole('heading', { name: 'Check your email', level: 1 })
+    expect(backend.signUp).toHaveBeenCalled()
+  })
+})
+
+describe('after signing up', () => {
+  async function signUp(backend: ReturnType<typeof fakeAuth>['backend']) {
+    const user = userEvent.setup()
+    renderApp('/sign-up', backend)
+    await screen.findByLabelText('Username')
+    await fillSignUp(user)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await screen.findByRole('heading', { name: 'Check your email', level: 1 })
+    return user
+  }
+
+  it('says when someone took the username just before them', async () => {
+    const { backend } = fakeAuth()
+    backend.signUp.mockResolvedValueOnce({
+      error: null,
+      needsConfirmation: true,
+      renamedTo: 'user_abc',
+    })
+    await signUp(backend)
+    expect(screen.getByText(/Someone took/)).toHaveTextContent(
+      'Someone took ada just before you, so your username is user_abc for now.',
+    )
+  })
+
+  it('sends the email again, once a minute, with a countdown', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const { backend } = fakeAuth()
+      const user = await signUp(backend)
+      expect(screen.queryByText(/Someone took/)).not.toBeInTheDocument()
+      const resend = screen.getByRole('button', { name: 'Send again in 60s' })
+      expect(resend).toHaveAttribute('aria-disabled', 'true')
+      await user.click(resend)
+      expect(backend.resendConfirmation).not.toHaveBeenCalled()
+
+      vi.setSystemTime(Date.now() + 18_000)
+      await screen.findByRole('button', { name: 'Send again in 42s' }, { timeout: 2000 })
+      vi.setSystemTime(Date.now() + 42_000)
+      await screen.findByRole('button', { name: 'Send the email again' }, { timeout: 2000 })
+      expect(resend).not.toHaveAttribute('aria-disabled')
+      await user.click(resend)
+      expect(backend.resendConfirmation).toHaveBeenCalledWith('ada@example.com')
+      expect(await screen.findByRole('status')).toHaveTextContent('Sent again. Check your inbox.')
+      expect(resend).toHaveAccessibleName('Send again in 60s')
+      expect(resend).toHaveFocus()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says why sending again failed, and lets them try again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const { backend } = fakeAuth()
+      backend.resendConfirmation.mockResolvedValueOnce({
+        error: 'Too many tries. Wait a minute and try again.',
+      })
+      const user = await signUp(backend)
+      vi.setSystemTime(Date.now() + 60_000)
+      const resend = await screen.findByRole(
+        'button',
+        { name: 'Send the email again' },
+        { timeout: 2000 },
+      )
+      await user.click(resend)
+      expect(await screen.findByRole('status')).toHaveTextContent('Too many tries.')
+      expect(resend).toHaveAccessibleName('Send the email again')
+      await user.click(resend)
+      expect(await screen.findByRole('status')).toHaveTextContent('Sent again.')
+      expect(backend.resendConfirmation).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

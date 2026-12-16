@@ -46,6 +46,10 @@ function fakeClient() {
       data: { user: {} },
       error: null,
     })),
+    resend: vi.fn<(credentials: unknown) => Promise<Result>>(async () => ({
+      data: { user: null, session: null },
+      error: null,
+    })),
   }
   const client = { auth, from } as unknown as SupabaseClient
   return { client, auth, from, select, eq, maybeSingle, unsubscribe }
@@ -351,7 +355,7 @@ describe('supabaseAuthBackend', () => {
     expect((await backend.signOut()).error).toMatch(/Try again/)
   })
 
-  it('checks whether a username is taken, and lets sign-up go ahead if the check fails', async () => {
+  it('checks whether a username is taken, and says when it couldn’t check', async () => {
     const { client, from, select, eq, maybeSingle } = fakeClient()
     const backend = supabaseAuthBackend(client)
     expect(await backend.isUsernameTaken('ada')).toBe(false)
@@ -361,7 +365,63 @@ describe('supabaseAuthBackend', () => {
     maybeSingle.mockResolvedValueOnce({ data: { id: 'x' }, error: null })
     expect(await backend.isUsernameTaken('ada')).toBe(true)
     maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'offline' } })
-    expect(await backend.isUsernameTaken('ada')).toBe(false)
+    expect(await backend.isUsernameTaken('ada')).toBeNull()
+  })
+
+  it('says when sign-up gave the profile a different username than the one chosen', async () => {
+    const { client, auth, select, eq, maybeSingle } = fakeClient()
+    const input = { email: 'ada@example.com', password: 'bakes4ever', username: 'ada' }
+    auth.signUp.mockResolvedValue({ data: { session: null, user: { id: 'new-id' } }, error: null })
+    const backend = supabaseAuthBackend(client)
+
+    maybeSingle.mockResolvedValueOnce({ data: { username: 'user_abc' }, error: null })
+    expect(await backend.signUp(input)).toEqual({
+      error: null,
+      needsConfirmation: true,
+      renamedTo: 'user_abc',
+    })
+    expect(select).toHaveBeenCalledWith('username')
+    expect(eq).toHaveBeenCalledWith('id', 'new-id')
+
+    maybeSingle.mockResolvedValueOnce({ data: { username: 'ada' }, error: null })
+    expect(await backend.signUp(input)).toEqual({ error: null, needsConfirmation: true })
+    maybeSingle.mockResolvedValueOnce({ data: null, error: null })
+    expect(await backend.signUp(input)).toEqual({ error: null, needsConfirmation: true })
+    maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'offline' } })
+    expect(await backend.signUp(input)).toEqual({ error: null, needsConfirmation: true })
+  })
+
+  it('sends the confirmation email again, back to the same place as sign-up', async () => {
+    const { client, auth } = fakeClient()
+    expect(await supabaseAuthBackend(client).resendConfirmation('ada@example.com')).toEqual({
+      error: null,
+    })
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: 'ada@example.com',
+      options: { emailRedirectTo: `${window.location.origin}/` },
+    })
+  })
+
+  it.each([
+    { code: 'over_email_send_rate_limit', status: 429, expected: /Wait a minute/ },
+    { code: 'over_request_rate_limit', status: 429, expected: /Wait a minute/ },
+    { code: undefined, status: 0, expected: /Check your connection/ },
+  ])('explains a failed resend ($code $status)', async ({ code, status, expected }) => {
+    const { client, auth } = fakeClient()
+    auth.resend.mockResolvedValueOnce({ data: {}, error: { code, status, message: 'x' } })
+    const { error } = await supabaseAuthBackend(client).resendConfirmation('ada@example.com')
+    expect(error).toMatch(expected)
+  })
+
+  it.each([
+    { code: 'user_not_found', status: 404 },
+    { code: 'email_exists', status: 422 },
+  ])('answers $code as sent, like the check-email screen does', async ({ code, status }) => {
+    const { client, auth } = fakeClient()
+    auth.resend.mockResolvedValueOnce({ data: {}, error: { code, status, message: 'x' } })
+    const { error } = await supabaseAuthBackend(client).resendConfirmation('ada@example.com')
+    expect(error).toBeNull()
   })
 })
 

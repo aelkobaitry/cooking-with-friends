@@ -218,10 +218,13 @@ describe('supabaseData', () => {
   })
 
   it('checks whether someone else has a username', async () => {
-    const { client, queries } = fakeClient({ profiles: [{ data: { id: 'x' } }, { data: null }] })
+    const { client, queries } = fakeClient({
+      profiles: [{ data: { id: 'x' } }, { data: null }, { error: { message: 'offline' } }],
+    })
     const data = supabaseData(client)
     expect(await data.isUsernameTaken('jess', ID)).toBe(true)
     expect(await data.isUsernameTaken('ada', ID)).toBe(false)
+    expect(await data.isUsernameTaken('ada', ID)).toBeNull()
     expect(queries[0].calls).toContainEqual(['neq', ['id', ID]])
   })
 

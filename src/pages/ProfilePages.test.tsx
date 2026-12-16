@@ -339,6 +339,29 @@ describe('editing your profile', () => {
     expect(data.saveProfile).not.toHaveBeenCalled()
   })
 
+  it('checks a new username as it’s typed, but not their own', async () => {
+    const user = userEvent.setup()
+    const { data } = setup('/profile/edit')
+    const username = await screen.findByLabelText('Username')
+    await user.clear(username)
+    await user.type(username, 'jess')
+    await waitFor(() => expect(username).toHaveAccessibleDescription(/is taken/))
+    expect(data.isUsernameTaken).toHaveBeenCalledWith('jess', MY_ID)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(username).toHaveFocus()
+    expect(data.saveProfile).not.toHaveBeenCalled()
+
+    await user.clear(username)
+    await user.type(username, 'jessie')
+    expect(await screen.findByText('jessie is available')).toBeInTheDocument()
+    await user.clear(username)
+    await user.type(username, 'ada')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(data.isUsernameTaken).not.toHaveBeenCalledWith('ada', MY_ID)
+    expect(screen.queryByText(/ada is available|Checking/)).not.toBeInTheDocument()
+    expect(username).not.toHaveAccessibleDescription(/is taken/)
+  })
+
   it('checks the fields before saving', async () => {
     const user = userEvent.setup()
     const { data } = setup('/profile/edit')
