@@ -22,7 +22,7 @@ import { ScoreEditor } from './ScoreEditor'
 interface Loaded {
   post: PostDetail
   dishes: RankedDish[]
-  /** The dish's versions, oldest first; empty for a dish with one version. */
+  /** Oldest first; empty when the dish has only one version. */
   versions: DishVersion[]
 }
 
@@ -36,11 +36,6 @@ async function loadPostAndDishes(data: DataBackend, postId: string): Promise<Loa
   return { post, dishes, versions: history?.versions ?? [] }
 }
 
-/**
- * Ranking a dish you posted, at /p/:postId/rank: "which was better?" against
- * your other dishes in the same category, and for a new version against the
- * dish's other versions too, then where it landed.
- */
 export function RankPage() {
   const { postId = '' } = useParams()
   const data = useData()
@@ -88,15 +83,9 @@ export function RankPage() {
   return <Ranker key={post.id} post={post} dishes={dishes} versions={versions} data={data} />
 }
 
-/**
- * Your other ranked dishes in the post's category, best first, numbered as on
- * your profile, and the dish's other ranked versions (asked about first, see
- * compare.ts). If none has a place yet, the dish's newest other version, or
- * else the unplaced dish cooked most recently.
- */
 function opponentsFor(post: PostDetail, dishes: RankedDish[], versions: DishVersion[]): Opponent[] {
   const { ranked, unranked } = rankDishes(dishes, post.dish.category)
-  // The dish's best version stands for it in your list, so it shows the dish's place.
+  // A dish is ranked by its best version, so this is the dish's place, not this version's.
   const place = ranked.findIndex((dish) => dish.id === post.dish.id)
   const versionOf = (version: DishVersion): Opponent => ({
     dishId: post.dish.id,
@@ -127,9 +116,8 @@ function opponentsFor(post: PostDetail, dishes: RankedDish[], versions: DishVers
   )
   const scoredVersions = otherVersions.filter((version) => version.score !== null).map(versionOf)
   if (scored.length + scoredVersions.length > 0) return [...scored, ...scoredVersions]
-  // Nothing else here has a place yet: a dish or version only gets one once
-  // it has been compared. One answer places both, so ask about the dish's
-  // newest other version, or else the dish cooked most recently.
+  // Nothing gets a place until it's compared, and one answer places both sides, so ask
+  // about the dish's newest other version, or else the most recently cooked dish.
   const newestVersion = otherVersions.at(-1)
   if (newestVersion) return [versionOf(newestVersion)]
   const latest = unranked
@@ -170,22 +158,21 @@ function Ranker({
   const [opponents, setOpponents] = useState(() => opponentsFor(post, dishes, versions))
   const [saving, setSaving] = useState<Saving>({ status: 'asking' })
   const [scoreSaving, setScoreSaving] = useState(false)
-  // A redo starts a fresh round; nothing is saved until it's finished.
+  // Bumped by a redo for a fresh round; nothing is saved until a round finishes.
   const [round, setRound] = useState(0)
   const busy = useRef(false)
-  // The dishes answered about in this visit's last saved round. A redo replaces them.
+  // The last saved round's opponents, so a redo replaces those answers instead of adding.
   const savedRound = useRef<string[]>([])
 
-  // Runs once per finished round, from the last answer (an event), never
-  // from rendering, so nothing is saved twice.
+  // Called from the last answer (an event), never from render, so a round is saved once.
   const finish = useCallback(
     async (answers: Answer[]) => {
       if (busy.current) return
       busy.current = true
       setSaving({ status: 'saving' })
       try {
-        // A redo with only "too close to call" keeps the earlier round's
-        // answers, since the score it gave stays too.
+        // A redo with only "too close to call" keeps the earlier answers, since the score
+        // they gave stays too.
         const replacing = answers.length === 0 ? [] : savedRound.current
         const saved = await data.saveComparisons(post.variationId, answers, replacing)
         if (saved.error) throw new Error(saved.error)
@@ -204,8 +191,8 @@ function Ranker({
     [data, post],
   )
 
-  // With nothing to compare against there are no questions: save straight away.
-  // StrictMode runs this twice; the ref (and busy) keep it to one save.
+  // No opponents means no questions, so save at once. StrictMode runs this twice; the ref
+  // (and busy) keep it to one save.
   const started = useRef(false)
   useEffect(() => {
     if (started.current || opponents.length > 0) return
@@ -314,7 +301,7 @@ function Questions({
   opponents: Opponent[]
   data: DataBackend
   onFinish: (answers: Answer[]) => void
-  /** On a redo the button pressed is gone, so focus moves to the question. */
+  /** On a redo the pressed button is gone, so focus moves to the question. */
   focusQuestion: boolean
 }) {
   const [state, setState] = useState(() => startComparing(opponents))
@@ -410,28 +397,24 @@ function Result({
 }: {
   post: PostDetail
   dishes: RankedDish[]
-  /** The dish's versions, oldest first; empty for a dish with one version. */
+  /** Oldest first; empty when the dish has only one version. */
   versions: DishVersion[]
   data: DataBackend
   onRedo: (() => void) | null
-  /** Reloads the dish and your list after you set the score yourself. */
   onScoreSaved: () => Promise<void>
   onScoreSavingChange: (saving: boolean) => void
-  /** A score is being saved: a redo now would be undone when it finishes. */
+  /** A redo now would be undone when the score save in progress finishes. */
   redoHeld: boolean
 }) {
   const category = post.dish.categoryName.toLowerCase()
   const { ranked } = rankDishes(dishes, post.dish.category)
-  // The dish's place in your list: where its best version landed.
   const index = ranked.findIndex((dish) => dish.id === post.dish.id)
   const placed = post.score !== null && index >= 0
-  // A version that scored below the dish's best version: the dish's place
-  // isn't this version's, so say how it did against the best one.
+  // When this isn't the best version, the dish's place is the best one's, so compare with it.
   const best =
     post.bestVariationId !== null && post.bestVariationId !== post.variationId
       ? (versions.find((version) => version.variationId === post.bestVariationId) ?? null)
       : null
-  // The new best version: the one it beat, if another version has a score.
   const runnerUp =
     post.bestVariationId === post.variationId
       ? bestVersion(
@@ -442,7 +425,7 @@ function Result({
       : null
   const cover = post.photos[0]?.thumbPath ?? null
 
-  // The questions are gone, so move focus to the result for keyboard and screen reader users.
+  // The questions are gone, so move focus to the result.
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
 

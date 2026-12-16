@@ -12,11 +12,6 @@ import { RankPage } from './pages/RankPage'
 import { EditProfilePage, MyProfilePage, ProfilePage } from './pages/ProfilePages'
 import { VersionsPage } from './pages/VersionsPage'
 
-/**
- * Every screen in the app. Profiles, dish pages and a dish's versions are
- * public; the feed, adding a dish or a new version of one, ranking it and your
- * own profile need you to be signed in, and so does comparing two versions.
- */
 export const routes: RouteObject[] = [
   {
     element: <Root />,

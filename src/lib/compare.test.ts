@@ -12,7 +12,6 @@ function opponents(scores: number[]): Opponent[] {
   }))
 }
 
-/** Answers every question as if the new dish truly scored `truth`, and returns where it lands. */
 function place(scores: number[], truth: number) {
   let state = startComparing(opponents(scores))
   let questions = 0
@@ -80,7 +79,6 @@ describe('comparing a new dish', () => {
 })
 
 describe('comparing a new version of a dish', () => {
-  /** Other dishes scored `dishes`, and the dish's other versions scored `versions` (version 1 first). */
   function mixed(dishes: number[], versions: number[]): Opponent[] {
     return [
       ...opponents(dishes),
@@ -96,7 +94,6 @@ describe('comparing a new version of a dish', () => {
     ]
   }
 
-  /** Answers as if the new version truly scored `truth`; returns where it lands and what was asked. */
   function placeAmong(list: Opponent[], truth: number) {
     let state = startComparing(list)
     const asked: Opponent[] = []
@@ -113,7 +110,6 @@ describe('comparing a new version of a dish', () => {
     const state = startComparing(list)
     expect(state.candidates.map((o) => o.score)).toEqual([9.4, 8.1, 6, 5, 3])
     expect(nextOpponent(state)?.variationId).toBe('version-1')
-    // One version, then at most two of the three dishes above it.
     expect(questionsLeft(state)).toBe(3)
     const better = answer(state, 'new')
     expect(nextOpponent(better)?.score).toBe(8.1)
@@ -132,15 +128,12 @@ describe('comparing a new version of a dish', () => {
       const { position, asked, most } = placeAmong(list, truth)
       expect(position).toBe(scores.filter((s) => s >= truth).length)
       expect(asked.length).toBeLessThanOrEqual(most)
-      // Compared with at least one other version every time.
       expect(asked.some((o) => o.version !== undefined)).toBe(true)
     }
   })
 
   it('keeps the number of questions close to a plain search', () => {
     const list = mixed([9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4], [7.2])
-    // 13 candidates: a plain search takes 4 at most; this one 1, then 3 among
-    // the 6 dishes on either side of the version.
     expect(questionsLeft(startComparing(list))).toBe(4)
     expect(questionsLeft(startComparing(mixed([9, 8, 7, 6, 5, 4, 3], [9.9])))).toBe(1 + 3)
   })

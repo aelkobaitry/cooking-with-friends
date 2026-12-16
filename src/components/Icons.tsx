@@ -1,4 +1,4 @@
-/** Small line icons from the designs. Decorative: pair them with visible text or an aria-label. */
+// Decorative: pair each icon with visible text or an aria-label.
 
 interface IconProps {
   size?: number
@@ -56,7 +56,6 @@ export function PersonIcon({ size = 24 }: IconProps) {
   )
 }
 
-/** A branching line: versions of a dish. */
 export function VersionsIcon({ size = 20 }: IconProps) {
   return (
     <svg

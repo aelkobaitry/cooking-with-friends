@@ -1,14 +1,9 @@
 import { Link, useLocation, useNavigate } from 'react-router'
 
-/**
- * Back where you came from, or to `fallback` when the page was opened directly
- * (from a shared link, say), where going back would leave the app.
- */
 export function BackLink({ fallback }: { fallback: { to: string; label: string } }) {
   const location = useLocation()
-  // In the browser, react-router keeps its place in the history as idx. At 0 there's
-  // no page of this app behind this one (it was opened directly, or replaced the
-  // first page). Without it (as in tests), the first page has the key "default".
+  // react-router's history idx 0 means going back would leave the app. Without idx
+  // (as in tests), the first entry has the key "default".
   const idx = (window.history.state as { idx?: unknown } | null)?.idx
   const canGoBack = typeof idx === 'number' ? idx > 0 : location.key !== 'default'
   const navigate = useNavigate()

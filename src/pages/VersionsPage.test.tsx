@@ -75,7 +75,6 @@ describe('a dish’s versions', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual(['+ Added: 2 lb short rib', '+ Added: Extra chipotle', '− Removed: 1 lb ground beef'])
-    // Decorative, beside the version's name.
     expect(newest.querySelector('img')).toHaveAttribute(
       'src',
       'https://cdn.test/photos/u/post-3/a-thumb.webp',
@@ -89,22 +88,18 @@ describe('a dish’s versions', () => {
 
     expect(oldest).toHaveTextContent('Oct 30 · The original')
     expect(within(oldest).queryByRole('list')).not.toBeInTheDocument()
-    // Each version's place among them, beside it.
     expect(newest.parentElement).toHaveTextContent(/^#1/)
-    // The place is read out with the version, as the marker beside it is hidden.
+    // The #n marker is hidden from screen readers, so the name carries the place.
     expect(newest).toHaveTextContent(/^Number 1\. /)
     expect(middle.parentElement).toHaveTextContent(/^#2/)
     expect(oldest.parentElement).toHaveTextContent(/^#3/)
 
-    // The best version and how far it came.
     const best = screen.getByText('Best version').closest('div')!
     expect(best).toHaveTextContent('Version 3')
     expect(screen.getByText('Since version 1').closest('div')).toHaveTextContent('+2.1 points')
 
-    // Only the cook adds and compares versions.
     expect(screen.queryByRole('link', { name: 'Cook a new version' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Compare two versions' })).not.toBeInTheDocument()
-    // Opened directly: back goes to the newest version's post.
     expect(screen.getByRole('link', { name: 'Back to the dish' })).toHaveAttribute(
       'href',
       '/p/post-3',
@@ -167,7 +162,6 @@ describe('a dish’s versions', () => {
       '2 more',
     ])
     expect(newest).not.toHaveTextContent('What changed')
-    // Nothing scored yet: no best version to show.
     expect(screen.queryByText('Best version')).not.toBeInTheDocument()
   })
 
@@ -184,10 +178,7 @@ describe('a dish’s versions', () => {
       'href',
       '/p/post-2/rank',
     )
-    // Another version to rank it against: no need to count dishes.
     expect(data.dishCount).not.toHaveBeenCalled()
-    // Only one version is scored: no best version or change to show yet, and
-    // no order but newest first.
     expect(screen.getByText('Mains · 2 versions, newest first')).toBeInTheDocument()
     expect(screen.queryByText('Best version')).not.toBeInTheDocument()
     expect(screen.queryByText('Since version 1')).not.toBeInTheDocument()
@@ -223,7 +214,6 @@ describe('a dish’s versions', () => {
     let count: (value: number) => void = () => {}
     data.dishCount.mockImplementation(() => new Promise((resolve) => (count = resolve)))
     const [only] = await waitFor(items)
-    // Nothing shows in its place while the count loads, so it doesn't flicker.
     await waitFor(() => expect(data.dishCount).toHaveBeenCalledWith(MY_ID, 'mains'))
     expect(only).not.toHaveTextContent('Not ranked yet')
     expect(screen.queryByRole('link', { name: /Rank it/ })).not.toBeInTheDocument()

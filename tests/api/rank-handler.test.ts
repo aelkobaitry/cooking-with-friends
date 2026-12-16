@@ -51,12 +51,11 @@ describe('POST /api/rank', () => {
         { variationId: 'c', rankedScore: null },
       ],
     })
-    // a is unchanged, b is new, and c still has no place.
     expect(saved).toEqual([{ userId: 'user-1', scores: [{ variationId: 'b', rankedScore: 3.3 }] }])
   })
 
   it('writes a score that is taken away', async () => {
-    // A lone dish's two versions with old scores and no answers: one keeps 5.0.
+    // A lone dish's two versions with old scores and no answers: only one keeps 5.0.
     const { store, saved } = fakeStore({
       load: async () => ({
         variationIds: ['v1', 'v2'],
@@ -119,7 +118,6 @@ describe('POST /api/rank', () => {
       { variationId: 'v1', rankedScore: 5 },
       { variationId: 'v2', rankedScore: null },
     ])
-    // Version 1's 5.0 is unchanged, and version 2 never had a row: nothing to write.
     expect(saved).toEqual([{ userId: 'user-1', scores: [] }])
   })
 
@@ -137,7 +135,6 @@ describe('POST /api/rank', () => {
       }),
     })
     await handleRank(request({ category: 'mains' }), store)
-    // Version 2 is the dish's best now, so the dish scores 6.7.
     expect(saved).toEqual([
       {
         userId: 'user-1',

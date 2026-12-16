@@ -1,23 +1,5 @@
--- Minimal stand-ins for the parts of Supabase that our migrations rely on,
--- so they can be applied and tested on a plain Postgres database (locally and in CI).
--- This file is never applied to the real Supabase project.
---
--- It mirrors how Supabase sets up permissions, so a migration that would fail
--- there also fails here:
---   * Migrations run as `supabase_migrator`, a non-superuser stand-in for
---     Supabase's `postgres` role (bypasses RLS, owns what it creates in public).
---   * auth.* belongs to `supabase_auth_admin` and storage.* to
---     `supabase_storage_admin`, as on Supabase. Sign-ups insert into auth.users
---     as supabase_auth_admin, so sign-up triggers run with its (small) rights.
---   * New tables, sequences and functions in public are granted to anon,
---     authenticated and service_role by default, as on Supabase. Row-level
---     security is what actually protects data.
---   * The migrator may create policies on storage.objects (Supabase allows this;
---     here it inherits the storage admin role, which is broader than Supabase)
---     but must not alter the table itself: avoid ALTER TABLE storage.objects.
---   * The migrator can create schemas and trusted extensions (pgcrypto,
---     pg_trgm, ...), and there is an `extensions` schema as on Supabase.
---     Untrusted extensions would have to be pre-installed here by a superuser.
+-- Stand-ins for the parts of Supabase our migrations use, so they run on plain Postgres; never applied to Supabase.
+-- Permissions mirror Supabase's, so a migration that would fail there fails here too.
 
 do $$
 declare
@@ -33,11 +15,12 @@ end
 $$;
 
 alter role service_role bypassrls;
+-- supabase_migrator stands in for Supabase's non-superuser postgres role, which runs migrations.
 alter role supabase_migrator bypassrls;
--- Supabase lets its postgres role act on storage and auth objects in the ways below.
+-- Broader than Supabase, which only allows policies on storage.objects: never ALTER TABLE storage.objects.
 grant supabase_storage_admin to supabase_migrator with inherit true;
 
--- Supabase's postgres role can create schemas and (trusted) extensions.
+-- As on Supabase, the migrator can create schemas and trusted extensions; untrusted ones need a superuser.
 do $$
 begin
   execute format('grant create on database %I to supabase_migrator', current_database());
@@ -46,18 +29,16 @@ $$;
 create schema if not exists extensions authorization supabase_migrator;
 grant usage on schema extensions to anon, authenticated, service_role;
 
--- The schema our migrations live in.
 grant usage, create on schema public to supabase_migrator;
 grant usage on schema public to anon, authenticated, service_role, supabase_auth_admin, supabase_storage_admin;
 
+-- As on Supabase, new objects in public are granted to every API role; RLS is what protects data.
 alter default privileges for role supabase_migrator in schema public
   grant all on tables to anon, authenticated, service_role;
 alter default privileges for role supabase_migrator in schema public
   grant all on sequences to anon, authenticated, service_role;
 alter default privileges for role supabase_migrator in schema public
   grant all on functions to anon, authenticated, service_role;
-
--- auth --------------------------------------------------------------------
 
 create schema if not exists auth authorization supabase_auth_admin;
 grant usage on schema auth to anon, authenticated, service_role, supabase_migrator;
@@ -68,12 +49,13 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+-- Sign-ups insert as supabase_auth_admin, so sign-up triggers run with its small rights, as on Supabase.
 alter table auth.users owner to supabase_auth_admin;
 grant select, insert, update, delete, references, trigger on auth.users to supabase_migrator;
 grant all on auth.users to service_role;
 
--- Same definitions as Supabase: claims come from the request's JWT.
--- Tests set them with: select set_config('request.jwt.claims', '{"sub": "...", "role": "authenticated"}', true)
+-- Same definitions as Supabase. Tests set claims with:
+-- select set_config('request.jwt.claims', '{"sub": "...", "role": "authenticated"}', true)
 create or replace function auth.jwt() returns jsonb
 language sql stable as $$
   select coalesce(
@@ -103,8 +85,6 @@ alter function auth.uid() owner to supabase_auth_admin;
 alter function auth.role() owner to supabase_auth_admin;
 grant execute on function auth.jwt(), auth.uid(), auth.role()
   to anon, authenticated, service_role, supabase_migrator;
-
--- storage -----------------------------------------------------------------
 
 create schema if not exists storage authorization supabase_storage_admin;
 grant usage on schema storage to anon, authenticated, service_role, supabase_migrator;

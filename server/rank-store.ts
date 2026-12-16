@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { RankingStore } from './rank-handler.js'
 import type { VariationDish } from './ranking.js'
 
-/** Rows asked for per request (PostgREST's max_rows is 1000 by default). */
+// PostgREST's default max_rows is 1000.
 export const PAGE_SIZE = 1000
 
 interface Page<T> {
@@ -10,11 +10,8 @@ interface Page<T> {
   error: unknown
 }
 
-/**
- * Reads every row of a query, a page at a time, until a page comes back
- * empty, so a lower max_rows setting can't cut the read short. `page(from, to)`
- * must return the rows in a fixed order (order by a unique column).
- */
+// Stops only on an empty page: a server max_rows below PAGE_SIZE makes every page short.
+// `page` must order by a unique column, or rows can repeat or go missing between pages.
 export async function readAll<T>(
   page: (from: number, to: number) => PromiseLike<Page<T>>,
 ): Promise<T[]> {
@@ -34,8 +31,7 @@ interface VariationRow {
   id: string
   dish_id: string
   version: number
-  // An array of 0 or 1 rows here (the foreign key isn't the primary key, so
-  // PostgREST treats it as one-to-many); an object is handled too.
+  // PostgREST returns an array of 0 or 1 rows, as the foreign key isn't the primary key.
   variation_scores: ScoreEmbed | ScoreEmbed[] | null
 }
 
@@ -49,14 +45,8 @@ function toNumber(value: number | string | null): number | null {
   return value === null ? null : Number(value)
 }
 
-/**
- * The ranking store backed by Supabase, using the secret (service role) key so
- * it can write ranked scores. It only ever touches the signed-in user's rows.
- *
- * Needs SUPABASE_SECRET_KEY (or the older SUPABASE_SERVICE_ROLE_KEY; server only,
- * never a VITE_ or NEXT_PUBLIC_ variable) and the project URL in SUPABASE_URL or
- * VITE_SUPABASE_URL.
- */
+// The secret key bypasses RLS, so every query of user rows must filter by the user's id.
+// It is server only: never give it a VITE_ or NEXT_PUBLIC_ name.
 export function supabaseRankingStore(
   env: NodeJS.ProcessEnv = process.env,
   client?: SupabaseClient,

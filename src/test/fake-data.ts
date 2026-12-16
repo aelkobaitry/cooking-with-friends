@@ -86,7 +86,6 @@ export function fakeVersion(overrides: Partial<DishVersion> = {}): DishVersion {
   }
 }
 
-/** A dish with its versions, oldest first (Ada's chili with one version by default). */
 export function fakeHistory(overrides: Partial<DishHistory> = {}): DishHistory {
   return {
     dish: { id: 'dish-1', name: 'Chili', category: 'mains', categoryName: 'Mains' },
@@ -96,10 +95,6 @@ export function fakeHistory(overrides: Partial<DishHistory> = {}): DishHistory {
   }
 }
 
-/**
- * An in-memory database: `profiles`, `dishes` (by owner id) and `follows`
- * ([follower, followee], newest last) can be changed by tests.
- */
 export function fakeData({
   profiles = [fakeProfile()],
   dishes = {} as Record<string, RankedDish[]>,
@@ -116,7 +111,6 @@ export function fakeData({
     versionPosts: [] as { userId: string; postId: string; post: NewVersionPost }[],
     histories: [...histories],
     postDetails: [...postDetails],
-    /** Saved answers, by the version they were saved for. */
     comparisons: {} as Record<string, { otherVariationId: string; newWasBetter: boolean }[]>,
     reranked: [] as string[],
     manualScores: {} as Record<string, number | null>,
@@ -144,7 +138,6 @@ export function fakeData({
     post: vi.fn<DataBackend['post']>(async (id) => {
       const found = state.postDetails.find((p) => p.id === id)
       if (found) return found
-      // A new version made with createVersionPost, as the page would read it back.
       const version = state.versionPosts.find((p) => p.postId === id)
       const history = version && state.histories.find((h) => h.dish.id === version.post.dishId)
       if (version && history) {
@@ -162,7 +155,6 @@ export function fakeData({
           previous: { version: count - 1, score: history.versions.at(-1)?.score ?? null },
         })
       }
-      // A post made with createDishPost, as the page would read it back.
       const made = state.posts.find((p) => p.postId === id)
       const author = made && byId(made.userId)
       if (!made || !author) return null
@@ -194,7 +186,6 @@ export function fakeData({
       async (ownerId, category) =>
         (state.dishes[ownerId] ?? []).filter((dish) => dish.category === category).length,
     ),
-    // Your feed: posts in postDetails by people you (MY_ID) follow, newest first.
     feed: vi.fn<DataBackend['feed']>(async ({ category, after }) => {
       const followed = new Set(state.follows.filter(([a]) => a === MY_ID).map(([, b]) => b))
       const newest = (a: PostDetail, b: PostDetail) =>
@@ -265,8 +256,7 @@ export function fakeData({
     }),
     setManualScore: vi.fn<DataBackend['setManualScore']>(async (variationId, score) => {
       state.manualScores[variationId] = score
-      // As the page would read the post back. Going back to the score from your
-      // rankings keeps the score shown; a test can change it.
+      // Clearing a hand-set score keeps the old score shown; a test can change it.
       state.postDetails = state.postDetails.map((post) =>
         post.variationId !== variationId
           ? post

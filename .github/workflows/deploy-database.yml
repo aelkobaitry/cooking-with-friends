@@ -1,11 +1,7 @@
 name: Deploy database migrations
 
-# Applies new migrations in supabase/migrations to the live Supabase project
-# after they merge to main. Skips itself until the project is set up:
-#   - repo variable SUPABASE_PROJECT_ID (the project's reference id)
-#   - repo secret SUPABASE_ACCESS_TOKEN (a Supabase personal access token)
-# After adding them, run this workflow once by hand (Actions > Deploy database
-# migrations > Run workflow) so migrations already on main are applied.
+# Skips until repo variable SUPABASE_PROJECT_ID and secret SUPABASE_ACCESS_TOKEN are set;
+# then run it once by hand so migrations already on main get applied.
 
 on:
   push:
@@ -49,7 +45,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # Uses the Supabase CLI version pinned in package-lock.json.
+      # Installs the Supabase CLI version pinned in package-lock.json.
       - name: Install dependencies
         if: steps.configured.outputs.ready == 'true'
         run: npm ci

@@ -49,10 +49,7 @@ describe('photoProblem', () => {
   })
 })
 
-/**
- * A stand-in for the browser's image APIs. `writes` is the type the canvas
- * really produces when asked for WebP (Safari produces PNG).
- */
+// `writes` is what the canvas really makes when asked for WebP (Safari makes PNG).
 function fakeBrowser({ writes = 'image/webp', decodes = true, size = 1000 } = {}) {
   const drawn: { width: number; height: number; background?: string }[] = []
   vi.stubGlobal(

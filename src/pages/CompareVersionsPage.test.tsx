@@ -13,7 +13,6 @@ afterEach(() => {
 const OTHER_ID = '00000000-0000-0000-0000-000000000002'
 const theo = fakeProfile({ id: OTHER_ID, username: 'theo', displayName: 'Theo Park' })
 
-/** Ada's chili: version 1 at 6.8, version 2 at 7.9 (the best), version 3 not ranked yet. */
 const chili = fakeHistory({
   dish: { id: 'chili', name: 'Chili', category: 'mains', categoryName: 'Mains' },
   versions: [
@@ -33,7 +32,6 @@ function setup(
   return { ...result, data, state, user: userEvent.setup() }
 }
 
-/** What the ranking does after the answer: new scores, version 1 first. */
 function ranks(state: ReturnType<typeof setup>['state'], scores: (number | null)[]) {
   state.histories = state.histories.map((h) => ({
     ...h,
@@ -41,7 +39,6 @@ function ranks(state: ReturnType<typeof setup>['state'], scores: (number | null)
   }))
 }
 
-/** Browser Back, waiting until the page on screen has changed too. */
 async function leftTo(router: ReturnType<typeof setup>['router'], path: string) {
   await router.navigate(-1)
   await waitFor(() => expect(router.state.location.pathname).toBe(path))
@@ -79,7 +76,6 @@ describe('comparing two versions of a dish', () => {
     const second = screen.getByRole('combobox', { name: 'Second version' })
     expect(first).toHaveDisplayValue('Version 3 · no score yet')
     expect(second).toHaveDisplayValue('Version 2 · 7.9')
-    // Newest first.
     expect(
       within(first)
         .getAllByRole('option')
@@ -97,7 +93,6 @@ describe('comparing two versions of a dish', () => {
     )
     await user.click(pick('Version 3'))
 
-    // Back on the history, re-ranked, saying what happened.
     const note = await screen.findByText('Version 3 beat version 2. Your scores are updated.')
     expect(note.tagName).toBe('OUTPUT')
     // The router can run ahead of the screen (it updates in a transition).
@@ -122,7 +117,6 @@ describe('comparing two versions of a dish', () => {
     ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/d/chili')
     await leftTo(router, '/u/ada')
-    // Coming forward again doesn't show the note a second time.
     await router.navigate(1)
     await waitFor(() => expect(router.state.location.pathname).toBe('/d/chili'))
     expect(await screen.findByRole('heading', { name: 'Chili versions' })).toBeVisible()
@@ -155,12 +149,10 @@ describe('comparing two versions of a dish', () => {
     await user.click(await screen.findByRole('button', { name: 'Compare' }))
     await user.click(pick('Version 3'))
     expect(await screen.findByText('Updating your rankings…')).toBeInTheDocument()
-    // The header link waits for the answer.
     const header = screen.getByRole('link', { name: 'Back to the versions' })
     expect(header).toHaveAttribute('aria-disabled', 'true')
     await user.click(header)
     expect(router.state.location.pathname).toBe('/d/chili/compare')
-    // Browser Back instead: the answer still saves, and nothing moves you on.
     await router.navigate(-1)
     expect(await screen.findByRole('heading', { name: 'Chili versions' })).toBeVisible()
     finish()
@@ -204,7 +196,6 @@ describe('comparing two versions of a dish', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Compare' }))
     expect(pick('Version 1')).toHaveTextContent('Scored 6.8')
-    // Back to the picker, which keeps the choice.
     await user.click(screen.getByRole('button', { name: 'Pick other versions' }))
     expect(screen.getByRole('heading', { name: 'Compare two versions' })).toHaveFocus()
     expect(screen.getByRole('combobox', { name: 'First version' })).toHaveDisplayValue(
@@ -266,7 +257,6 @@ describe('comparing two versions of a dish', () => {
   })
 
   it('counts a version with no post when deciding a pair needs a score', async () => {
-    // Version 1 holds the dish's score but has no post, so it can't be picked.
     const history = fakeHistory({
       versions: [
         fakeVersion({ version: 1, score: 5, postId: null, thumbPath: null }),
@@ -290,7 +280,6 @@ describe('comparing two versions of a dish', () => {
       dishes: { [fakeProfile().id]: [ragu] },
     })
     const first = await screen.findByRole('combobox', { name: 'First version' })
-    // Version 3 has no score, so one answer would place it among your other mains.
     expect(first).toHaveDisplayValue('Version 2 · 7.9')
     expect(screen.getByRole('combobox', { name: 'Second version' })).toHaveDisplayValue(
       'Version 1 · 6.8',

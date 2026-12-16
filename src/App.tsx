@@ -8,7 +8,7 @@ import { getSupabase, isSupabaseConfigured } from './lib/supabase'
 import { routes } from './routes'
 
 function App() {
-  // Created once, on first render, so importing this file has no side effects.
+  // Made on first render, not at import, so importing this file has no side effects.
   const [router] = useState(() => createBrowserRouter(routes))
   const [backend] = useState(() =>
     isSupabaseConfigured ? supabaseAuthBackend(getSupabase()) : null,

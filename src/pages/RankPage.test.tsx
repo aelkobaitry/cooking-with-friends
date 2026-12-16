@@ -50,7 +50,6 @@ function setup(
     dishes: { [MY_ID]: [...myDishes] },
     ...options,
   })
-  // The ranking puts Shakshuka at 8.8, second in mains.
   data.rerank.mockImplementation(async (category) => {
     state.reranked.push(category)
     state.dishes[MY_ID] = [
@@ -84,7 +83,6 @@ describe('ranking a new dish', () => {
       'href',
       '/p/p-new',
     )
-    // Three ranked mains: the middle one first, then at most one more question.
     expect(screen.getByText('Comparison 1 of 2')).toBeInTheDocument()
     expect(screen.getByText('Mains only')).toBeInTheDocument()
     expect(pick('Shakshuka')).toHaveTextContent('New')
@@ -93,7 +91,6 @@ describe('ranking a new dish', () => {
       'src',
       'https://cdn.test/photos/me/p/a-t.webp',
     )
-    // Desserts and unranked dishes are never asked about.
     expect(screen.queryByText('Apple pie')).not.toBeInTheDocument()
 
     await user.click(pick('Shakshuka'))
@@ -156,12 +153,10 @@ describe('ranking a new dish', () => {
     await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
     expect(screen.getByText('Comparison 1 of 2')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Which was better?' })).toHaveFocus()
-    // Asked with the scores as they are now, after the first ranking.
     expect(pick('Mushroom risotto')).toHaveTextContent('Your #3 · 8.1')
     await user.click(pick('Mushroom risotto'))
     await user.click(pick('Shakshuka'))
     await screen.findByRole('heading', { name: '#2 in your mains' })
-    // The first round's answers are replaced: rib, not asked again, is taken back.
     expect(data.saveComparisons).toHaveBeenLastCalledWith(
       'v-new',
       [
@@ -179,9 +174,7 @@ describe('ranking a new dish', () => {
     await user.click(pick('Shakshuka'))
     await screen.findByRole('heading', { name: '#2 in your mains' })
 
-    // The redo's answers are all "too close", so the first round's answers stay.
     await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
-    // "Too close" asks about another dish, until there's none left.
     let tooClose = screen.queryByRole('button', { name: 'Too close to call' })
     for (let asked = 0; asked < 10 && tooClose; asked++) {
       await user.click(tooClose)
@@ -192,7 +185,6 @@ describe('ranking a new dish', () => {
     expect(data.saveComparisons).toHaveBeenLastCalledWith('v-new', [], [])
     await screen.findByRole('button', { name: 'Redo comparisons' })
 
-    // A later redo with answers still replaces the first round's.
     await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
     await user.click(pick('Mushroom risotto'))
     await user.click(pick('Shakshuka'))
@@ -205,7 +197,6 @@ describe('ranking a new dish', () => {
 
   it('goes straight to the result when there’s nothing to compare with', async () => {
     const { data, state } = setup('/rank', { dishes: {} })
-    // Alone in its category, it scores 5.0.
     data.rerank.mockImplementation(async () => {
       state.dishes[MY_ID] = [fakeDish({ id: 'shak', score: 5, variationId: 'v-new' })]
       state.postDetails = [{ ...shakshuka, score: 5, dishScore: 5 }]
@@ -251,7 +242,6 @@ describe('ranking a new dish', () => {
       fakeDish({ id: 'shak', name: 'Shakshuka', score: null, variationId: 'v-new' }),
     ]
     const { data, state, user } = setup('/rank', { dishes: { [MY_ID]: unranked } })
-    // One answer places both: 6.7 and 3.3.
     data.rerank.mockImplementation(async () => {
       state.dishes[MY_ID] = [
         unranked[0],
@@ -263,7 +253,6 @@ describe('ranking a new dish', () => {
     })
 
     expect(await screen.findByText('Comparison 1 of 1')).toBeInTheDocument()
-    // The one cooked most recently.
     expect(pick('Pho')).toHaveTextContent('Yours · no place yet')
     expect(screen.queryByText('Stew')).not.toBeInTheDocument()
     await user.click(pick('Shakshuka'))
@@ -293,7 +282,6 @@ describe('ranking a new dish', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: '#2 in your mains' })).toBeInTheDocument()
     expect(data.saveComparisons).toHaveBeenCalledTimes(2)
-    // The first try saved the answers, so the retry replaces those same ones.
     expect(data.saveComparisons).toHaveBeenLastCalledWith(
       'v-new',
       [
@@ -316,7 +304,6 @@ describe('ranking a new dish', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save score' })).not.toBeInTheDocument()
-    // From here the ranking keeps the score you set.
     data.rerank.mockImplementation(async (category) => {
       state.reranked.push(category)
       return { error: null }
@@ -339,7 +326,6 @@ describe('ranking a new dish', () => {
     expect(data.setManualScore).toHaveBeenLastCalledWith('v-new', null)
     expect(state.reranked).toEqual(['mains', 'mains', 'mains'])
 
-    // Saving with Enter leaves you in the box you typed in.
     const box = screen.getByRole('textbox', { name: 'Type a score' })
     await user.clear(box)
     await user.type(box, '6{Enter}')
@@ -460,7 +446,6 @@ describe('ranking a new dish', () => {
 describe('ranking a new version of a dish', () => {
   const shakDish = { id: 'shak', name: 'Shakshuka', category: 'mains', categoryName: 'Mains' }
 
-  /** Version `count` of Shakshuka (the post being ranked), after versions scored `scores`. */
   function versionSetup(
     scores: (number | null)[],
     { others = [] as ReturnType<typeof fakeDish>[] } = {},
@@ -502,7 +487,6 @@ describe('ranking a new version of a dish', () => {
         [MY_ID]: [dish, ...others, fakeDish({ id: 'pie', category: 'desserts', score: 9 })],
       },
     })
-    /** What the ranking does: new scores for every version (the new one last). */
     const ranks = (after: (number | null)[]) => {
       result.data.rerank.mockImplementation(async (category) => {
         result.state.reranked.push(category)
@@ -536,7 +520,6 @@ describe('ranking a new version of a dish', () => {
 
   it('compares a new version of your only dish here with the version before', async () => {
     const { data, state, user, ranks } = versionSetup([5])
-    // Version 1 held the 5.0 a lone dish gets; once compared, the answer places both.
     ranks([3.3, 6.7])
 
     expect(await screen.findByText('Comparison 1 of 1')).toBeInTheDocument()
@@ -578,7 +561,6 @@ describe('ranking a new version of a dish', () => {
     expect(
       screen.getByText('Your best is still version 1 at 6.7, #1 in your mains.'),
     ).toBeInTheDocument()
-    // The score card is this version's.
     expect(screen.getByText('3.3')).toBeInTheDocument()
   })
 
@@ -591,7 +573,6 @@ describe('ranking a new version of a dish', () => {
     const { data, user, ranks } = versionSetup([7.6, 8.4], { others })
     ranks([7.6, 8.4, 8.2])
 
-    // Versions 1 and 2 first, then a dish between the two it landed between.
     expect(await screen.findByText('Comparison 1 of 3')).toBeInTheDocument()
     expect(pickVersion(1)).toHaveTextContent('Scored 7.6')
     await user.click(pickNew())
@@ -599,7 +580,6 @@ describe('ranking a new version of a dish', () => {
     expect(
       screen.getByText('Comparison 2 of 3: Shakshuka or Shakshuka, version 2'),
     ).toHaveAttribute('aria-live', 'polite')
-    // The best version stands for the dish in your list.
     expect(pickVersion(2)).toHaveTextContent('Your #2 · 8.4')
     await user.click(pickVersion(2))
     expect(screen.getByText('Comparison 3 of 3')).toBeInTheDocument()

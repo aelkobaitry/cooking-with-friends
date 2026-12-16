@@ -12,8 +12,7 @@ vi.mock('../lib/photos', async (importOriginal) => ({
   makeAvatar,
 }))
 
-// jsdom has no object URLs, so the picture preview gets stand-ins. A subclass keeps
-// the real URL untouched.
+// jsdom has no object URLs; a subclass adds stand-ins without touching the real URL.
 const createObjectURL = vi.fn<(file: Blob) => string>(() => 'blob:preview')
 const revokeObjectURL = vi.fn<(url: string) => void>()
 class TestURL extends URL {
@@ -149,7 +148,7 @@ describe("someone's profile", () => {
     const user = userEvent.setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { data } = setup('/u/jess')
-    // The rankings load once the profile has, so this first call fails.
+    // Rankings load only after the profile, so this mock, set after render, still catches their first call.
     data.dishesOf.mockRejectedValueOnce(new Error('offline'))
     expect(await screen.findByText('Couldn’t load the rankings.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
@@ -187,7 +186,6 @@ describe('following someone', () => {
     expect(state.follows).toEqual([[MY_ID, OTHER_ID]])
     expect(await screen.findByText('You’re following Jess Rivera.')).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: '1 follower' })).toBeInTheDocument()
-    // The same button, now to unfollow, keeps focus.
     const unfollow = screen.getByRole('button', { name: 'Unfollow' })
     expect(unfollow).toHaveFocus()
     await user.click(unfollow)
@@ -282,10 +280,8 @@ describe('your own profile', () => {
       'href',
       '/p/p-toast',
     )
-    // Ranking starts from a dish's post, so a dish with none has no link.
     expect(within(panel).queryByRole('link', { name: 'Rank it: Draft' })).not.toBeInTheDocument()
     expect(within(panel).getByText('No score yet')).toBeInTheDocument()
-    // A dish that already has a score isn't offered for ranking.
     expect(within(panel).queryByRole('link', { name: 'Rank it: Ragù' })).not.toBeInTheDocument()
   })
 
@@ -388,7 +384,6 @@ describe('editing your profile', () => {
     expect(data.saveProfile).not.toHaveBeenCalled()
     expect(data.saveAvatar).not.toHaveBeenCalled()
 
-    // Clearing the picker lets the other details save without a picture.
     await user.upload(input, [])
     expect(input).not.toHaveAccessibleDescription(/Couldn’t open that picture/)
     await user.click(screen.getByRole('button', { name: 'Save' }))

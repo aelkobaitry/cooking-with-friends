@@ -10,7 +10,6 @@ import {
   type SignUpField,
 } from '../lib/sign-up-rules'
 
-/** The frame for the sign-in screens: the app name on top, no tab bar. */
 function AuthScreen({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="app auth">
@@ -53,7 +52,7 @@ export function SignInPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // Signing in changes the status, which lands here and moves on.
+  // onSubmit doesn't navigate: a successful sign-in changes status and this redirects.
   if (auth.status === 'signed-in') return <Navigate to={from} replace />
   if (auth.status === 'loading') {
     return (
@@ -67,7 +66,7 @@ export function SignInPage() {
     event.preventDefault()
     if (!auth.backend || busy) return
     if (!email.trim() || !password) {
-      // Clear first, so the same message is announced again.
+      // Clear first so screen readers announce the same message again.
       flushSync(() => setError(null))
       setError('Enter your email and password.')
       return
@@ -125,7 +124,7 @@ export function SignInPage() {
   )
 }
 
-/** Each field's input name, in the order they appear. */
+// Order matters: the first field with an error gets focus.
 const FIELD_NAMES: [SignUpField, string][] = [
   ['displayName', 'name'],
   ['username', 'username'],
@@ -147,8 +146,7 @@ export function SignUpPage() {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
-  // The check-email screen replaces the form on the same address, so move focus
-  // to it ourselves; otherwise focus is lost with the removed button.
+  // The check-email screen replaces the form at the same URL, so focus is lost with the button.
   useEffect(() => {
     if (sentTo) document.getElementById('content')?.focus()
   }, [sentTo])
@@ -183,7 +181,7 @@ export function SignUpPage() {
   }
 
   function showErrors(next: SignUpErrors) {
-    // Update the fields first, so the error is on the field when it gets focus.
+    // flushSync so the error is on the field before it takes focus.
     flushSync(() => setErrors(next))
     const first = FIELD_NAMES.find(([field]) => next[field])
     if (!first) return
@@ -218,7 +216,7 @@ export function SignUpPage() {
     setBusy(false)
     if (result.error !== null) setFormError(result.error)
     else if (result.needsConfirmation) setSentTo(email)
-    // Otherwise they are signed in, and the status change moves them on.
+    // Otherwise they're signed in, and the status change redirects them.
   }
 
   return (

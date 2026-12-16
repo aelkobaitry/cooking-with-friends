@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import { order, rankCategory, type Comparison, type VariationDish } from '../../server/ranking.js'
 
-/** "x beat y" answers, stored the way the table stores them. */
 function beats(...pairs: [string, string][]): Comparison[] {
   return pairs.map(([winner, loser]) => {
     const [a, b] = winner < loser ? [winner, loser] : [loser, winner]
@@ -27,7 +26,6 @@ describe('order', () => {
   })
 
   it('places a new dish where the binary search put it', () => {
-    // Existing order a > b > c > d; e is better than c but worse than b.
     const comparisons = beats(['a', 'b'], ['b', 'c'], ['c', 'd'], ['e', 'c'], ['b', 'e'])
     expect(order(['a', 'b', 'c', 'd', 'e'], comparisons)).toEqual(['a', 'b', 'e', 'c', 'd'])
   })
@@ -61,7 +59,7 @@ describe('order', () => {
   })
 
   it('keeps every answer in a long insertion-sorted list', () => {
-    // Insert 300 dishes one by one with binary search, like the app does.
+    // Built the way the app builds a list: one binary-search insert at a time.
     const truth = Array.from({ length: 300 }, (_, i) => `d${String(i).padStart(3, '0')}`)
     const shuffled = [...truth].sort(
       (x, y) =>
@@ -113,7 +111,6 @@ describe('rankCategory', () => {
   })
 
   describe('a lone dish with more than one version and no answers', () => {
-    /** Versions 1, 2, 3... of one dish, or of the dish named in each id ("x2"). */
     function dishesOf(ids: string[]): Map<string, VariationDish> {
       return new Map(ids.map((id) => [id, { dishId: id[0], version: Number(id.slice(1)) }]))
     }
@@ -155,7 +152,7 @@ describe('rankCategory', () => {
           ],
         ),
       ).toEqual({ d1: 5, d2: null, d3: null })
-      // A tie goes to the newer version, as the dish's best version does.
+      // Ties go to the newer version, matching how the dish's best version is picked.
       expect(
         rank(
           ['d1', 'd2'],
@@ -173,7 +170,6 @@ describe('rankCategory', () => {
     })
 
     it('places nothing new for two dishes with no answers', () => {
-      // a1's stand-in stays until answers place something.
       expect(rank(['a1', 'b1'], [['a1', 5]])).toEqual({ a1: 5, b1: null })
       expect(rank(['a1', 'a2', 'b1'])).toEqual({ a1: null, a2: null, b1: null })
     })
@@ -189,10 +185,8 @@ describe('rankCategory', () => {
     })
 
     it('hands over to the answers once the placed version is compared with a new one', () => {
-      // Version 1 held the lone dish's 5.0; version 2 was compared with it.
       expect(rank(['d1', 'd2'], [['d1', 5]], beats(['d2', 'd1']))).toEqual({ d1: 3.3, d2: 6.7 })
       expect(rank(['d1', 'd2'], [['d1', 5]], beats(['d1', 'd2']))).toEqual({ d1: 6.7, d2: 3.3 })
-      // A third version not compared yet waits for its own answers.
       expect(rank(['d1', 'd2', 'd3'], [['d1', 5]], beats(['d3', 'd1']))).toEqual({
         d1: 3.3,
         d2: null,
@@ -201,7 +195,6 @@ describe('rankCategory', () => {
     })
 
     it('keeps the versions in one order with the dishes they were compared with', () => {
-      // Version 2 placed between two dishes, and against version 1.
       const comparisons = beats(['a1', 'd2'], ['d2', 'b1'], ['d2', 'd1'], ['b1', 'd1'])
       expect(rank(['a1', 'b1', 'd1', 'd2'], [], comparisons)).toEqual({
         a1: 8,
@@ -212,8 +205,7 @@ describe('rankCategory', () => {
     })
 
     it('keeps the stand-in 5.0 when two other versions are compared only with each other', () => {
-      // Once a version holds a score, answers that never touch a scored
-      // version have nothing to measure against, so they wait.
+      // With a score held, answers that never touch a scored one have nothing to measure against.
       expect(rank(['d1', 'd2', 'd3'], [['d1', 5]], beats(['d3', 'd2']))).toEqual({
         d1: 5,
         d2: null,
@@ -222,7 +214,7 @@ describe('rankCategory', () => {
     })
 
     it('keeps the stand-in 5.0 when every answer was too close to call', () => {
-      // "Too close to call" saves no answer, so nothing replaces the stand-in.
+      // "Too close to call" saves no answer, hence no comparisons.
       expect(rank(['d1', 'd2'], [['d1', 5]], [])).toEqual({ d1: 5, d2: null })
     })
 
@@ -273,7 +265,6 @@ describe('rankCategory', () => {
     }
 
     it('wait while the list already has scores', () => {
-      // a and b are ranked; x and y were only compared with each other.
       expect(
         rankWith(['a', 'b', 'x', 'y'], beats(['a', 'b'], ['x', 'y']), [
           ['a', 6.7],
@@ -292,7 +283,6 @@ describe('rankCategory', () => {
     })
 
     it('wait while a hand-set score is the only score', () => {
-      // A hand-set score shows as set; it has no ranked score until placed.
       expect(rankWith(['m', 'x', 'y'], beats(['x', 'y']), [], [['m', 7]])).toEqual({
         m: null,
         x: null,
@@ -312,7 +302,6 @@ describe('rankCategory', () => {
     }
 
     it('keeps its place while another dish’s two versions were compared only with each other', () => {
-      // x1 held the lone dish's 5.0; dish y joined, and y2 beat y1.
       expect(rankWith(['x1', 'y1', 'y2'], beats(['y2', 'y1']), [['x1', 5]])).toEqual({
         x1: 5,
         y1: null,
@@ -325,8 +314,7 @@ describe('rankCategory', () => {
     })
 
     it('keeps its score beside a group anchored by a hand-set score', () => {
-      // X held the lone dish's 5.0; Y was too close to call and then set to 8
-      // by hand; Z lost to Y.
+      // X held the lone dish's 5.0; Y was too close to call, then set to 8 by hand.
       expect(
         Object.fromEntries(
           rankCategory(
@@ -355,8 +343,7 @@ describe('rankCategory', () => {
     })
 
     it('never moves the rest of the list, as after a redo with only too close to call', () => {
-      // n was ranked at the top of a chain, then its redo was all "too close",
-      // which took its answers away and left its score.
+      // n topped the chain, then a redo of all "too close" dropped its answers but kept its score.
       const chain = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
       const answers = beats(
         ...chain.slice(1).map((loser, i): [string, string] => [chain[i], loser]),
@@ -414,7 +401,6 @@ describe('rankCategory', () => {
     }
 
     it('goes by strength, not saved ranked scores, between a ranked and a hand-set score', () => {
-      // x beat both; r's saved 7 doesn't keep it above m (set to 4).
       const ids = ['x', 'r', 'm']
       const comparisons = beats(['x', 'r'], ['x', 'm'])
       const low = rankWith(ids, comparisons, [['m', 4]], [['r', 1]])
@@ -422,14 +408,12 @@ describe('rankCategory', () => {
     })
 
     it('lets an answer overrule a stale ranked score', () => {
-      // r was ranked 9, but m beat c and c beat r since.
       expect(
         rankWith(['m', 'c', 'r'], beats(['m', 'c'], ['c', 'r']), [['m', 6]], [['r', 9]]),
       ).toEqual({ m: 6, c: 4, r: 2 })
     })
 
     it('orders hand-set scores in two groups with no answers between them', () => {
-      // m (set to 5) beat c; n (set to 8) beat d.
       expect(
         rankWith(
           ['m', 'c', 'n', 'd'],
@@ -444,8 +428,7 @@ describe('rankCategory', () => {
     })
 
     it('stays quick with a thousand hand-set scores', () => {
-      // 1,000 variations, all set by hand, in pairs that each answered once, so
-      // hardly any answer orders one hand-set score against another.
+      // Pairs answered once each, so almost no answer orders two hand-set scores.
       const ids = Array.from({ length: 1000 }, (_, i) => `v${i}`)
       const comparisons = beats(
         ...ids.filter((_, i) => i % 2 === 0).map((id, i): [string, string] => [id, ids[2 * i + 1]]),
@@ -460,8 +443,6 @@ describe('rankCategory', () => {
   })
 
   it('orders hand-set scores by value where no answer decides', () => {
-    // m and n are only compared with c, not with each other. By value n goes
-    // above m, so c sits between m (4) and 0.
     const comparisons = beats(['m', 'c'], ['n', 'c'])
     const manual = new Map([
       ['m', 4],
@@ -487,7 +468,6 @@ describe('rankCategory', () => {
     }
 
     it('keeps a variation saved at an anchor’s value beside it', () => {
-      // K holds 5 with no answers; X was saved at 5.0 too, and X beat Y beat Z.
       const ids = ['K', 'X', 'Y', 'Z']
       const comparisons = beats(['X', 'Y'], ['Y', 'Z'])
       const first = rerank(
@@ -504,7 +484,6 @@ describe('rankCategory', () => {
     })
 
     it('keeps a variation saved at a hand-set score’s value beside it', () => {
-      // m is set to 4; v tied with it after rounding, below a and above b.
       const ids = ['a', 'm', 'v', 'b']
       const comparisons = beats(['a', 'm'], ['a', 'v'], ['v', 'b'], ['m', 'b'])
       const manual = new Map([['m', 4]])
@@ -522,7 +501,6 @@ describe('rankCategory', () => {
     })
 
     it('repeats when hand-set scores go against the answers', () => {
-      // Hand-set scores in the opposite order to the answers, packed close together.
       const ids = Array.from({ length: 12 }, (_, i) => `v${i}`)
       const chain = beats(...ids.slice(1).map((id, i): [string, string] => [ids[i], id]))
       const manual = new Map([
@@ -536,7 +514,6 @@ describe('rankCategory', () => {
     })
 
     it('leaves a newly placed variation where it is', () => {
-      // n is new: placed by its answers, with no saved score yet.
       const ids = ['a', 'b', 'c', 'n']
       const comparisons = beats(['a', 'b'], ['b', 'c'], ['a', 'n'], ['n', 'c'])
       const manual = new Map([['b', 6]])

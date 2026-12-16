@@ -8,7 +8,6 @@ let ben: string
 let cy: string
 const posts: Record<string, string> = {}
 
-/** Adds a dish, its first version and one post (setup, as the superuser). */
 async function addPost(author: string, name: string, category: string, createdAt: string) {
   const dish = await db.client.query(
     'insert into public.dishes (owner_id, category, name) values ($1, $2, $3) returning id',
@@ -74,8 +73,7 @@ describe('feed_posts', () => {
 
   it('pages correctly through posts made at the same moment', async () => {
     const pages = await db.as('authenticated', ada, async (q) => {
-      // Move two of Ben's posts to the same moment as Ragu (as the superuser,
-      // inside this rolled-back transaction), then read as Ada again.
+      // Gives two of Ben's posts Ragu's time as the superuser; the transaction still rolls back.
       await q.query('reset role')
       await q.query(
         `update public.posts set created_at = '2026-12-12T10:00:00Z' where id in ($1, $2)`,

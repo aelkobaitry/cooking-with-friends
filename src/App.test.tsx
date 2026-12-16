@@ -12,7 +12,6 @@ vi.mock('./lib/supabase', () => ({
   },
 }))
 
-/** The app at `path`, signed in. */
 function renderSignedIn(path: string) {
   return renderApp(path, fakeAuth(fakeSession()).backend)
 }

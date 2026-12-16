@@ -15,7 +15,6 @@ afterAll(async () => {
   await db?.drop()
 })
 
-/** Adds a dish with one variation for `owner` (setup, as the superuser). */
 async function addVariation(owner: string, category = 'mains', dishId?: string) {
   const dish =
     dishId ??
@@ -38,7 +37,6 @@ async function dishOf(variationId: string) {
   ).rows[0].dish_id as string
 }
 
-/** Returns the two ids in the order the table stores them (a < b). */
 function ordered(x: string, y: string): [string, string] {
   return x < y ? [x, y] : [y, x]
 }
@@ -82,8 +80,7 @@ describe('comparisons', () => {
   })
 
   it("takes the app's save for two versions of one dish, filling in the category", async () => {
-    // Comparing two versions (T-27) sends the pair with no owner or category,
-    // the later-picked version second, as data.ts saveComparisons does.
+    // Mirrors data.ts saveComparisons: no owner or category, later-picked version second.
     const first = await addVariation(ada, 'desserts')
     const second = await addVariation(ada, 'desserts', await dishOf(first))
     const rows = await db.as('authenticated', ada, async (q) => {
@@ -109,7 +106,7 @@ describe('comparisons', () => {
     const [a, b] = ordered(await addVariation(ada), await addVariation(ada))
     const rows = await db.as('authenticated', ada, async (q) => {
       await q.query(insertComparison, ['mains', a, b, a])
-      // The pair the other way round, as supabase-js upsert sends it.
+      // Reversed pair, as supabase-js upsert sends it.
       await q.query(upsertComparison, ['mains', b, a, b])
       return (await q.query('select variation_a_id, better_variation_id from public.comparisons'))
         .rows
@@ -317,8 +314,8 @@ describe('comparisons', () => {
 
   it("takes the app's save: a pair in either order, no category, a new answer replacing the old", async () => {
     const [low, high] = ordered(await addVariation(ada), await addVariation(ada))
-    // What the app sends (data.ts saveComparisons): the new version first, which
-    // may not be the stored order, and no owner or category.
+    // Mirrors data.ts saveComparisons: new version first (maybe not the stored order),
+    // no owner or category.
     const save = `insert into public.comparisons (variation_a_id, variation_b_id, better_variation_id)
       values ($1, $2, $3)
       on conflict (owner_id, variation_a_id, variation_b_id) do update
@@ -352,10 +349,9 @@ describe('comparisons', () => {
         const [a, b] = ordered(mine, other)
         await q.query(insertComparison, ['mains', a, b, mine])
       }
-      // Another pair, not involving this version, that must stay.
       const [a, b] = ordered(x, y)
       await q.query(insertComparison, ['mains', a, b, x])
-      // What PostgREST runs for data.ts saveComparisons with replacing [y]:
+      // The SQL PostgREST runs for saveComparisons replacing [y]:
       // or=(and(a.eq.mine,b.in.(y)),and(b.eq.mine,a.in.(y))).
       await q.query(
         `delete from public.comparisons

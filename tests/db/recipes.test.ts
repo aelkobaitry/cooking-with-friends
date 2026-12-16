@@ -15,7 +15,6 @@ afterAll(async () => {
   await db?.drop()
 })
 
-/** Adds a dish with one variation for `owner` (setup, as the superuser). */
 async function addVariation(owner: string) {
   const dish = await db.client.query(
     "insert into public.dishes (owner_id, category, name) values ($1, 'mains', 'Carbonara') returning id",

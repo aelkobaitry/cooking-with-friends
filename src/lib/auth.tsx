@@ -2,25 +2,18 @@ import type { Session, User } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { AuthBackend } from './auth-backend'
 
-export type AuthStatus =
-  /** Supabase isn't configured, so nobody can sign in (local dev without .env). */
-  | 'unavailable'
-  /** Still reading the saved session. */
-  | 'loading'
-  | 'signed-out'
-  | 'signed-in'
+// 'unavailable': Supabase isn't configured (local dev without .env).
+export type AuthStatus = 'unavailable' | 'loading' | 'signed-out' | 'signed-in'
 
 export interface Auth {
   status: AuthStatus
   session: Session | null
   user: User | null
-  /** Null when status is 'unavailable'. */
   backend: AuthBackend | null
 }
 
 const AuthContext = createContext<Auth | null>(null)
 
-/** Keeps track of who is signed in, for every screen below it. */
 export function AuthProvider({
   backend,
   children,
@@ -28,13 +21,12 @@ export function AuthProvider({
   backend: AuthBackend | null
   children: ReactNode
 }) {
-  // undefined: not known yet; null: signed out.
   const [session, setSession] = useState<Session | null | undefined>(undefined)
 
   useEffect(() => {
     if (!backend) return
     let active = true
-    // A change event wins over the first read, since it is newer.
+    // A change event is newer than the first read, so it must win.
     let changed = false
     const stop = backend.onChange((next) => {
       changed = true
@@ -77,13 +69,10 @@ export function useAuth(): Auth {
   return auth
 }
 
-/**
- * Where to go after signing in: the page they were sent away from, if it is a
- * path inside this app. Anything else (another site, `//evil.example`) goes to the feed.
- */
+// Only paths inside this app, so a crafted link can't redirect to another site (`//evil.example`).
 export function safeRedirect(from: unknown): string {
   if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//')) return '/'
-  // Backslashes and control characters can turn "/…" into another site in a browser.
+  // Browsers can treat backslashes and control characters in "/…" as another site.
   // oxlint-disable-next-line no-control-regex
   if (/[\\\u0000-\u001f\u007f]/.test(from)) return '/'
   if (from.startsWith('/sign-in') || from.startsWith('/sign-up')) return '/'

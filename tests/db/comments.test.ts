@@ -15,7 +15,6 @@ afterAll(async () => {
   await db?.drop()
 })
 
-/** Adds a dish, a variation, a recipe and a post for `owner` (setup, as the superuser). */
 async function addPost(owner: string) {
   const dish = await db.client.query(
     "insert into public.dishes (owner_id, category, name) values ($1, 'mains', 'Carbonara') returning id",

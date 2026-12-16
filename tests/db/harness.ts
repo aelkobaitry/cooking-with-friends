@@ -8,7 +8,6 @@ const ADMIN_URL = process.env.DATABASE_URL ?? 'postgres://postgres:postgres@loca
 
 export type Role = 'anon' | 'authenticated' | 'service_role'
 
-/** Every migration file in supabase/migrations, oldest first. */
 export function migrationFiles(): string[] {
   const dir = join(ROOT, 'supabase', 'migrations')
   return readdirSync(dir)
@@ -27,11 +26,7 @@ async function adminQuery(sql: string) {
   }
 }
 
-/**
- * A throwaway database with the Supabase stand-ins and every migration applied.
- * Migrations run as `supabase_migrator`, a non-superuser like Supabase's own
- * `postgres` role. Call `drop()` when done.
- */
+// Migrations run as `supabase_migrator`, a non-superuser like Supabase's own `postgres` role.
 export async function createTestDatabase() {
   const name = `cwf_test_${randomBytes(6).toString('hex')}`
   await adminQuery(`create database ${name}`)
@@ -70,9 +65,8 @@ export async function createTestDatabase() {
   }
 
   return {
-    /** Superuser connection, for setup and checks that should ignore permissions. */
+    // Superuser: for setup and checks that should ignore permissions.
     client,
-    /** Run `fn` inside a transaction as the given role and user, then roll it back. */
     async as<T>(role: Role, userId: string | null, fn: (q: pg.Client) => Promise<T>): Promise<T> {
       assertOutsideAs('as()')
       try {
@@ -87,10 +81,7 @@ export async function createTestDatabase() {
         insideAs = false
       }
     },
-    /**
-     * Sign a user up: insert into auth.users as supabase_auth_admin, the way
-     * Supabase Auth does, so sign-up triggers run with the same rights.
-     */
+    // As supabase_auth_admin, like Supabase Auth, so sign-up triggers run with the same rights.
     async createUser(email: string, meta: Record<string, unknown> = {}): Promise<string> {
       assertOutsideAs('createUser()')
       await client.query('set role supabase_auth_admin')

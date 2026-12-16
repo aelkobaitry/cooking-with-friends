@@ -1,6 +1,3 @@
-/* Shared styles, from the warm designs: cream background, ink text, tomato
-   accents, herb for good scores. Fraunces for headings, Inter for the rest. */
-
 :root {
   --cream: #fbf5ec;
   --card: #ffffff;
@@ -43,8 +40,7 @@ body {
   margin: 0;
 }
 
-/* Links in text are underlined so they don't rely on colour alone; links that
-   look like controls (tabs, chips, buttons) turn it off. */
+/* Underlined so links don't rely on colour alone; control-like links turn it off. */
 a {
   color: var(--tomato);
   text-decoration: underline;
@@ -86,8 +82,6 @@ button {
   outline: 2px solid var(--tomato);
   outline-offset: 2px;
 }
-
-/* Layout: one column, phone-width on big screens, tab bar along the bottom. */
 
 .app {
   max-width: 480px;
@@ -198,8 +192,6 @@ button {
   color: #fff;
 }
 
-/* Screens */
-
 .screen-title {
   margin: 8px 4px 12px;
   font-family: var(--font-display);
@@ -212,8 +204,6 @@ button {
   margin: 0 4px;
   color: var(--muted);
 }
-
-/* Building blocks for later screens */
 
 .card {
   background: var(--card);
@@ -291,8 +281,6 @@ button {
   background: var(--cream);
   color: var(--ink);
 }
-
-/* Sign-in and sign-up. */
 
 .auth-main {
   flex: 1;
@@ -402,8 +390,6 @@ button {
   background: var(--card);
 }
 
-/* Profile, from the warm Profile design. */
-
 .profile {
   display: flex;
   flex-direction: column;
@@ -486,7 +472,7 @@ button {
   color: var(--muted);
 }
 
-/* Followers and following open their lists; the whole card is the link. */
+/* The link carries the padding so the whole stat card is clickable. */
 .stat:has(.stat-link) {
   padding: 0;
 }
@@ -776,8 +762,6 @@ a.rank-row:hover {
   flex: 1;
 }
 
-/* Add a dish ------------------------------------------------------------- */
-
 .field-label {
   padding: 0;
   font-size: 14px;
@@ -907,8 +891,6 @@ a.rank-row:hover {
   opacity: 0.5;
   cursor: not-allowed;
 }
-
-/* Post page */
 
 .post-header {
   display: flex;
@@ -1139,8 +1121,6 @@ a.rank-row:hover {
   font-weight: 600;
 }
 
-/* Feed */
-
 .filter-chips {
   display: flex;
   gap: 8px;
@@ -1212,7 +1192,7 @@ a.rank-row:hover {
 }
 
 .feed-author:focus-visible {
-  /* Inside the card, which clips anything outside it. */
+  /* Inset because the card clips anything outside it. */
   outline-offset: -2px;
 }
 
@@ -1287,7 +1267,7 @@ a.rank-row:hover {
   outline: none;
 }
 
-/* The whole card opens the post. The author link sits above this layer. */
+/* Stretches the link over the whole card; the author link must stay above this layer. */
 .feed-post-link::after {
   content: '';
   position: absolute;
@@ -1347,8 +1327,6 @@ a.rank-row:hover {
   align-items: flex-start;
   gap: 16px;
 }
-
-/* Rank it: "which was better?" after posting a dish */
 
 .rank {
   display: flex;
@@ -1675,9 +1653,6 @@ a.rank-row:hover {
   outline: none;
 }
 
-/* A dish's versions: the card on a post, the history at /d/:dishId and the
-   dish a new version belongs to. */
-
 .versions-card,
 .version-base {
   display: flex;
@@ -1807,7 +1782,6 @@ a.versions-card:hover {
   padding-bottom: 16px;
 }
 
-/* The timeline: a line from each version's marker down to the next one. */
 .versions-item:not(:last-child)::before {
   content: '';
   position: absolute;
@@ -1840,7 +1814,6 @@ a.versions-card:hover {
   color: #fff;
 }
 
-/* What happened when you compared two versions. */
 .versions-note {
   display: block;
   margin: 14px 0 0;
@@ -1907,7 +1880,7 @@ a.versions-card:hover {
   outline: none;
 }
 
-/* The whole card opens the version's post. The rank link sits above this layer. */
+/* Stretches the link over the whole card; the rank link must stay above this layer. */
 .versions-link::after {
   content: '';
   position: absolute;
@@ -1989,7 +1962,6 @@ a.versions-card:hover {
   text-align: center;
 }
 
-/* The pick step of comparing two versions. */
 .compare-intro {
   margin-top: -6px;
 }

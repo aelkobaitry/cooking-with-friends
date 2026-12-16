@@ -1,9 +1,5 @@
 import { formatDay } from './rankings'
 
-/**
- * How long ago something happened, short, like the feed design: "Just now",
- * "5m", "2h", "Yesterday", then the day ("Dec 13").
- */
 export function timeAgo(iso: string, now = new Date()): string {
   const then = new Date(iso)
   const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000)
