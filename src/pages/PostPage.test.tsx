@@ -1,3 +1,4 @@
+import type { PostComment } from '../lib/data'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -844,6 +845,23 @@ describe('the post page', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t tell/)
       expect(await within(region()).findByText('Maybe')).toBeInTheDocument()
       expect(box).toHaveValue('Maybe')
+      expect(data.comments).toHaveBeenCalledTimes(2)
+    })
+
+    it('reloads after an unclear post that started while the comments were loading', async () => {
+      const user = userEvent.setup()
+      const { data, state } = setup('/p/p1', { postDetails: [chili], comments: { p1: [] } })
+      const firstLoad = deferred<PostComment[]>()
+      data.comments.mockReturnValueOnce(firstLoad.promise)
+      const pending = deferred<{ error: string; posted: 'maybe' }>()
+      data.addComment.mockReturnValueOnce(pending.promise)
+      const box = await screen.findByRole('textbox', { name: 'Add a comment' })
+      await user.type(box, 'Maybe{Enter}')
+      firstLoad.resolve([])
+      await screen.findByText('No comments yet.')
+      state.comments.p1.push(fakeComment({ body: 'Maybe', author: jess }))
+      pending.resolve({ error: 'Couldn’t tell whether your comment was posted.', posted: 'maybe' })
+      expect(await within(region()).findByText('Maybe')).toBeInTheDocument()
       expect(data.comments).toHaveBeenCalledTimes(2)
     })
 
