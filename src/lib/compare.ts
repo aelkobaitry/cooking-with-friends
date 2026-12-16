@@ -8,8 +8,9 @@
  * other versions beside your other dishes. The versions are asked about
  * first (a binary search among them), so a new version is always compared
  * with another version directly; then the search goes on among the dishes
- * between the two versions it landed between. That's at most one or two
- * questions more than a plain search over the whole list.
+ * between the two versions it landed between. Searching the versions on
+ * their own first can take a few more questions than one search over the
+ * whole list would (see questionsLeft).
  */
 
 /** A dish your new one can be compared with: another of your dishes in the category. */

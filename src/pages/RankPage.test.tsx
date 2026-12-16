@@ -491,7 +491,7 @@ describe('ranking a new version of a dish', () => {
     return { ...result, ranks }
   }
 
-  const pickNew = () => screen.getByRole('button', { name: /^Shakshuka\s*New/ })
+  const pickNew = () => screen.getByRole('button', { name: /^Shakshuka, New/ })
   const pickVersion = (n: number) =>
     screen.getByRole('button', { name: new RegExp(`^Shakshuka, version ${n}`) })
 

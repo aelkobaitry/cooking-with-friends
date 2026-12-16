@@ -210,15 +210,19 @@ describe('rankCategory', () => {
       })
     })
 
-    it('drops the stand-in 5.0 once answers leave the placed version out', () => {
-      // Why the app always asks about a placed version when there is one: two
-      // versions compared only with each other take the dish's place, and the
-      // version that held 5.0 has no answers to keep it.
+    it('keeps the stand-in 5.0 when two other versions are compared only with each other', () => {
+      // Once a version holds a score, answers that never touch a scored
+      // version have nothing to measure against, so they wait.
       expect(rank(['d1', 'd2', 'd3'], [['d1', 5]], beats(['d3', 'd2']))).toEqual({
-        d1: null,
-        d2: 3.3,
-        d3: 6.7,
+        d1: 5,
+        d2: null,
+        d3: null,
       })
+    })
+
+    it('keeps the stand-in 5.0 when every answer was too close to call', () => {
+      // "Too close to call" saves no answer, so nothing replaces the stand-in.
+      expect(rank(['d1', 'd2'], [['d1', 5]], [])).toEqual({ d1: 5, d2: null })
     })
 
     it('needs to know the dishes to tell versions from dishes', () => {
@@ -250,6 +254,62 @@ describe('rankCategory', () => {
   it('ignores answers about variations outside the list', () => {
     const comparisons = [...beats(['a', 'b']), ...beats(['z', 'a'])]
     expect(scoresOf(['a', 'b'], comparisons)).toEqual({ a: 6.7, b: 3.3 })
+  })
+
+  describe('answers that never reach a scored variation', () => {
+    function rankWith(
+      ids: string[],
+      comparisons: Comparison[],
+      current: [string, number | null][],
+      manual: [string, number][] = [],
+    ) {
+      return Object.fromEntries(
+        rankCategory(ids, comparisons, new Map(manual), undefined, new Map(current)).map((s) => [
+          s.variationId,
+          s.rankedScore,
+        ]),
+      )
+    }
+
+    it('wait while the list already has scores', () => {
+      // a and b are ranked; x and y were only compared with each other.
+      expect(
+        rankWith(['a', 'b', 'x', 'y'], beats(['a', 'b'], ['x', 'y']), [
+          ['a', 6.7],
+          ['b', 3.3],
+        ]),
+      ).toEqual({ a: 6.7, b: 3.3, x: null, y: null })
+    })
+
+    it('are placed with the rest once one of them meets a scored variation', () => {
+      expect(
+        rankWith(['a', 'b', 'x', 'y'], beats(['a', 'b'], ['x', 'y'], ['y', 'a']), [
+          ['a', 6.7],
+          ['b', 3.3],
+        ]),
+      ).toEqual({ x: 8, y: 6, a: 4, b: 2 })
+    })
+
+    it('wait while a hand-set score is the only score', () => {
+      // A hand-set score shows as set; it has no ranked score until placed.
+      expect(rankWith(['m', 'x', 'y'], beats(['x', 'y']), [], [['m', 7]])).toEqual({
+        m: null,
+        x: null,
+        y: null,
+      })
+    })
+  })
+
+  it('orders hand-set scores by value where no answer decides', () => {
+    // m and n are only compared with c, not with each other. By value n goes
+    // above m, so c sits between m (4) and 0.
+    const comparisons = beats(['m', 'c'], ['n', 'c'])
+    const manual = new Map([
+      ['m', 4],
+      ['n', 8],
+    ])
+    const ids = ['m', 'n', 'c']
+    expect(scoresOf(ids, comparisons, manual)).toEqual({ m: 4, n: 8, c: 2 })
   })
 
   it('keeps every score between 0 and 10 with one decimal place', () => {

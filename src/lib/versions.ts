@@ -57,19 +57,19 @@ export function defaultPair<T extends DishVersion>(versions: T[]): [T, T] | null
 }
 
 /**
- * Why two versions can't be compared, or null when they can. Once any of the
- * versions has a score, one of the two must have one: two unranked versions
- * compared only with each other would be placed apart from the rest of your
- * list (and would take the place of a version that holds the dish's 5.0).
+ * Why two versions can't be compared, or null when they can. Once anything in
+ * the dish's category has a score (`listHasScores`: any of your dishes there,
+ * this one's versions included, with or without a post), one of the two must
+ * have one: two unranked versions compared only with each other would have
+ * nothing to place them in your list, so the answer would change nothing.
  */
 export function pairProblem(
   first: DishVersion,
   second: DishVersion,
-  versions: DishVersion[],
+  listHasScores: boolean,
 ): string | null {
   if (first.variationId === second.variationId) return 'Pick two different versions.'
-  const anyScored = comparableVersions(versions).some((v) => v.score !== null)
-  if (anyScored && first.score === null && second.score === null) {
+  if (listHasScores && first.score === null && second.score === null) {
     return 'Pick at least one version that has a score, so these stay in order with the rest of your list.'
   }
   return null

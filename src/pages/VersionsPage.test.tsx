@@ -91,6 +91,8 @@ describe('a dish’s versions', () => {
     expect(within(oldest).queryByRole('list')).not.toBeInTheDocument()
     // Each version's place among them, beside it.
     expect(newest.parentElement).toHaveTextContent(/^#1/)
+    // The place is read out with the version, as the marker beside it is hidden.
+    expect(newest).toHaveTextContent(/^Number 1\. /)
     expect(middle.parentElement).toHaveTextContent(/^#2/)
     expect(oldest.parentElement).toHaveTextContent(/^#3/)
 

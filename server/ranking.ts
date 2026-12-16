@@ -6,8 +6,10 @@
  *    except inside a group of answers that go round in a circle (A beat B, B
  *    beat C, C beat A). Such a group stays together, and overall strength
  *    orders it inside, from a Bradley-Terry fit with a light prior so a single
- *    answer doesn't count for too much. Strength also decides between
- *    variations that nothing else orders.
+ *    answer doesn't count for too much. Where no answer decides between a
+ *    variation the cook scored by hand and another variation that has a score
+ *    (a manual one, or the ranked one saved now), their scores do: the higher
+ *    goes first. Strength decides the rest.
  * 2. Scores: variations the cook scored by hand keep that score and act as
  *    anchors. The rest are spread evenly between their neighbours in the order:
  *    between two anchors, between the top anchor and 10, or between the bottom
@@ -18,17 +20,28 @@
  * lower) are kept as set; variations between them are spread from one to the
  * other, so they can score above a variation that beat them.
  *
- * A variation with no answers yet isn't placed (its ranked score is null),
- * with one exception: when the category holds a single dish and none of its
- * versions has been compared yet, exactly one version is placed, at 5.0. That
- * is the version that already holds the best ranked score, if any (so adding
- * a second version doesn't take the dish's score away), or else the lowest version
- * number. Its other versions stay unplaced until there are answers, and then
- * the usual rule applies: the 5.0 was only a stand-in, so the version that
- * held it keeps a place only if it has answers too. The app makes sure it
- * does: ranking a new version always asks about the dish's placed versions
- * first, and comparing two versions on the versions page needs one of them to
- * have a score when any does.
+ * Which variations are placed. Answers link variations into groups (a group
+ * is everything connected by answers, directly or through others). Once
+ * anything in the category holds a score (a ranked score saved now, or a
+ * manual score), a group is placed only if one of its variations holds one:
+ * two variations compared only with each other would otherwise be placed by
+ * themselves, apart from the rest of the list, and move everyone else's
+ * scores. Such a group waits, unplaced, until one of its variations is
+ * compared with something placed; then the whole group is placed. While
+ * nothing in the category holds a score, the answers place every variation
+ * they touch, as for the first answers ever. A variation with no answers isn't
+ * placed (its ranked score is null; a manual score still shows), with one
+ * exception: when the category holds a single dish and no answers place
+ * anything, exactly one version is placed, at 5.0. That is the version that
+ * already holds the best ranked score, if any (so adding a second version
+ * doesn't take the dish's score away), or else the lowest version number;
+ * once answers that aren't about it exist, it keeps that place only if it
+ * holds a score now, so answers that wait never take the stand-in's place. As
+ * soon as answers place a group, the 5.0 was only a stand-in: the version
+ * that held it keeps a place only if it has answers in a placed group. The
+ * app makes sure it does: ranking a new version always asks about the dish's
+ * placed versions first, and comparing two versions on the versions page
+ * needs one of them to have a score when anything in the category has one.
  *
  * Versions of one dish are ranked like any other variations, in the same
  * order as the cook's other dishes, so a dish's score (its best version's)
@@ -91,24 +104,37 @@ export function strengths(ids: string[], comparisons: Comparison[]): Map<string,
   return p
 }
 
+/** Edges from winner to loser, for answers between two of `ids`. */
+function beatGraph(ids: string[], comparisons: Comparison[]): Map<string, Set<string>> {
+  const beat = new Map(ids.map((id) => [id, new Set<string>()]))
+  for (const { a, b, better } of comparisons) {
+    if (!beat.has(a) || !beat.has(b) || a === b || (better !== a && better !== b)) continue
+    beat.get(better)!.add(better === a ? b : a)
+  }
+  return beat
+}
+
 /**
  * Best first. Every answer is respected except inside a group of answers that
  * go round in a circle (A beat B, B beat C, C beat A); such a group stays
  * together, placed by the answers between it and the rest, and is ordered
- * inside by strength. Where nothing decides, the stronger variation goes first.
+ * inside by strength. `implied` adds orderings that aren't answers ([higher,
+ * lower] pairs): they constrain the order the same way but don't count
+ * towards strength. Where nothing decides, the stronger variation goes first.
  */
-export function order(ids: string[], comparisons: Comparison[]): string[] {
+export function order(
+  ids: string[],
+  comparisons: Comparison[],
+  implied: [string, string][] = [],
+): string[] {
   const unique = [...new Set(ids)]
   const strength = strengths(unique, comparisons)
   const byStrength = (x: string, y: string) =>
     strength.get(y)! - strength.get(x)! || (x < y ? -1 : x > y ? 1 : 0)
 
-  // Edges from winner to loser.
-  const known = new Set(unique)
-  const beat = new Map(unique.map((id) => [id, new Set<string>()]))
-  for (const { a, b, better } of comparisons) {
-    if (!known.has(a) || !known.has(b) || a === b) continue
-    beat.get(better)!.add(better === a ? b : a)
+  const beat = beatGraph(unique, comparisons)
+  for (const [higher, lower] of implied) {
+    if (higher !== lower && beat.has(higher) && beat.has(lower)) beat.get(higher)!.add(lower)
   }
 
   // Groups of variations whose answers form circles (Tarjan's strongly
@@ -189,19 +215,17 @@ function roundScore(value: number): number {
 }
 
 /**
- * The one version to place when the category holds a single dish and nothing
- * in it has been compared: the version that already holds a ranked score (the
- * one with the highest score, the newer winning a tie, if more than one does),
- * else the lowest version.
- * Null when that rule doesn't apply.
+ * The one version of a lone dish to place when no answers place anything: the
+ * version that already holds a ranked score (the one with the highest score,
+ * the newer winning a tie, if more than one does), else the lowest version.
+ * Null unless the category holds a single dish (or a single variation).
  */
 function loneDishVersion(
   ids: string[],
-  compared: Set<string>,
   dishes: Map<string, VariationDish> | undefined,
   currentScores: Map<string, number | null> | undefined,
 ): string | null {
-  if (ids.length === 0 || compared.size > 0) return null
+  if (ids.length === 0) return null
   if (ids.length === 1) return ids[0]
   if (!dishes) return null
   const versions = ids.map((id) => ({ id, dish: dishes.get(id) }))
@@ -216,6 +240,113 @@ function loneDishVersion(
   return scored.sort((x, y) => scoreOf(y)! - scoreOf(x)! || byVersion(y, x))[0].id
 }
 
+/** Groups of variations linked by answers, directly or through others. */
+function answerGroups(ids: string[], beat: Map<string, Set<string>>): string[][] {
+  const linked = new Map(ids.map((id) => [id, new Set<string>()]))
+  for (const [winner, losers] of beat) {
+    for (const loser of losers) {
+      linked.get(winner)!.add(loser)
+      linked.get(loser)!.add(winner)
+    }
+  }
+  const seen = new Set<string>()
+  const groups: string[][] = []
+  for (const root of ids) {
+    if (seen.has(root) || linked.get(root)!.size === 0) continue
+    const group: string[] = []
+    const queue = [root]
+    seen.add(root)
+    while (queue.length > 0) {
+      const id = queue.pop()!
+      group.push(id)
+      for (const next of linked.get(id)!) {
+        if (!seen.has(next)) {
+          seen.add(next)
+          queue.push(next)
+        }
+      }
+    }
+    groups.push(group)
+  }
+  return groups
+}
+
+/**
+ * Which variations go in the order (see "Which variations are placed" at the
+ * top of this file).
+ */
+function placedVariations(
+  ids: string[],
+  beat: Map<string, Set<string>>,
+  manualScores: Map<string, number>,
+  dishes: Map<string, VariationDish> | undefined,
+  currentScores: Map<string, number | null> | undefined,
+): string[] {
+  const holdsScore = (id: string) =>
+    manualScores.has(id) || (currentScores?.get(id) ?? null) !== null
+  const groups = answerGroups(ids, beat)
+  const anchored = groups.filter((group) => group.some(holdsScore))
+  if (anchored.length > 0) return anchored.flat()
+
+  // No group holds a score. A lone dish keeps (or gets) its stand-in, unless
+  // answers would replace a stand-in that holds no score yet.
+  const lone = loneDishVersion(ids, dishes, currentScores)
+  if (lone !== null && (groups.length === 0 || holdsScore(lone))) return [lone]
+  // A manual score elsewhere keeps its place, so the groups wait to be linked to it.
+  if (ids.some((id) => manualScores.has(id))) return []
+  // Nothing will hold a score otherwise: these are the first answers.
+  return groups.flat()
+}
+
+/**
+ * Orderings between scores, where no answer decides: a variation scored by
+ * hand against every placed variation that has a score (manual, or the ranked
+ * one saved now), the higher score first. Each is added only if nothing
+ * already orders the pair the other way, so it never overrides an answer and
+ * never makes a new circle.
+ */
+function scoreOrderings(
+  placed: string[],
+  beat: Map<string, Set<string>>,
+  manualScores: Map<string, number>,
+  currentScores: Map<string, number | null> | undefined,
+): [string, string][] {
+  const valueOf = (id: string) => manualScores.get(id) ?? currentScores?.get(id) ?? null
+  const byValue = (x: string, y: string) =>
+    valueOf(y)! - valueOf(x)! || (x < y ? -1 : x > y ? 1 : 0)
+  const anchors = placed.filter((id) => manualScores.has(id)).sort(byValue)
+  if (anchors.length === 0) return []
+  const valued = placed.filter((id) => valueOf(id) !== null).sort(byValue)
+
+  const edges = new Map([...beat].map(([id, losers]) => [id, new Set(losers)]))
+  const reaches = (from: string, to: string) => {
+    const seen = new Set([from])
+    const queue = [from]
+    while (queue.length > 0) {
+      for (const next of edges.get(queue.pop()!)!) {
+        if (next === to) return true
+        if (!seen.has(next)) {
+          seen.add(next)
+          queue.push(next)
+        }
+      }
+    }
+    return false
+  }
+
+  const implied: [string, string][] = []
+  for (const anchor of anchors) {
+    for (const other of valued) {
+      if (other === anchor || valueOf(other) === valueOf(anchor)) continue
+      const [higher, lower] = valueOf(anchor)! > valueOf(other)! ? [anchor, other] : [other, anchor]
+      if (edges.get(higher)!.has(lower) || reaches(lower, higher)) continue
+      edges.get(higher)!.add(lower)
+      implied.push([higher, lower])
+    }
+  }
+  return implied
+}
+
 /**
  * Ranked scores for every variation in the category.
  *
@@ -224,8 +355,9 @@ function loneDishVersion(
  * @param manualScores the cook's own scores, which anchor the rest
  * @param dishes which dish each variation belongs to, and its version number;
  *   without it, only a category with a single variation counts as a lone dish
- * @param currentScores the ranked scores saved now, so a lone dish keeps the
- *   version that already has one
+ * @param currentScores the ranked scores saved now: which groups of answers
+ *   are linked to the list, which version a lone dish keeps, and how
+ *   variations stand against manual scores where no answer decides
  */
 export function rankCategory(
   ids: string[],
@@ -235,17 +367,15 @@ export function rankCategory(
   currentScores?: Map<string, number | null>,
 ): RankedScore[] {
   ids = [...new Set(ids)]
-  const known = new Set(ids)
-  const compared = new Set<string>()
-  for (const { a, b } of comparisons) {
-    if (a !== b && known.has(a) && known.has(b)) {
-      compared.add(a)
-      compared.add(b)
-    }
-  }
-  const lone = loneDishVersion(ids, compared, dishes, currentScores)
-  const placedIds = lone !== null ? [lone] : ids.filter((id) => compared.has(id))
-  const ranked = order(placedIds, comparisons)
+  const beat = beatGraph(ids, comparisons)
+  const placedIds = placedVariations(ids, beat, manualScores, dishes, currentScores)
+  const implied = scoreOrderings(
+    placedIds,
+    beatGraph(placedIds, comparisons),
+    manualScores,
+    currentScores,
+  )
+  const ranked = order(placedIds, comparisons, implied)
 
   const scores = new Map<string, number>()
   // Walk the order in runs between anchors (the ends are 10 and 0).

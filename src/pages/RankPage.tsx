@@ -359,7 +359,13 @@ function Questions({
       <div className="rank-picks">
         <PickButton
           name={post.dish.name}
-          meta={isVersion ? `New · version ${post.version}` : 'New'}
+          meta={
+            !isVersion
+              ? 'New'
+              : post.version === post.versions
+                ? `New · version ${post.version}`
+                : `Version ${post.version}`
+          }
           isNew
           thumbPath={cover}
           data={data}

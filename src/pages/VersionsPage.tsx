@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { BackLink } from '../components/BackLink'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -61,6 +61,22 @@ export function VersionsPage() {
   return <VersionsView history={loaded.value} data={data} />
 }
 
+/**
+ * The note the compare page leaves ("Version 3 beat version 2…"), shown once:
+ * it's taken out of the page's history entry, so going back or reloading
+ * doesn't show it again.
+ */
+function useComparedNote(): string | null {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [note] = useState(() => (location.state as VersionsNote | null)?.compared ?? null)
+  const { pathname, search, hash, state } = location
+  useEffect(() => {
+    if (state) void navigate({ pathname, search, hash }, { replace: true, state: null })
+  }, [navigate, pathname, search, hash, state])
+  return note
+}
+
 function VersionsView({ history, data }: { history: DishHistory; data: DataBackend }) {
   const { user } = useAuth()
   const { dish, owner, versions } = history
@@ -88,7 +104,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   // design); until then there's no order to show, so newest first.
   const byRank = scored > 1
   const shown = byRank ? rankVersions(versions) : [...versions].reverse()
-  const note = (useLocation().state as VersionsNote | null)?.compared ?? null
+  const note = useComparedNote()
   const since = pointsSinceFirst(versions)
   const latest = versions.at(-1)
   const back = latest?.postId
@@ -244,6 +260,7 @@ function VersionItem({
         className={isBest ? 'versions-card-item versions-best' : 'versions-card-item'}
         aria-label={name}
       >
+        {place !== null && <span className="visually-hidden">Number {place}. </span>}
         <div className="versions-row">
           {version.thumbPath ? (
             <img

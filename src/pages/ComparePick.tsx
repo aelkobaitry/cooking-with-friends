@@ -34,7 +34,8 @@ export function PickButton({
   onPick: (event: MouseEvent) => void
 }) {
   return (
-    <button className="rank-pick" type="button" onClick={onPick}>
+    // The label keeps the name and the line apart when read out ("Chili, New").
+    <button className="rank-pick" type="button" aria-label={`${name}, ${meta}`} onClick={onPick}>
       <span className="rank-pick-photo">
         {thumbPath ? (
           <img src={data.photoUrl(thumbPath)} alt="" />

@@ -2,8 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DishHistory } from '../lib/data'
+import type { RankedDish } from '../lib/rankings'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
-import { fakeData, fakeHistory, fakeProfile, fakeVersion } from '../test/fake-data'
+import { fakeData, fakeDish, fakeHistory, fakeProfile, fakeVersion } from '../test/fake-data'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -25,9 +26,9 @@ const chili = fakeHistory({
 function setup(
   path = '/d/chili/compare',
   histories: DishHistory[] = [chili],
-  { strict = false } = {},
+  { strict = false, dishes = {} as Record<string, RankedDish[]> } = {},
 ) {
-  const { data, state } = fakeData({ profiles: [fakeProfile(), theo], histories })
+  const { data, state } = fakeData({ profiles: [fakeProfile(), theo], histories, dishes })
   const result = renderApp(path, fakeAuth(fakeSession()).backend, data, { strict })
   return { ...result, data, state, user: userEvent.setup() }
 }
@@ -92,6 +93,9 @@ describe('comparing two versions of a dish', () => {
     expect(note.tagName).toBe('OUTPUT')
     expect(note).toHaveFocus()
     expect(router.state.location.pathname).toBe('/d/chili')
+    // Shown once: going back or reloading doesn't bring the note back.
+    await waitFor(() => expect(router.state.location.state).toBeNull())
+    expect(note).toBeInTheDocument()
     expect(data.saveComparisons).toHaveBeenCalledWith('variation-3', [
       { otherVariationId: 'variation-2', newWasBetter: true },
     ])
@@ -162,6 +166,36 @@ describe('comparing two versions of a dish', () => {
     await user.selectOptions(second, 'variation-1')
     expect(compare).not.toHaveAttribute('aria-disabled')
     expect(data.saveComparisons).not.toHaveBeenCalled()
+  })
+
+  it('asks to rank an unranked dish first when the list already has scores', async () => {
+    const fresh = fakeHistory({
+      versions: [fakeVersion({ version: 1 }), fakeVersion({ version: 2 })],
+    })
+    const ragu = fakeDish({ category: 'mains', score: 7.5 })
+    const { data } = setup('/d/dish-1/compare', [fresh], {
+      dishes: { [fakeProfile().id]: [ragu] },
+    })
+    expect(await screen.findByText(/^Rank this dish against your other mains first/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Rank version 2' })).toHaveAttribute(
+      'href',
+      '/p/post-2/rank',
+    )
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(data.saveComparisons).not.toHaveBeenCalled()
+  })
+
+  it('counts a version with no post when deciding a pair needs a score', async () => {
+    // Version 1 holds the dish's score but has no post, so it can't be picked.
+    const history = fakeHistory({
+      versions: [
+        fakeVersion({ version: 1, score: 5, postId: null, thumbPath: null }),
+        fakeVersion({ version: 2 }),
+        fakeVersion({ version: 3 }),
+      ],
+    })
+    setup('/d/dish-1/compare', [history])
+    expect(await screen.findByText(/^Rank this dish against your other mains first/)).toBeVisible()
   })
 
   it('compares two unranked versions while none has a score', async () => {

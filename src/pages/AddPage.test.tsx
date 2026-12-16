@@ -264,7 +264,7 @@ describe('adding a new version of a dish', () => {
     expect(screen.getByRole('button', { name: /^Chili, version 1/ })).toHaveTextContent(
       'Scored 7.6',
     )
-    await user.click(screen.getByRole('button', { name: /^Chili\s*New · version 2/ }))
+    await user.click(screen.getByRole('button', { name: /^Chili, New · version 2/ }))
     await waitFor(() =>
       expect(data.saveComparisons).toHaveBeenCalledWith(
         'variation-post-1',

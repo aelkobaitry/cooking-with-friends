@@ -18,10 +18,14 @@ export function CompareVersionsPage() {
   const { dishId = '' } = useParams()
   const data = useData()
   const { user } = useAuth()
-  const load = useCallback(
-    () => (data ? data.dishVersions(dishId) : Promise.resolve(null)),
-    [data, dishId],
-  )
+  const userId = user?.id ?? null
+  // Your dishes too: whether anything in the category has a score decides
+  // which pairs can be compared (see pairProblem).
+  const load = useCallback(async () => {
+    if (!data || !userId) return null
+    const [history, dishes] = await Promise.all([data.dishVersions(dishId), data.dishesOf(userId)])
+    return history ? { history, dishes } : null
+  }, [data, dishId, userId])
   const loaded = useLoad(data ? load : null)
 
   if (!data) {
@@ -39,8 +43,7 @@ export function CompareVersionsPage() {
       </Screen>
     )
   }
-  const history = loaded.value
-  if (!history) {
+  if (!loaded.value) {
     return (
       <Screen title="Dish not found">
         <p className="muted">
@@ -49,6 +52,7 @@ export function CompareVersionsPage() {
       </Screen>
     )
   }
+  const { history, dishes } = loaded.value
   const back = <Link to={`/d/${history.dish.id}`}>See the versions</Link>
   if (history.owner.id !== user?.id) {
     return (
@@ -65,7 +69,32 @@ export function CompareVersionsPage() {
       </Screen>
     )
   }
-  return <Comparer key={history.dish.id} history={history} start={pair} data={data} />
+  const listHasScores =
+    history.versions.some((version) => version.score !== null) ||
+    dishes.some((other) => other.category === history.dish.category && other.score !== null)
+  const pickable = comparableVersions(history.versions)
+  if (listHasScores && pickable.every((version) => version.score === null)) {
+    // Compared only with each other, they'd have nothing to place them in your list.
+    const newest = pickable.at(-1)!
+    return (
+      <Screen title="Compare versions">
+        <p className="muted">
+          Rank this dish against your other {history.dish.categoryName.toLowerCase()} first, then
+          you can compare its versions.{' '}
+          <Link to={`/p/${newest.postId}/rank`}>Rank version {newest.version}</Link>
+        </p>
+      </Screen>
+    )
+  }
+  return (
+    <Comparer
+      key={history.dish.id}
+      history={history}
+      start={pair}
+      listHasScores={listHasScores}
+      data={data}
+    />
+  )
 }
 
 type Pick = 'first' | 'second'
@@ -79,10 +108,13 @@ type Step =
 function Comparer({
   history,
   start,
+  listHasScores,
   data,
 }: {
   history: DishHistory
   start: [DishVersion, DishVersion]
+  /** Whether anything in the dish's category has a score. */
+  listHasScores: boolean
   data: DataBackend
 }) {
   const { dish, versions } = history
@@ -128,6 +160,7 @@ function Comparer({
     body = (
       <PairPicker
         versions={versions}
+        listHasScores={listHasScores}
         first={first}
         second={second}
         onFirst={setFirstId}
@@ -173,6 +206,7 @@ function Comparer({
         <Link
           className="icon-button"
           to={historyPath}
+          replace
           aria-label="Back to the versions"
           title="Back to the versions"
         >
@@ -202,6 +236,7 @@ function scoreText(version: DishVersion) {
 
 function PairPicker({
   versions,
+  listHasScores,
   first,
   second,
   onFirst,
@@ -210,6 +245,7 @@ function PairPicker({
   focusHeading,
 }: {
   versions: DishVersion[]
+  listHasScores: boolean
   first: DishVersion
   second: DishVersion
   onFirst: (variationId: string) => void
@@ -223,7 +259,7 @@ function PairPicker({
   useEffect(() => {
     if (focusHeading) heading.current?.focus()
   }, [focusHeading])
-  const problem = pairProblem(first, second, versions)
+  const problem = pairProblem(first, second, listHasScores)
   // Newest first, as you'd look for them.
   const options = [...comparableVersions(versions)].reverse().map((version) => (
     <option key={version.variationId} value={version.variationId}>

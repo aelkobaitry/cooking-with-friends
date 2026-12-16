@@ -122,11 +122,11 @@ describe('comparing two versions', () => {
 
   it('says why a pair can’t be compared', () => {
     const versions = [v(1, 5), v(2, null), v(3, null)]
-    expect(pairProblem(versions[1], versions[1], versions)).toBe('Pick two different versions.')
-    expect(pairProblem(versions[1], versions[2], versions)).toMatch(/^Pick at least one version/)
-    expect(pairProblem(versions[2], versions[0], versions)).toBeNull()
-    // With no scores at all, any two will do.
+    expect(pairProblem(versions[1], versions[1], true)).toBe('Pick two different versions.')
+    expect(pairProblem(versions[1], versions[2], true)).toMatch(/^Pick at least one version/)
+    expect(pairProblem(versions[2], versions[0], true)).toBeNull()
+    // With no scores anywhere in the list, any two will do.
     const fresh = [v(1, null), v(2, null)]
-    expect(pairProblem(fresh[0], fresh[1], fresh)).toBeNull()
+    expect(pairProblem(fresh[0], fresh[1], false)).toBeNull()
   })
 })
