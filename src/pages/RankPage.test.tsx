@@ -183,10 +183,11 @@ describe('ranking a new dish', () => {
     await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
     // "Too close" asks about another dish, until there's none left.
     let tooClose = screen.queryByRole('button', { name: 'Too close to call' })
-    while (tooClose) {
+    for (let asked = 0; asked < 10 && tooClose; asked++) {
       await user.click(tooClose)
       tooClose = screen.queryByRole('button', { name: 'Too close to call' })
     }
+    expect(tooClose).toBeNull()
     await waitFor(() => expect(data.saveComparisons).toHaveBeenCalledTimes(2))
     expect(data.saveComparisons).toHaveBeenLastCalledWith('v-new', [], [])
     await screen.findByRole('button', { name: 'Redo comparisons' })
