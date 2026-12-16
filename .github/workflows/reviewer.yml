@@ -29,7 +29,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
-          if echo "$LABELS" | jq -e --arg want "approved-$HEAD_SHA" 'any(.[]; . == $want)' > /dev/null; then
+          if printf '%s' "$LABELS" | jq -e --arg want "approved-$HEAD_SHA" 'any(.[]; . == $want)' > /dev/null; then
             echo "The reviewer agent approved $HEAD_SHA."
           else
             echo "The reviewer agent hasn't approved $HEAD_SHA, the pull request's latest commit."
