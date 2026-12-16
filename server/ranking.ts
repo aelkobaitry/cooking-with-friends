@@ -6,12 +6,12 @@
  *    except inside a group of answers that go round in a circle (A beat B, B
  *    beat C, C beat A). Such a group stays together, and overall strength
  *    orders it inside, from a Bradley-Terry fit with a light prior so a single
- *    answer doesn't count for too much. Where no answer decides between a
- *    variation the cook scored by hand and another variation that has a score
- *    (a manual one, or the ranked one saved now), their scores do: the higher
- *    goes first. Strength decides the rest.
+ *    answer doesn't count for too much. Where no answer decides between two
+ *    anchors (see 2), their scores do: the higher goes first. Strength decides
+ *    the rest. Saved ranked scores never decide the order, so ranking again
+ *    with nothing new gives the same scores.
  * 2. Scores: variations the cook scored by hand keep that score and act as
- *    anchors. The rest are spread evenly between their neighbours in the order:
+ *    anchors, and so do kept scores (see below). The rest are spread evenly between their neighbours in the order:
  *    between two anchors, between the top anchor and 10, or between the bottom
  *    anchor and 0. With no anchors, n variations get 10 * k / (n + 1), so one
  *    variation gets 5.0, two get 6.7 and 3.3, nine get 9.0 down to 1.0.
@@ -311,28 +311,19 @@ function placedVariations(
 }
 
 /**
- * Orderings between scores, where no answer decides: an anchor (a variation
- * scored by hand, or a kept score) against every placed variation that has a
- * score (manual, or the ranked one saved now), the higher score first.
+ * Orderings between anchors where no answer decides, the higher score first.
  * Each is added only if nothing already orders the pair the other way, so it
- * never overrides an answer and never makes a new circle. This is meant to
- * hold an order still: once a manual score and a ranked one have an order,
- * it stays until an answer says otherwise, so unrelated answers don't swap
- * them. Two placed groups with no answers between them and no manual score
- * are ordered by strength.
+ * never overrides an answer and never makes a new circle.
  */
 function scoreOrderings(
   placed: string[],
   beat: Map<string, Set<string>>,
-  manualScores: Map<string, number>,
-  currentScores: Map<string, number | null> | undefined,
+  anchorScores: Map<string, number>,
 ): [string, string][] {
-  const valueOf = (id: string) => manualScores.get(id) ?? currentScores?.get(id) ?? null
+  const valueOf = (id: string) => anchorScores.get(id) ?? null
   const byValue = (x: string, y: string) =>
     valueOf(y)! - valueOf(x)! || (x < y ? -1 : x > y ? 1 : 0)
-  const anchors = placed.filter((id) => manualScores.has(id)).sort(byValue)
-  if (anchors.length === 0) return []
-  const valued = placed.filter((id) => valueOf(id) !== null).sort(byValue)
+  const anchors = placed.filter((id) => anchorScores.has(id)).sort(byValue)
 
   const edges = new Map([...beat].map(([id, losers]) => [id, new Set(losers)]))
   const reaches = (from: string, to: string) => {
@@ -352,12 +343,9 @@ function scoreOrderings(
 
   const implied: [string, string][] = []
   for (const anchor of anchors) {
-    for (const other of valued) {
-      if (other === anchor) continue
-      // On equal scores the anchor goes first: a variation saved at an
-      // anchor's value (after rounding) stays beside it.
-      const [higher, lower] =
-        valueOf(anchor)! >= valueOf(other)! ? [anchor, other] : [other, anchor]
+    for (const other of anchors) {
+      if (other === anchor || valueOf(other) === valueOf(anchor)) continue
+      const [higher, lower] = valueOf(anchor)! > valueOf(other)! ? [anchor, other] : [other, anchor]
       if (edges.get(higher)!.has(lower) || reaches(lower, higher)) continue
       edges.get(higher)!.add(lower)
       implied.push([higher, lower])
@@ -375,8 +363,8 @@ function scoreOrderings(
  * @param dishes which dish each variation belongs to, and its version number;
  *   without it, only a category with a single variation counts as a lone dish
  * @param currentScores the ranked scores saved now: which groups of answers
- *   are linked to the list, which version a lone dish keeps, and how
- *   variations stand against manual scores where no answer decides
+ *   are linked to the list, which version a lone dish keeps, and the score a
+ *   variation with no answers keeps (never the order of the rest)
  */
 export function rankCategory(
   ids: string[],
@@ -386,29 +374,6 @@ export function rankCategory(
   currentScores?: Map<string, number | null>,
 ): RankedScore[] {
   ids = [...new Set(ids)]
-  // Rank again with each result as the saved scores until it settles, so the
-  // next rerank with nothing new changes nothing (a variation placed for the
-  // first time has no saved score to hold it in place on the first pass).
-  let result = rankOnce(ids, comparisons, manualScores, dishes, currentScores)
-  for (let pass = 1; pass < MAX_PASSES; pass++) {
-    const saved = new Map(result.map((s) => [s.variationId, s.rankedScore]))
-    const next = rankOnce(ids, comparisons, manualScores, dishes, saved)
-    if (next.every((s, i) => s.rankedScore === result[i].rankedScore)) break
-    result = next
-  }
-  return result
-}
-
-/** How many times rankCategory ranks at most before it takes the result as settled. */
-const MAX_PASSES = 8
-
-function rankOnce(
-  ids: string[],
-  comparisons: Comparison[],
-  manualScores: Map<string, number>,
-  dishes: Map<string, VariationDish> | undefined,
-  currentScores: Map<string, number | null> | undefined,
-): RankedScore[] {
   const beat = beatGraph(ids, comparisons)
   const { placed: placedIds, kept } = placedVariations(
     ids,
@@ -420,12 +385,7 @@ function rankOnce(
   // Anchors keep their score: hand-set ones, and kept ranked scores.
   const anchors = new Map(manualScores)
   for (const id of kept) anchors.set(id, currentScores!.get(id)!)
-  const implied = scoreOrderings(
-    placedIds,
-    beatGraph(placedIds, comparisons),
-    anchors,
-    currentScores,
-  )
+  const implied = scoreOrderings(placedIds, beatGraph(placedIds, comparisons), anchors)
   const ranked = order(placedIds, comparisons, implied)
 
   const scores = new Map<string, number>()

@@ -344,14 +344,14 @@ describe('rankCategory', () => {
       ).toEqual({ X: 5, Y: 8, Z: 2.5 })
     })
 
-    it('keeps its own score while the others spread around it', () => {
+    it('keeps its own score while the answers place the rest', () => {
       expect(
         rankWith(['x1', 'a', 'b'], beats(['a', 'b']), [
           ['x1', 3],
           ['a', 9],
           ['b', 7],
         ]),
-      ).toEqual({ x1: 3, a: 7.7, b: 5.3 })
+      ).toEqual({ x1: 3, a: 6.5, b: 1.5 })
     })
 
     it('hands over to the answers once a group reaches it', () => {
@@ -378,11 +378,12 @@ describe('rankCategory', () => {
       )
     }
 
-    it('puts a ranked score above a lower hand-set one', () => {
-      // x beat both; nothing decides between r (ranked 7) and m (set to 4).
-      expect(
-        rankWith(['x', 'r', 'm'], beats(['x', 'r'], ['x', 'm']), [['m', 4]], [['r', 7]]),
-      ).toEqual({ x: 8, r: 6, m: 4 })
+    it('goes by strength, not saved ranked scores, between a ranked and a hand-set score', () => {
+      // x beat both; r's saved 7 doesn't keep it above m (set to 4).
+      const ids = ['x', 'r', 'm']
+      const comparisons = beats(['x', 'r'], ['x', 'm'])
+      const low = rankWith(ids, comparisons, [['m', 4]], [['r', 1]])
+      expect(rankWith(ids, comparisons, [['m', 4]], [['r', 7]])).toEqual(low)
     })
 
     it('lets an answer overrule a stale ranked score', () => {
@@ -392,19 +393,19 @@ describe('rankCategory', () => {
       ).toEqual({ m: 6, c: 4, r: 2 })
     })
 
-    it('orders two groups with no answers between them by their scores', () => {
-      // a > b in one group, ranked 8 and 6; m (set to 5) beat c in another.
+    it('orders hand-set scores in two groups with no answers between them', () => {
+      // m (set to 5) beat c; n (set to 8) beat d.
       expect(
         rankWith(
-          ['a', 'b', 'm', 'c'],
-          beats(['a', 'b'], ['m', 'c']),
-          [['m', 5]],
+          ['m', 'c', 'n', 'd'],
+          beats(['m', 'c'], ['n', 'd']),
           [
-            ['a', 8],
-            ['b', 6],
+            ['m', 5],
+            ['n', 8],
           ],
+          [],
         ),
-      ).toEqual({ a: 8.3, b: 6.7, m: 5, c: 2.5 })
+      ).toEqual({ n: 8, m: 5, c: 3.3, d: 1.7 })
     })
   })
 
@@ -449,7 +450,6 @@ describe('rankCategory', () => {
         ]),
       )
       expect(first.get('K')).toBe(5)
-      expect(first.get('X')).toBeLessThanOrEqual(5)
       expect(rerank(ids, comparisons, new Map(), first)).toEqual(first)
     })
 
@@ -468,8 +468,21 @@ describe('rankCategory', () => {
           ['b', 2],
         ]),
       )
-      expect(first.get('v')).toBeLessThanOrEqual(4)
       expect(rerank(ids, comparisons, manual, first)).toEqual(first)
+    })
+
+    it('repeats when hand-set scores go against the answers', () => {
+      // Hand-set scores in the opposite order to the answers, packed close together.
+      const ids = Array.from({ length: 12 }, (_, i) => `v${i}`)
+      const chain = beats(...ids.slice(1).map((id, i): [string, string] => [ids[i], id]))
+      const manual = new Map([
+        ['v1', 7.7],
+        ['v4', 7.8],
+        ['v7', 7.9],
+        ['v10', 8.2],
+      ])
+      const first = rerank(ids, chain, manual, new Map())
+      expect(rerank(ids, chain, manual, first)).toEqual(first)
     })
 
     it('leaves a newly placed variation where it is', () => {
