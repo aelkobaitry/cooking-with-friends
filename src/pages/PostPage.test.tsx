@@ -191,6 +191,58 @@ describe('the post page', () => {
       expect(screen.getByText('7.0')).toBeInTheDocument()
       expect(data.setManualScore).toHaveBeenCalledWith('variation-1', 7)
       expect(state.reranked).toEqual(['mains'])
+      expect(screen.getByText('Score saved: 7.0.')).toHaveAttribute('aria-live', 'polite')
+    })
+
+    it('saves once and stays open while a save is running', async () => {
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      let finish = () => {}
+      data.rerank.mockImplementationOnce(
+        () => new Promise((resolve) => (finish = () => resolve({ error: null }))),
+      )
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      await user.click(screen.getByRole('button', { name: 'Raise score' }))
+      await user.click(screen.getByRole('button', { name: 'Save score' }))
+      const saving = await screen.findByRole('button', { name: 'Saving…' })
+      expect(saving).toHaveAttribute('aria-disabled', 'true')
+      await user.click(saving)
+      const close = screen.getByRole('button', { name: 'Close' })
+      expect(close).toHaveAttribute('aria-disabled', 'true')
+      await user.click(close)
+      expect(screen.getByRole('group', { name: 'Score' })).toBeInTheDocument()
+
+      finish()
+      expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
+      expect(data.setManualScore).toHaveBeenCalledTimes(1)
+    })
+
+    it('says when the score was saved but your rankings didn’t update', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const user = userEvent.setup()
+      const { data } = setup('/p/p3', {
+        postDetails: [fakePost({ id: 'p3', score: 7.2, dishScore: 7.2 })],
+      })
+      data.rerank.mockResolvedValueOnce({ error: 'Couldn’t update your rankings. Try again.' })
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      await user.click(screen.getByRole('button', { name: 'Raise score' }))
+      await user.click(screen.getByRole('button', { name: 'Save score' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Your score is saved, but your rankings didn’t update.',
+      )
+      expect(screen.queryByRole('button', { name: 'Save score' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Raise score' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(await screen.findByRole('button', { name: 'Change score' })).toHaveFocus()
+      // The score was saved the first time; only the rankings ran again.
+      expect(data.setManualScore).toHaveBeenCalledTimes(1)
+      expect(data.rerank).toHaveBeenCalledTimes(2)
     })
 
     it('shows where a score you set puts the dish', async () => {
@@ -234,7 +286,10 @@ describe('the post page', () => {
       await user.click(await screen.findByRole('button', { name: 'Change score' }))
       const raise = screen.getByRole('button', { name: 'Raise score' })
       await user.click(raise)
-      expect(raise).toBeDisabled()
+      await user.click(raise)
+      expect(raise).toHaveAttribute('aria-disabled', 'true')
+      // Still focused, so the keyboard doesn't lose its place.
+      expect(raise).toHaveFocus()
       expect(screen.getByRole('group', { name: 'Score' })).toHaveTextContent('10.0')
     })
 
@@ -244,7 +299,9 @@ describe('the post page', () => {
       await user.click(await screen.findByRole('button', { name: 'Change score' }))
       const lower = screen.getByRole('button', { name: 'Lower score' })
       await user.click(lower)
-      expect(lower).toBeDisabled()
+      await user.click(lower)
+      expect(lower).toHaveAttribute('aria-disabled', 'true')
+      expect(lower).toHaveFocus()
       expect(screen.getByRole('group', { name: 'Score' })).toHaveTextContent('0.0')
     })
 
@@ -258,6 +315,8 @@ describe('the post page', () => {
       await user.click(screen.getByRole('button', { name: 'Use my rankings' }))
       await waitFor(() => expect(data.setManualScore).toHaveBeenCalledWith('variation-1', null))
       expect(data.rerank).toHaveBeenCalledWith('mains')
+      await user.click(await screen.findByRole('button', { name: 'Change score' }))
+      expect(screen.getByText('From your rankings')).toBeInTheDocument()
     })
 
     it('isn’t offered on someone else’s dish', async () => {

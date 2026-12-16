@@ -138,6 +138,7 @@ function Ranker({
 }) {
   const [opponents, setOpponents] = useState(() => opponentsFor(post, dishes))
   const [saving, setSaving] = useState<Saving>({ status: 'asking' })
+  const [scoreSaving, setScoreSaving] = useState(false)
   // A redo starts a fresh round; nothing is saved until it's finished.
   const [round, setRound] = useState(0)
   const busy = useRef(false)
@@ -221,8 +222,13 @@ function Ranker({
         onRedo={opponents.length > 0 ? () => redo(saving.dishes) : null}
         onScoreSaved={async () => {
           const fresh = await loadPostAndDishes(data, post.id)
-          setSaving(fresh ? { status: 'done', ...fresh } : { status: 'gone' })
+          // Only the result moves on; anything else on screen is newer than this save.
+          setSaving((now) =>
+            now.status !== 'done' ? now : fresh ? { status: 'done', ...fresh } : { status: 'gone' },
+          )
         }}
+        onScoreSavingChange={setScoreSaving}
+        redoHeld={scoreSaving}
       />
     )
   } else {
@@ -396,6 +402,8 @@ function Result({
   data,
   onRedo,
   onScoreSaved,
+  onScoreSavingChange,
+  redoHeld,
 }: {
   post: PostDetail
   dishes: RankedDish[]
@@ -403,6 +411,9 @@ function Result({
   onRedo: (() => void) | null
   /** Reloads the dish and your list after you set the score yourself. */
   onScoreSaved: () => Promise<void>
+  onScoreSavingChange: (saving: boolean) => void
+  /** A score is being saved: a redo now would be undone when it finishes. */
+  redoHeld: boolean
 }) {
   const category = post.dish.categoryName.toLowerCase()
   const { ranked } = rankDishes(dishes, post.dish.category)
@@ -444,13 +455,25 @@ function Result({
         </h1>
         <p className="rank-result-line">{line}</p>
       </div>
-      <ScoreEditor post={post} data={data} onSaved={onScoreSaved} />
+      <ScoreEditor
+        post={post}
+        data={data}
+        onSaved={onScoreSaved}
+        onSavingChange={onScoreSavingChange}
+      />
       <div className="rank-actions">
         <Link className="button" to={`/p/${post.id}`} replace>
           See your dish
         </Link>
         {onRedo && (
-          <button className="button button-quiet" type="button" onClick={onRedo}>
+          <button
+            className="button button-quiet"
+            type="button"
+            aria-disabled={redoHeld || undefined}
+            onClick={() => {
+              if (!redoHeld) onRedo()
+            }}
+          >
             Redo comparisons
           </button>
         )}

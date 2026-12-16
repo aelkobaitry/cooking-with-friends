@@ -47,6 +47,9 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
   // Setting the score reloads the post here, without a new page.
   const [post, setPost] = useState(loaded)
   const [editing, setEditing] = useState(false)
+  const [savingScore, setSavingScore] = useState(false)
+  // The card closes after a save, so the page says what changed.
+  const [announce, setAnnounce] = useState('')
   const toggle = useRef<HTMLButtonElement>(null)
   // After a save the card closes, so focus goes back to the button that opened it.
   const refocus = useRef(false)
@@ -59,12 +62,13 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
   const { author, dish } = post
   const isMine = user?.id === author.id
 
-  const scoreSaved = async () => {
+  const scoreSaved = async (message: string) => {
     const fresh = await data.post(post.id)
     if (!fresh) throw new Error('The dish is gone.')
     refocus.current = true
     setPost(fresh)
     setEditing(false)
+    setAnnounce(message)
   }
 
   return (
@@ -109,15 +113,31 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
             type="button"
             ref={toggle}
             aria-expanded={editing}
-            onClick={() => setEditing((open) => !open)}
+            aria-disabled={savingScore || undefined}
+            onClick={() => {
+              // Closing mid-save would hide whether it worked.
+              if (savingScore) return
+              setAnnounce('')
+              setEditing((open) => !open)
+            }}
           >
             {editing ? 'Close' : post.score === null ? 'Set a score' : 'Change score'}
           </button>
         )}
         {isMine && editing && (
           <div className="post-score-editor">
-            <ScoreEditor post={post} data={data} onSaved={scoreSaved} />
+            <ScoreEditor
+              post={post}
+              data={data}
+              onSaved={scoreSaved}
+              onSavingChange={setSavingScore}
+            />
           </div>
+        )}
+        {isMine && (
+          <p className="visually-hidden" aria-live="polite">
+            {announce}
+          </p>
         )}
 
         {post.notes && <p className="post-notes">{post.notes}</p>}

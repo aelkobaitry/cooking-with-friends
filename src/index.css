@@ -1571,12 +1571,12 @@ a.rank-row:hover {
   line-height: 1;
 }
 
-.score-step:disabled {
+.score-step[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
 }
 
-.score-step:disabled:hover {
+.score-step[aria-disabled='true']:hover {
   background: none;
 }
 

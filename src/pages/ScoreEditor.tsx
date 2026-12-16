@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { isManualScore, type DataBackend, type PostDetail } from '../lib/data'
 import { ScoreBadge } from './ProfilePages'
 
@@ -10,7 +10,16 @@ function tenths(score: number) {
   return Math.round(score * 10) / 10
 }
 
-type Status = { state: 'idle' } | { state: 'saving' } | { state: 'error'; retry: () => void }
+/** What a save does: set your own score, or go back to the one from your rankings. */
+type Action = { kind: 'set'; score: number } | { kind: 'clear' }
+
+type Status =
+  | { state: 'idle' }
+  | { state: 'saving' }
+  /** Nothing was saved. */
+  | { state: 'failed'; action: Action }
+  /** The score was saved; your list or this page didn't update. */
+  | { state: 'saved-only'; action: Action }
 
 /**
  * The score card for your own dish: the score, where it came from, and − / +
@@ -21,14 +30,22 @@ export function ScoreEditor({
   post,
   data,
   onSaved,
+  onSavingChange,
 }: {
   post: PostDetail
   data: DataBackend
-  /** Reloads the post once the score is saved and your rankings are updated. */
-  onSaved: () => Promise<void>
+  /**
+   * Reloads the post once the score is saved and your rankings are updated.
+   * Gets the line that says what changed, for a page that closes this card.
+   */
+  onSaved: (message: string) => Promise<void>
+  /** Lets the page hold back what a save in progress would undo. */
+  onSavingChange?: (saving: boolean) => void
 }) {
   const shown = post.score === null ? null : tenths(post.score)
   const [draft, setDraft] = useState(shown ?? START)
+  // The badge reads out the score only while you're changing it.
+  const [stepped, setStepped] = useState(false)
   const [status, setStatus] = useState<Status>({ state: 'idle' })
   const [announce, setAnnounce] = useState('')
   // A reload brings a new score: start from it.
@@ -36,42 +53,80 @@ export function ScoreEditor({
   if (seen.score !== post.score || seen.manual !== post.manual) {
     setSeen({ score: post.score, manual: post.manual })
     setDraft(shown ?? START)
+    setStepped(false)
   }
   const card = useRef<HTMLFieldSetElement>(null)
   const label = useId()
   const busy = status.state === 'saving'
+  // Two quick presses both see busy as false, so the ref keeps it to one save.
+  const inFlight = useRef(false)
 
-  const save = async (score: number | null, done: string) => {
+  // A page can close this card while a save runs; then the save's answer has nowhere to go.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const report = useRef(onSavingChange)
+  useEffect(() => {
+    report.current = onSavingChange
+  })
+  useEffect(() => report.current?.(busy), [busy])
+  useEffect(() => () => report.current?.(false), [])
+
+  const save = async (action: Action, from: 'start' | 'rerank') => {
+    if (inFlight.current) return
+    inFlight.current = true
     setStatus({ state: 'saving' })
     setAnnounce('')
-    const retry = () => void save(score, done)
+    let saved = from === 'rerank'
     try {
-      const saved = await data.setManualScore(post.variationId, score)
-      if (saved.error) throw new Error(saved.error)
+      if (!saved) {
+        const result = await data.setManualScore(
+          post.variationId,
+          action.kind === 'set' ? action.score : null,
+        )
+        if (result.error) throw new Error(result.error)
+        saved = true
+      }
       // The others in the category move around a score set by hand.
       const ranked = await data.rerank(post.dish.category)
       if (ranked.error) throw new Error(ranked.error)
-      await onSaved()
+      const message =
+        action.kind === 'set'
+          ? `Score saved: ${action.score.toFixed(1)}.`
+          : 'Your score comes from your rankings again.'
+      await onSaved(message)
+      if (!mounted.current) return
       setStatus({ state: 'idle' })
-      setAnnounce(done)
-      // The button pressed is gone now, so keep focus on the card.
+      setAnnounce(message)
+      // The Save button is gone now, so keep focus on the card.
       card.current?.focus()
     } catch (error) {
       console.error(error)
-      setStatus({ state: 'error', retry })
+      if (mounted.current) setStatus({ state: saved ? 'saved-only' : 'failed', action })
+    } finally {
+      inFlight.current = false
     }
   }
 
   const step = (by: number) => {
+    if (busy || status.state === 'saved-only') return
     const next = tenths(Math.min(10, Math.max(0, draft + by)))
-    if (isManualScore(next)) setDraft(next)
+    if (next === draft || !isManualScore(next)) return
+    setDraft(next)
+    setStepped(true)
+    // A changed number is a new save, not a retry of the one that failed.
+    if (status.state === 'failed') setStatus({ state: 'idle' })
   }
 
   let source: string
   let note: string
   if (shown === null) {
     source = 'No score yet'
-    note = 'Pick a score from 0 to 10, or rank it against your other dishes.'
+    note = 'Pick a score from 0 to 10.'
   } else if (post.manual) {
     source = 'Set by you'
     note = 'You set this score, so your rankings won’t change it.'
@@ -80,6 +135,7 @@ export function ScoreEditor({
     note = 'Your comparisons set this score. Change it and your number wins over the ranking.'
   }
   const changed = draft !== shown
+  const locked = busy || status.state === 'saved-only'
 
   return (
     <fieldset className="rank-score card" aria-labelledby={label} ref={card} tabIndex={-1}>
@@ -91,23 +147,24 @@ export function ScoreEditor({
           <div className="rank-score-source">{source}</div>
         </div>
         <div className="score-stepper">
+          {/* aria-disabled, not disabled: a disabled button drops keyboard focus. */}
           <button
             className="icon-button score-step"
             type="button"
             aria-label="Lower score"
-            disabled={busy || draft <= 0}
+            aria-disabled={locked || draft <= 0 || undefined}
             onClick={() => step(-0.1)}
           >
             −
           </button>
-          <span aria-live="polite" aria-atomic="true">
+          <span aria-live={stepped ? 'polite' : 'off'} aria-atomic="true">
             <ScoreBadge score={draft} />
           </span>
           <button
             className="icon-button score-step"
             type="button"
             aria-label="Raise score"
-            disabled={busy || draft >= 10}
+            aria-disabled={locked || draft >= 10 || undefined}
             onClick={() => step(0.1)}
           >
             +
@@ -115,24 +172,32 @@ export function ScoreEditor({
         </div>
       </div>
       <p className="rank-score-note">{note}</p>
-      {status.state === 'error' && (
+      {(status.state === 'failed' || status.state === 'saved-only') && (
         <div className="score-error">
           <p className="notice-text" role="alert">
-            Couldn’t save your score.
+            {status.state === 'failed'
+              ? 'Couldn’t save your score.'
+              : 'Your score is saved, but your rankings didn’t update.'}
           </p>
-          <button className="button button-quiet" type="button" onClick={status.retry}>
+          <button
+            className="button button-quiet"
+            type="button"
+            onClick={() =>
+              void save(status.action, status.state === 'saved-only' ? 'rerank' : 'start')
+            }
+          >
             Try again
           </button>
         </div>
       )}
-      {(changed || post.manual) && (
+      {(changed || post.manual) && status.state !== 'saved-only' && (
         <div className="score-actions">
           {changed && (
             <button
               className="button"
               type="button"
-              disabled={busy}
-              onClick={() => void save(draft, `Score saved: ${draft.toFixed(1)}.`)}
+              aria-disabled={busy || undefined}
+              onClick={() => void save({ kind: 'set', score: draft }, 'start')}
             >
               {busy ? 'Saving…' : 'Save score'}
             </button>
@@ -141,10 +206,10 @@ export function ScoreEditor({
             <button
               className="button button-quiet"
               type="button"
-              disabled={busy}
-              onClick={() => void save(null, 'Your score comes from your rankings again.')}
+              aria-disabled={busy || undefined}
+              onClick={() => void save({ kind: 'clear' }, 'start')}
             >
-              Use my rankings
+              {busy && !changed ? 'Saving…' : 'Use my rankings'}
             </button>
           )}
         </div>

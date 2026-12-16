@@ -322,6 +322,29 @@ describe('ranking a new dish', () => {
     expect(data.rerank).toHaveBeenCalledTimes(2)
   })
 
+  it('holds back Redo comparisons while your score is saving', async () => {
+    const { data, user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Short rib ragù'))
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+    let finish = () => {}
+    data.setManualScore.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ error: null }))),
+    )
+    await user.click(screen.getByRole('button', { name: 'Raise score' }))
+    await user.click(screen.getByRole('button', { name: 'Save score' }))
+    const redo = screen.getByRole('button', { name: 'Redo comparisons' })
+    await waitFor(() => expect(redo).toHaveAttribute('aria-disabled', 'true'))
+    await user.click(redo)
+    expect(screen.queryByText('Which was better?')).not.toBeInTheDocument()
+
+    finish()
+    await waitFor(() => expect(redo).not.toHaveAttribute('aria-disabled'))
+    await user.click(redo)
+    expect(await screen.findByText('Which was better?')).toBeInTheDocument()
+  })
+
   it('is only for the cook', async () => {
     const { data } = setup('/p/p-jess/rank', {
       postDetails: [fakePost({ id: 'p-jess', author: jess })],
