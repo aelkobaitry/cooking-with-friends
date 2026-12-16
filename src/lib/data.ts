@@ -7,6 +7,7 @@ import {
   type ResizedPhoto,
 } from './photos'
 import { toRankedDish, type DishRow, type RankedDish } from './rankings'
+import { bestVersion } from './versions'
 
 export interface Profile {
   id: string
@@ -104,6 +105,8 @@ export interface PostDetail {
   manual: boolean
   /** The dish's score: its best version's. Null until any version is ranked. */
   dishScore: number | null
+  /** The dish's best version (the newer one on a tie, as on the versions page). Null until any version is ranked. */
+  bestVariationId: string | null
   /** The version just before this one, and its score. Null for the first version. */
   previous: { version: number; score: number | null } | null
 }
@@ -145,6 +148,8 @@ export interface DataBackend {
   post(id: string): Promise<PostDetail | null>
   /** A dish and all its versions, oldest first, or null if there's no such dish. */
   dishVersions(dishId: string): Promise<DishHistory | null>
+  /** How many dishes someone has in one category. */
+  dishCount(ownerId: string, category: string): Promise<number>
   /**
    * A page of your feed: posts by the people you follow, newest first,
    * optionally in one category. Start with `after` null.
@@ -324,10 +329,16 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
   const versions = (Array.isArray(dish.variations) ? dish.variations : [dish.variations]).filter(
     (version) => version != null,
   )
-  // Same rule as the dish_scores view: the best version's score.
-  const versionScores = versions
-    .map((version) => toNumber(one(version.variation_scores)?.score))
-    .filter((score) => score !== null)
+  // Same rule as the dish_scores view and the versions page: the best version's
+  // score, and the newer version on a tie.
+  const best = bestVersion(
+    [...versions]
+      .sort((a, b) => a.version - b.version)
+      .map((version) => ({
+        id: version.id,
+        score: toNumber(one(version.variation_scores)?.score),
+      })),
+  )
   const earlier = versions
     .filter((other) => other.version < variation.version)
     .sort((a, b) => a.version - b.version)
@@ -357,7 +368,8 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
     steps: recipe?.steps ?? [],
     score: toNumber(scores?.score),
     manual: toNumber(scores?.manual_score) !== null,
-    dishScore: versionScores.length > 0 ? Math.max(...versionScores) : null,
+    dishScore: best?.score ?? null,
+    bestVariationId: best?.id ?? null,
     previous: previous
       ? {
           version: earlier.length,
@@ -392,13 +404,17 @@ interface DishHistoryRow {
   }>
 }
 
-const DISH_HISTORY_COLUMNS = `id, name, category, categories(name),
+// Each embed names the foreign key it follows, so a second key between the same
+// tables later can't make the query ambiguous.
+const DISH_HISTORY_COLUMNS = `id, name, category, categories!dishes_category_fkey(name),
   owner:profiles!dishes_owner_id_fkey(${PROFILE_COLUMNS}),
-  variations(
+  variations!variations_dish_fkey(
     id, version, label, created_at,
-    recipes(ingredients, steps),
-    variation_scores(score, manual_score),
-    posts(id, created_at, post_photos(thumb_path, position))
+    recipes!recipes_variation_fkey(ingredients, steps),
+    variation_scores!variation_scores_variation_fkey(score, manual_score),
+    posts!posts_variation_fkey(
+      id, created_at, post_photos!post_photos_post_fkey(thumb_path, position)
+    )
   )`.replace(/\s+/g, ' ')
 
 function many<T>(value: OneOrMany<T>): T[] {
@@ -628,6 +644,16 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         .maybeSingle<DishHistoryRow>()
       if (error) fail('the dish', error)
       return data ? toDishHistory(data) : null
+    },
+
+    async dishCount(ownerId, category) {
+      const { count, error } = await client
+        .from('dishes')
+        .select('*', { count: 'exact', head: true })
+        .eq('owner_id', ownerId)
+        .eq('category', category)
+      if (error) fail('the dishes', error)
+      return count ?? 0
     },
 
     async feed({ category, after }) {

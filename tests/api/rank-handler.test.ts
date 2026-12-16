@@ -16,6 +16,11 @@ function fakeStore(overrides: Partial<RankingStore> = {}) {
         ['a', 6.7],
         ['c', 2],
       ]),
+      dishes: new Map([
+        ['a', { dishId: 'a', version: 1 }],
+        ['b', { dishId: 'b', version: 1 }],
+        ['c', { dishId: 'c', version: 1 }],
+      ]),
     }),
     save: async (userId, scores) => {
       saved.push({ userId, scores })
@@ -65,9 +70,35 @@ describe('POST /api/rank', () => {
         comparisons: [],
         manualScores: new Map(),
         currentScores: new Map(),
+        dishes: new Map([
+          ['a', { dishId: 'a', version: 1 }],
+          ['b', { dishId: 'b', version: 1 }],
+        ]),
       }),
     })
     await handleRank(request({ category: 'mains' }), store)
+    expect(saved).toEqual([{ userId: 'user-1', scores: [] }])
+  })
+
+  it("keeps a lone dish's score when a second version is added", async () => {
+    const { store, saved } = fakeStore({
+      load: async () => ({
+        variationIds: ['v1', 'v2'],
+        comparisons: [],
+        manualScores: new Map(),
+        currentScores: new Map([['v1', 5]]),
+        dishes: new Map([
+          ['v1', { dishId: 'dish', version: 1 }],
+          ['v2', { dishId: 'dish', version: 2 }],
+        ]),
+      }),
+    })
+    const res = await handleRank(request({ category: 'mains' }), store)
+    expect(((await res.json()) as { scores: unknown }).scores).toEqual([
+      { variationId: 'v1', rankedScore: 5 },
+      { variationId: 'v2', rankedScore: null },
+    ])
+    // Version 1's 5.0 is unchanged, and version 2 never had a row: nothing to write.
     expect(saved).toEqual([{ userId: 'user-1', scores: [] }])
   })
 

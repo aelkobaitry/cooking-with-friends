@@ -189,6 +189,29 @@ describe('create_variation_post', () => {
     ).rejects.toThrow(/variations_label_length/)
   })
 
+  it('trims tabs and line breaks from the note, not only spaces', async () => {
+    const cases = [
+      ['\t Less sugar\n\n', 'Less sugar'],
+      ['\r\nBrown butter,\nno nuts \t', 'Brown butter,\nno nuts'],
+      // Exactly 80 characters once trimmed: the padding doesn't count toward the limit.
+      [`\n\t${'x'.repeat(80)}\r\n`, 'x'.repeat(80)],
+    ]
+    for (const [label, stored] of cases) {
+      const d = draft(ada, { label })
+      const saved = await db.as('authenticated', ada, async (q) => {
+        await createVersion(q, d)
+        const res = await q.query('select label from public.variations where id = $1', [
+          d.variationId,
+        ])
+        return res.rows
+      })
+      expect(saved).toEqual([{ label: stored }])
+    }
+    await expect(
+      db.as('authenticated', ada, (q) => createVersion(q, draft(ada, { label: '\t\n\r\n' }))),
+    ).rejects.toThrow(/what changed/)
+  })
+
   it('needs at least one photo', async () => {
     for (const photos of [[], null, { id: 'x' }]) {
       await expect(

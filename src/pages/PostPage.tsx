@@ -206,7 +206,8 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
  * before, opening the dish's version history.
  */
 function VersionsCard({ post }: { post: PostDetail }) {
-  const isBest = post.score !== null && post.score === post.dishScore
+  // One best version, the newer one on a tie, as on the versions page.
+  const isBest = post.bestVariationId === post.variationId
   return (
     <Link className="versions-card" to={`/d/${post.dish.id}`}>
       <span className="versions-card-icon">

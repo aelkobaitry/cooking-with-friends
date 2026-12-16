@@ -1810,11 +1810,6 @@ a.versions-card:hover {
   background: #fffdf9;
 }
 
-.versions-card-item:has(.versions-link:focus-visible) {
-  outline: 2px solid var(--tomato);
-  outline-offset: 2px;
-}
-
 .versions-row {
   display: flex;
   align-items: center;
@@ -1826,6 +1821,14 @@ a.versions-card:hover {
   height: 56px;
 }
 
+/* On the narrowest phones, a smaller photo leaves room for the name beside "Rank it". */
+@media (max-width: 359px) {
+  .versions-thumb {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 .versions-link {
   color: var(--ink);
   text-decoration: none;
@@ -1835,6 +1838,7 @@ a.versions-card:hover {
   color: var(--ink);
 }
 
+/* The focus ring goes round the whole card (the layer below), not the name. */
 .versions-link:focus-visible {
   outline: none;
 }
@@ -1845,6 +1849,11 @@ a.versions-card:hover {
   position: absolute;
   inset: 0;
   border-radius: 16px;
+}
+
+.versions-link:focus-visible::after {
+  outline: 2px solid var(--tomato);
+  outline-offset: 2px;
 }
 
 .versions-rank-link {

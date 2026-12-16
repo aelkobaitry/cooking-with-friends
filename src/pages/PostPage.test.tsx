@@ -127,6 +127,7 @@ describe('the post page', () => {
           versions: 3,
           score: 8.9,
           dishScore: 8.9,
+          bestVariationId: chili.variationId,
           previous: { version: 2, score: 7.9 },
         },
       ],
@@ -137,6 +138,24 @@ describe('the post page', () => {
     expect(card).toHaveTextContent('All versions')
     // Someone else's dish: no new version for you to add.
     expect(screen.queryByRole('link', { name: 'Cook a new version' })).not.toBeInTheDocument()
+  })
+
+  it('marks only the newer of two versions with the same score as best', async () => {
+    setup('/p/p1', {
+      postDetails: [
+        {
+          ...chili,
+          version: 2,
+          versions: 3,
+          score: 8.9,
+          dishScore: 8.9,
+          bestVariationId: 'variation-3',
+          previous: { version: 1, score: 7.9 },
+        },
+      ],
+    })
+    const card = await screen.findByRole('link', { name: /Version 2 of 3/ })
+    expect(card).not.toHaveTextContent('Best so far')
   })
 
   it('says when a later version isn’t ranked yet', async () => {

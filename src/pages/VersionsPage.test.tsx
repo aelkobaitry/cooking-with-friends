@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
-import { fakeData, fakeHistory, fakeProfile, fakeVersion } from '../test/fake-data'
+import { fakeData, fakeDish, fakeHistory, fakeProfile, fakeVersion, MY_ID } from '../test/fake-data'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -136,16 +136,56 @@ describe('a dish’s versions', () => {
     const mine = fakeHistory({
       versions: [fakeVersion({ version: 1, score: 7 }), fakeVersion({ version: 2 })],
     })
-    const { router } = setup('/d/dish-1', { histories: [mine] })
+    const { router, data } = setup('/d/dish-1', {
+      histories: [mine],
+      dishes: { [MY_ID]: [fakeDish({ id: 'dish-1' }), fakeDish({ id: 'ragu' })] },
+    })
     expect(await screen.findByRole('link', { name: 'Rank it: Chili, version 2' })).toHaveAttribute(
       'href',
       '/p/post-2/rank',
     )
-    // Only one version is scored: nothing to compare it with yet.
-    expect(screen.getByText('Best version').closest('div')).toHaveTextContent('Version 1')
+    expect(data.dishCount).toHaveBeenCalledWith(MY_ID, 'mains')
+    // Only one version is scored: no best version or change to show yet.
+    expect(screen.queryByText('Best version')).not.toBeInTheDocument()
     expect(screen.queryByText('Since version 1')).not.toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Cook a new version' }))
     expect(router.state.location.pathname).toBe('/d/dish-1/new')
+  })
+
+  it('doesn’t offer to rank a version of your only dish in its category', async () => {
+    const mine = fakeHistory({
+      versions: [fakeVersion({ version: 1, score: 5 }), fakeVersion({ version: 2 })],
+    })
+    const { data } = setup('/d/dish-1', {
+      histories: [mine],
+      dishes: {
+        [MY_ID]: [fakeDish({ id: 'dish-1' }), fakeDish({ id: 'pie', category: 'desserts' })],
+      },
+    })
+    const [newest] = await waitFor(items)
+    // Let the count arrive before checking.
+    await waitFor(() => expect(data.dishCount).toHaveBeenCalledWith(MY_ID, 'mains'))
+    await act(() => data.dishCount.mock.results[0].value)
+    expect(newest).toHaveTextContent('Not ranked yet')
+    expect(screen.queryByRole('link', { name: /Rank it/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Cook a new version' })).toBeInTheDocument()
+  })
+
+  it('still offers to rank when your dishes can’t be counted', async () => {
+    const mine = fakeHistory({
+      versions: [fakeVersion({ version: 1, score: 5 }), fakeVersion({ version: 2 })],
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { data } = fakeData({ profiles: [fakeProfile()], histories: [mine] })
+    data.dishCount.mockRejectedValue(new Error('offline'))
+    renderApp('/d/dish-1', fakeAuth(fakeSession()).backend, data)
+    expect(await screen.findByRole('link', { name: 'Rank it: Chili, version 2' })).toBeVisible()
+  })
+
+  it('doesn’t count dishes for someone else’s dish', async () => {
+    const { data } = setup('/d/chili', { histories: [chili] })
+    await waitFor(items)
+    expect(data.dishCount).not.toHaveBeenCalled()
   })
 
   it('shows a dish with one version without comparing anything', async () => {

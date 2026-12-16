@@ -63,6 +63,7 @@ export function fakePost(overrides: Partial<PostDetail> = {}): PostDetail {
     score: null,
     manual: false,
     dishScore: null,
+    bestVariationId: null,
     previous: null,
     ...overrides,
   }
@@ -189,6 +190,10 @@ export function fakeData({
     dishVersions: vi.fn<DataBackend['dishVersions']>(
       async (dishId) => state.histories.find((h) => h.dish.id === dishId) ?? null,
     ),
+    dishCount: vi.fn<DataBackend['dishCount']>(
+      async (ownerId, category) =>
+        (state.dishes[ownerId] ?? []).filter((dish) => dish.category === category).length,
+    ),
     // Your feed: posts in postDetails by people you (MY_ID) follow, newest first.
     feed: vi.fn<DataBackend['feed']>(async ({ category, after }) => {
       const followed = new Set(state.follows.filter(([a]) => a === MY_ID).map(([, b]) => b))
@@ -267,7 +272,14 @@ export function fakeData({
           ? post
           : score === null
             ? { ...post, manual: false }
-            : { ...post, score, manual: true, dishScore: Math.max(score, post.dishScore ?? 0) },
+            : {
+                ...post,
+                score,
+                manual: true,
+                dishScore: Math.max(score, post.dishScore ?? 0),
+                bestVariationId:
+                  score >= (post.dishScore ?? 0) ? variationId : post.bestVariationId,
+              },
       )
       return { error: null }
     }),

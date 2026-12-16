@@ -53,8 +53,19 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   const { user } = useAuth()
   const { dish, owner, versions } = history
   const isMine = user?.id === owner.id
+  // Your only dish in its category has nothing to be ranked against yet, so
+  // "Rank it" waits until the count says there's another dish there. If the
+  // count can't be read, it shows as usual.
+  const countDishes = useCallback(
+    () => data.dishCount(owner.id, dish.category),
+    [data, owner.id, dish.category],
+  )
+  const counted = useLoad(isMine ? countDishes : null)
+  const canRank =
+    isMine && (counted.status === 'error' || (counted.status === 'done' && counted.value > 1))
   const count = versions.length
   const best = bestVersion(versions)
+  const scored = versions.filter((version) => version.score !== null).length
   const since = pointsSinceFirst(versions)
   const latest = versions.at(-1)
   const back = latest?.postId
@@ -80,7 +91,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
         </p>
       </div>
 
-      {best && count > 1 && (
+      {best && scored > 1 && (
         <dl className="versions-stats">
           <div className="versions-stat">
             <dt>Best version</dt>
@@ -110,7 +121,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
                 count={count}
                 isBest={count > 1 && version === best}
                 dishName={dish.name}
-                isMine={isMine}
+                canRank={canRank}
                 data={data}
               />
             ))
@@ -135,7 +146,7 @@ function VersionItem({
   count,
   isBest,
   dishName,
-  isMine,
+  canRank,
   data,
 }: {
   version: DishVersion
@@ -143,7 +154,8 @@ function VersionItem({
   count: number
   isBest: boolean
   dishName: string
-  isMine: boolean
+  /** Offer "Rank it" for an unranked version (yours, with another dish in the category to rank against). */
+  canRank: boolean
   data: DataBackend
 }) {
   const meta = [
@@ -165,7 +177,7 @@ function VersionItem({
     : []
   const more = chips.length - CHANGES_SHOWN
   const name = `Version ${version.version}`
-  const unranked = isMine && version.score === null && version.postId
+  const unranked = canRank && version.score === null && version.postId
 
   return (
     <li className="versions-item">

@@ -5,9 +5,12 @@
  */
 import type { DishVersion } from './data'
 
-/** The best-scoring version, the newer one on a tie, as on the profile. Null while none has a score. */
-export function bestVersion(versions: DishVersion[]): DishVersion | null {
-  let best: DishVersion | null = null
+/**
+ * The best-scoring version, the newer one on a tie, as on the profile. Null
+ * while none has a score. `versions` must be oldest first.
+ */
+export function bestVersion<T extends { score: number | null }>(versions: T[]): T | null {
+  let best: T | null = null
   for (const version of versions) {
     if (version.score === null) continue
     if (!best || best.score === null || version.score >= best.score) best = version

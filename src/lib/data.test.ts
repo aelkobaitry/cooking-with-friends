@@ -146,6 +146,21 @@ describe('supabaseData', () => {
     expect(String(queries[0].calls[0][1][0])).toContain('variation_scores(score, manual_score)')
   })
 
+  it('counts someone’s dishes in one category', async () => {
+    const { client, queries } = fakeClient({
+      dishes: [{ count: 2 }, { count: null }, { error: { message: 'offline' } }],
+    })
+    const data = supabaseData(client)
+    expect(await data.dishCount(ID, 'mains')).toBe(2)
+    expect(await data.dishCount(ID, 'mains')).toBe(0)
+    await expect(data.dishCount(ID, 'mains')).rejects.toThrow(/offline/)
+    expect(queries[0].calls).toEqual([
+      ['select', ['*', { count: 'exact', head: true }]],
+      ['eq', ['owner_id', ID]],
+      ['eq', ['category', 'mains']],
+    ])
+  })
+
   it('follows and unfollows, treating a repeat follow as done', async () => {
     const { client, queries } = fakeClient({
       follows: [
@@ -328,6 +343,7 @@ describe('supabaseData', () => {
         score: 7.9,
         manual: false,
         dishScore: 7.9,
+        bestVariationId: 'v2',
         previous: { version: 1, score: 6 },
       })
       const [select] = queries[0].calls.find(([method]) => method === 'select')![1] as string[]
@@ -362,7 +378,31 @@ describe('supabaseData', () => {
         score: 9,
         manual: true,
         dishScore: null,
+        bestVariationId: null,
         previous: null,
+      })
+    })
+
+    it('gives the best version to the newer one on a tie, as the versions page does', async () => {
+      const tied = {
+        ...postRow,
+        variation: {
+          ...postRow.variation,
+          dish: {
+            ...postRow.variation.dish,
+            variations: [
+              { id: 'v3', version: 4, variation_scores: [{ score: '7.9' }] },
+              { id: 'v1', version: 1, variation_scores: [{ score: '6.0' }] },
+              { id: 'v2', version: 2, variation_scores: [{ score: '7.9' }] },
+            ],
+          },
+        },
+      }
+      const { client } = fakeClient({ posts: [{ data: tied }] })
+      expect(await supabaseData(client).post(POST_ID)).toMatchObject({
+        score: 7.9,
+        dishScore: 7.9,
+        bestVariationId: 'v3',
       })
     })
 
@@ -712,7 +752,9 @@ describe('supabaseData', () => {
       })
       const [select] = queries[0].calls.find(([method]) => method === 'select')![1] as string[]
       expect(select).toContain('owner:profiles!dishes_owner_id_fkey(')
-      expect(select).toContain('variations( id, version, label, created_at,')
+      expect(select).toContain('variations!variations_dish_fkey( id, version, label, created_at,')
+      expect(select).toContain('posts!posts_variation_fkey(')
+      expect(select).toContain('post_photos!post_photos_post_fkey(')
       expect(queries[0].calls).toContainEqual(['eq', ['id', DISH_ID]])
     })
 

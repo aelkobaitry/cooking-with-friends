@@ -52,9 +52,11 @@ begin
     raise exception 'dish not found or not yours' using errcode = '42501';
   end if;
 
-  -- The length check (1 to 80 characters) is the table's own constraint.
+  -- Whitespace of any kind (tabs and line breaks too, not only spaces) is
+  -- trimmed from both ends. The length check (1 to 80 characters) is the
+  -- table's own constraint.
   insert into public.variations (id, dish_id, label)
-  values (p_variation_id, p_dish_id, btrim(p_label));
+  values (p_variation_id, p_dish_id, regexp_replace(p_label, '^\s+|\s+$', '', 'g'));
 
   if coalesce(cardinality(p_ingredients), 0) > 0 or coalesce(cardinality(p_steps), 0) > 0 then
     insert into public.recipes (variation_id, ingredients, steps)

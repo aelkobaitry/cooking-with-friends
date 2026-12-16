@@ -193,6 +193,34 @@ describe('ranking a new dish', () => {
     expect(screen.queryByText('From your rankings')).not.toBeInTheDocument()
   })
 
+  it('says there’s nothing to compare a new version of your only dish here with', async () => {
+    const version2 = { ...shakshuka, version: 2, versions: 2, previous: { version: 1, score: 5 } }
+    const { data, state } = setup('/rank', {
+      postDetails: [version2],
+      dishes: {
+        [MY_ID]: [
+          fakeDish({ id: 'shak', name: 'Shakshuka', score: 5, variationId: 'v-old', versions: 2 }),
+          fakeDish({ id: 'pie', name: 'Apple pie', category: 'desserts', variationId: 'v-pie' }),
+        ],
+      },
+    })
+    // Version 1 keeps its 5.0; version 2 has nothing to be placed against.
+    data.rerank.mockImplementation(async () => {
+      state.postDetails = [{ ...version2, dishScore: 5 }]
+      return { error: null }
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'This is your only dish in mains, so there’s nothing to compare it with yet. You’ll be able to compare versions soon.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Which was better?')).not.toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [], [])
+  })
+
   it('asks about a dish with no place yet when none of your others here has one', async () => {
     const unranked = [
       fakeDish({
