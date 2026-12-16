@@ -1,12 +1,7 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import type { DataBackend } from '../lib/data'
 
-/**
- * The parts of the "which was better?" screen shared by ranking a dish
- * (RankPage) and comparing two versions of one (CompareVersionsPage).
- */
-
-/** A block that takes focus when it appears, after the button that led to it is gone. */
+// For content that replaces the button just pressed, so focus isn't lost.
 export function FocusOnShow({ children }: { children: ReactNode }) {
   const block = useRef<HTMLDivElement>(null)
   useEffect(() => block.current?.focus(), [])
@@ -17,7 +12,6 @@ export function FocusOnShow({ children }: { children: ReactNode }) {
   )
 }
 
-/** One side of the question: a dish or version's photo, name and a short line. */
 export function PickButton({
   name,
   meta,
@@ -34,7 +28,7 @@ export function PickButton({
   onPick: (event: MouseEvent) => void
 }) {
   return (
-    // The label keeps the name and the line apart when read out ("Chili, New").
+    // The comma keeps the name and the line apart when read out ("Chili, New").
     <button className="rank-pick" type="button" aria-label={`${name}, ${meta}`} onClick={onPick}>
       <span className="rank-pick-photo">
         {thumbPath ? (

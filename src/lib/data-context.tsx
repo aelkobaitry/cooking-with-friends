@@ -3,7 +3,6 @@ import type { DataBackend } from './data'
 
 const DataContext = createContext<DataBackend | null>(null)
 
-/** Gives every screen below it the database, or null when Supabase isn't configured. */
 export function DataProvider({
   data,
   children,
@@ -23,10 +22,7 @@ export type Loaded<T> =
   | { status: 'error'; retry: () => void }
   | { status: 'done'; value: T; reload: () => void }
 
-/**
- * Runs `load` and tracks its result. Pass a `useCallback`, so it runs again
- * only when what it reads changes. A null `load` stays loading.
- */
+// Pass a stable `load` (useCallback): a new function each render reloads every render.
 export function useLoad<T>(load: (() => Promise<T>) | null): Loaded<T> {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<{
@@ -54,8 +50,7 @@ export function useLoad<T>(load: (() => Promise<T>) | null): Loaded<T> {
     }
   }, [load, attempt])
 
-  // A result for an older `load` (say, another profile) doesn't count. A reload
-  // keeps showing the old value until the new one arrives.
+  // Stops a late result for an older `load` (say, another profile) from showing.
   if (!result || result.load !== load) return { status: 'loading' }
   if (result.failed)
     return result.attempt === attempt ? { status: 'error', retry: again } : { status: 'loading' }

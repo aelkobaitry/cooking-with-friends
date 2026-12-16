@@ -2,13 +2,10 @@ import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttri
 
 interface FieldProps {
   label: string
-  /** Help shown under the field and read with it. */
   hint?: ReactNode
-  /** Shown under the field, read with it, and marks it invalid. */
   error?: string
 }
 
-/** Ids and ARIA attributes that tie a control to its hint and error. */
 function useFieldIds(hint: ReactNode, error: string | undefined) {
   const id = useId()
   const hintId = `${id}-hint`
@@ -21,7 +18,6 @@ function useFieldIds(hint: ReactNode, error: string | undefined) {
   }
 }
 
-/** The label, hint and error around a form control. */
 function FieldShell({
   label,
   hint,

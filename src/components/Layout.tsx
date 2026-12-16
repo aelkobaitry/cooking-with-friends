@@ -1,7 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router'
 import { HomeIcon, PersonIcon, PlusIcon } from './Icons'
 
-/** The frame around every screen: the app name on top and the tab bar at the bottom. */
 export function Layout() {
   return (
     <div className="app">

@@ -14,7 +14,6 @@ export interface Profile {
   username: string
   displayName: string
   bio: string | null
-  /** Path in the avatars bucket, if they have a picture. */
   avatarPath: string | null
 }
 
@@ -29,21 +28,17 @@ export interface Category {
   name: string
 }
 
-/** A new dish, ready to post: text already trimmed and split into lines. */
 export interface NewDishPost {
   name: string
   category: string
   ingredients: string[]
   steps: string[]
   notes: string
-  /** In display order: each photo's large and small versions. */
   photos: { full: ResizedPhoto; thumb: ResizedPhoto }[]
 }
 
-/** A new version of one of your dishes, ready to post: text already trimmed and split into lines. */
 export interface NewVersionPost {
   dishId: string
-  /** What changed since the last version, like "less sugar". */
   label: string
   ingredients: string[]
   steps: string[]
@@ -51,32 +46,26 @@ export interface NewVersionPost {
   photos: { full: ResizedPhoto; thumb: ResizedPhoto }[]
 }
 
-/** One version of a dish in its history. */
 export interface DishVersion {
   variationId: string
-  /** Its place among the dish's versions, from 1 (numbers of deleted versions aren't counted). */
+  // Place among the remaining versions: database version numbers have gaps after deletes.
   version: number
-  /** What changed in this version, as the cook put it. The first version usually has none. */
   label: string | null
-  /** When it was cooked: its newest post, or when the version was added. */
   cookedAt: string
   score: number | null
   manual: boolean
   ingredients: string[]
   steps: string[]
-  /** Its newest post and that post's first photo, if it has a post. */
   postId: string | null
   thumbPath: string | null
 }
 
-/** A dish with every version of it, oldest first. */
 export interface DishHistory {
   dish: { id: string; name: string; category: string; categoryName: string }
   owner: Profile
   versions: DishVersion[]
 }
 
-/** One photo on a post, as stored: paths in the post-photos bucket and the full size. */
 export interface PostPhoto {
   fullPath: string
   thumbPath: string
@@ -84,37 +73,27 @@ export interface PostPhoto {
   height: number | null
 }
 
-/** Everything the post page shows about one post. */
 export interface PostDetail {
   id: string
   notes: string | null
   createdAt: string
   author: Profile
   dish: { id: string; name: string; category: string; categoryName: string }
-  /** The version of the dish this post is about. */
   variationId: string
-  /** Which version of the dish this post is (1 for the first), and how many versions there are. */
   version: number
   versions: number
-  /** In display order. */
   photos: PostPhoto[]
   ingredients: string[]
   steps: string[]
-  /** This version's score, and whether the cook set it by hand. Null until ranked. */
   score: number | null
   manual: boolean
-  /** The dish's score: its best version's. Null until any version is ranked. */
   dishScore: number | null
-  /** The dish's best version (the newer one on a tie, as on the versions page). Null until any version is ranked. */
   bestVariationId: string | null
-  /** The version just before this one, and its score. Null for the first version. */
   previous: { version: number; score: number | null } | null
 }
 
-/** A post in the feed: the post page's details, without the recipe. */
 export type FeedPost = Omit<PostDetail, 'ingredients' | 'steps'>
 
-/** Where the next page of the feed starts: the last post you have. */
 export interface FeedCursor {
   createdAt: string
   id: string
@@ -122,7 +101,6 @@ export interface FeedCursor {
 
 export interface FeedPage {
   posts: FeedPost[]
-  /** Pass this back for the next page; null when there are no more. */
   next: FeedCursor | null
 }
 
@@ -132,84 +110,44 @@ export interface ProfileChanges {
   bio: string
 }
 
-/**
- * What the screens read from and write to the database, so tests can swap in
- * a fake. Reads throw on failure; writes return a message to show.
- */
+// An interface so tests can swap in a fake. Reads throw; writes return a message to show.
 export interface DataBackend {
   profileByUsername(username: string): Promise<Profile | null>
   profileById(id: string): Promise<Profile | null>
   profileStats(id: string): Promise<ProfileStats>
-  /** Every category, in display order. */
   categories(): Promise<Category[]>
-  /** All of someone's dishes with their scores, in no particular order. */
   dishesOf(ownerId: string): Promise<RankedDish[]>
-  /** One post with its dish, recipe, photos and score, or null if there's no such post. */
   post(id: string): Promise<PostDetail | null>
-  /** A dish and all its versions, oldest first, or null if there's no such dish. */
   dishVersions(dishId: string): Promise<DishHistory | null>
-  /** How many dishes someone has in one category. */
   dishCount(ownerId: string, category: string): Promise<number>
-  /**
-   * A page of your feed: posts by the people you follow, newest first,
-   * optionally in one category. Start with `after` null.
-   */
   feed(options: { category: string | null; after: FeedCursor | null }): Promise<FeedPage>
-  /** Whether someone other than `exceptId` uses this username. Errors count as "not taken". */
   isUsernameTaken(username: string, exceptId: string): Promise<boolean>
-  /** Saves your own profile, creating it if the sign-up didn't. */
   saveProfile(id: string, changes: ProfileChanges): Promise<{ error: string | null }>
-  /** Uploads a new profile picture and points the profile at it. */
   saveAvatar(
     id: string,
     photo: ResizedPhoto,
     oldPath: string | null,
   ): Promise<{ error: string | null }>
-  /** Whether `followerId` follows `followeeId`. */
   isFollowing(followerId: string, followeeId: string): Promise<boolean>
-  /** `followerId` (you) starts following `followeeId`. Already following counts as done. */
   follow(followerId: string, followeeId: string): Promise<{ error: string | null }>
-  /** `followerId` (you) stops following `followeeId`. Not following counts as done. */
   unfollow(followerId: string, followeeId: string): Promise<{ error: string | null }>
-  /** The people who follow someone, newest first. */
   followersOf(id: string): Promise<Profile[]>
-  /** The people someone follows, newest first. */
   followingOf(id: string): Promise<Profile[]>
-  /**
-   * Posts a new dish: uploads the photos, then saves the dish, its first
-   * version, recipe, post and photos together. Returns the new post's id.
-   */
   createDishPost(
     userId: string,
     post: NewDishPost,
   ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
-  /**
-   * Posts a new version of one of your dishes: uploads the photos, then saves
-   * the version, its recipe, post and photos together. Returns the new post's id.
-   */
   createVersionPost(
     userId: string,
     post: NewVersionPost,
   ): Promise<{ error: string; postId?: undefined } | { error: null; postId: string }>
-  /**
-   * Saves your "which was better?" answers for one version of a dish. A pair
-   * answered before gets the new answer; other earlier answers stay, except
-   * those listed in `replacing` (a redo) that weren't answered again.
-   */
   saveComparisons(
     variationId: string,
     answers: { otherVariationId: string; newWasBetter: boolean }[],
-    /** Versions it was compared with earlier in this round of asking; answers against those that weren't asked again are removed. */
     replacing?: string[],
   ): Promise<{ error: string | null }>
-  /**
-   * Sets your own score for one version of a dish, from 0 to 10 in steps of
-   * 0.1. It shows in place of the score from your rankings. Null goes back to
-   * the score from your rankings. Run `rerank` afterwards: the others in the
-   * category move around a score set by hand.
-   */
+  // Call rerank afterwards: the other dishes in the category move around a hand-set score.
   setManualScore(variationId: string, score: number | null): Promise<{ error: string | null }>
-  /** Rebuilds your ranked scores in a category from your answers (POST /api/rank). */
   rerank(category: string): Promise<{ error: string | null }>
   avatarUrl(path: string): string
   photoUrl(path: string): string
@@ -240,7 +178,7 @@ function toProfile(row: ProfileRow): Profile {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** A score the database takes: 0 to 10 with at most one decimal. */
+// Must match the database's check on manual scores.
 export function isManualScore(score: number): boolean {
   return (
     Number.isFinite(score) &&
@@ -250,6 +188,7 @@ export function isManualScore(score: number): boolean {
   )
 }
 
+// PostgREST may return an embed as an object or as an array.
 type OneOrMany<T> = T | T[] | null | undefined
 
 function one<T>(value: OneOrMany<T>): T | null {
@@ -263,7 +202,6 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** The shape PostgREST returns for the post query. Embeds may be objects or arrays. */
 interface PostDetailRow {
   id: string
   notes: string | null
@@ -312,7 +250,7 @@ const POST_COLUMNS = `id, notes, created_at,
     )
   )`.replace(/\s+/g, ' ')
 
-/** The feed needs everything the post page does except the recipe, which can be long. */
+// The feed skips the recipe, which can be long.
 const FEED_COLUMNS = POST_COLUMNS.replace('recipes(ingredients, steps),', '')
 
 function toPostDetail(row: PostDetailRow): PostDetail | null {
@@ -329,8 +267,7 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
   const versions = (Array.isArray(dish.variations) ? dish.variations : [dish.variations]).filter(
     (version) => version != null,
   )
-  // Same rule as the dish_scores view and the versions page: the best version's
-  // score, and the newer version on a tie.
+  // Same rule as the dish_scores view and the versions page: best score, newer version on a tie.
   const best = bestVersion(
     [...versions]
       .sort((a, b) => a.version - b.version)
@@ -379,7 +316,6 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
   }
 }
 
-/** The shape PostgREST returns for a dish's history. Embeds may be objects or arrays. */
 interface DishHistoryRow {
   id: string
   name: string
@@ -491,7 +427,6 @@ export function supabaseData(client: SupabaseClient): DataBackend {
     // Keyed by id: if someone follows while a long list is read, a row can shift
     // onto the next page and come back twice.
     const found = new Map<string, Profile>()
-    // Read page by page, starting each page where the last one ended.
     for (let read = 0; ;) {
       const { data, error } = await client
         .from('follows')
@@ -511,10 +446,7 @@ export function supabaseData(client: SupabaseClient): DataBackend {
     }
   }
 
-  /**
-   * Uploads a new post's photos, then saves the post with `save`. The files go
-   * first: their paths include the post id. If saving fails, they're removed.
-   */
+  // Photos upload before the post is saved because their paths include the post id.
   async function postWithPhotos(
     userId: string,
     photos: { full: ResizedPhoto; thumb: ResizedPhoto }[],
@@ -697,6 +629,7 @@ export function supabaseData(client: SupabaseClient): DataBackend {
     },
 
     async saveProfile(id, { displayName, username, bio }) {
+      // Upsert: creates the profile if sign-up didn't.
       const { error } = await client
         .from('profiles')
         .upsert({ id, display_name: displayName, username, bio: bio || null }, { onConflict: 'id' })
@@ -791,12 +724,10 @@ export function supabaseData(client: SupabaseClient): DataBackend {
       const failed = { error: 'Couldn’t save your answers. Try again.' }
       const answered = new Set(answers.map((a) => a.otherVariationId))
       const stale = replacing.filter((id) => !answered.has(id))
-      // The ids go into a filter below, so only real ids get that far.
+      // The ids are interpolated into the filter below, so only real UUIDs may get that far.
       if (![variationId, ...stale].every((id) => UUID.test(id))) return failed
-      // owner_id and category are filled in by the database; it also puts each
-      // pair in a fixed order, so answering the same pair again replaces the
-      // old answer. Answers from earlier visits stay: other dishes may have
-      // been placed by them.
+      // The database fills owner_id and category and orders each pair, so re-answering replaces it.
+      // Answers from earlier visits stay: other dishes may have been placed by them.
       if (answers.length > 0) {
         const { error } = await client.from('comparisons').upsert(
           answers.map(({ otherVariationId, newWasBetter }) => ({
@@ -808,10 +739,8 @@ export function supabaseData(client: SupabaseClient): DataBackend {
         )
         if (error) return failed
       }
-      // A redo that didn't ask about a dish again takes back that answer, so
-      // it can't contradict the new ones. If the round being redone had
-      // replaced an answer from an earlier visit, that pair is gone now, not
-      // put back: the newer rounds are what you meant.
+      // A redo drops answers it didn't ask again so they can't contradict the new ones. An earlier
+      // visit's answer that the redone round replaced stays gone: the newer rounds are what you meant.
       if (stale.length > 0) {
         const list = stale.join(',')
         const { error } = await client
@@ -829,8 +758,7 @@ export function supabaseData(client: SupabaseClient): DataBackend {
     async setManualScore(variationId, score) {
       const failed = { error: 'Couldn’t save your score. Try again.' }
       if (!UUID.test(variationId) || (score !== null && !isManualScore(score))) return failed
-      // owner_id is filled in by the database. A row may already be there with
-      // a score from your rankings; only the manual score changes.
+      // The database fills owner_id. A row may already hold a ranked score; only manual_score changes.
       const { error } = await client
         .from('variation_scores')
         .upsert({ variation_id: variationId, manual_score: score }, { onConflict: 'variation_id' })

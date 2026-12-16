@@ -11,7 +11,6 @@ import { comparedWithPrevious } from '../lib/versions'
 import { Avatar, FollowButton, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 import { ScoreEditor } from './ScoreEditor'
 
-/** One post, at /p/:postId. Anyone can see it. */
 export function PostPage() {
   const { postId = '' } = useParams()
   const data = useData()
@@ -47,11 +46,11 @@ export function PostPage() {
 
 function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend }) {
   const { user } = useAuth()
-  // Setting the score reloads the post here, without a new page.
+  // A local copy so setting the score can reload the post in place.
   const [post, setPost] = useState(loaded)
   const [editing, setEditing] = useState(false)
   const [savingScore, setSavingScore] = useState(false)
-  // The card closes after a save, so the page says what changed.
+  // The card closes after a save, so this tells screen readers what changed.
   const [announce, setAnnounce] = useState('')
   const toggle = useRef<HTMLButtonElement>(null)
   // After a save the card closes, so focus goes back to the button that opened it.
@@ -201,12 +200,8 @@ function PostView({ post: loaded, data }: { post: PostDetail; data: DataBackend 
   )
 }
 
-/**
- * Which version of the dish this is and how its score moved since the one
- * before, opening the dish's version history.
- */
 function VersionsCard({ post }: { post: PostDetail }) {
-  // One best version, the newer one on a tie, as on the versions page.
+  // bestVariationId breaks ties toward the newer version, as the versions page does.
   const isBest = post.bestVariationId === post.variationId
   return (
     <Link className="versions-card" to={`/d/${post.dish.id}`}>
@@ -227,10 +222,6 @@ function VersionsCard({ post }: { post: PostDetail }) {
   )
 }
 
-/**
- * The photos, side by side, swiped or scrolled one at a time. The dots below
- * show which one is in view.
- */
 function Photos({ post, data }: { post: PostDetail; data: DataBackend }) {
   const [shown, setShown] = useState(0)
   const count = post.photos.length
@@ -271,11 +262,6 @@ function Photos({ post, data }: { post: PostDetail; data: DataBackend }) {
   )
 }
 
-/**
- * The line under the score: where the dish ranks in its category, like the
- * design's "#2 in mains", when this is the dish's best version. A score set by
- * hand says so.
- */
 function ScoreNote({ post, data }: { post: PostDetail; data: DataBackend }) {
   const isBest = post.score !== null && post.bestVariationId === post.variationId
   const load = useCallback(() => data.dishesOf(post.author.id), [data, post.author.id])

@@ -68,7 +68,6 @@ describe('the post page', () => {
 
     expect(screen.getByRole('link', { name: 'Jess Rivera' })).toHaveAttribute('href', '/u/jess')
     expect(screen.getByRole('link', { name: 'Sign in to follow' })).toBeInTheDocument()
-    // Opened directly, so back goes to the cook's profile.
     expect(screen.getByRole('link', { name: 'Back to Jess Rivera’s profile' })).toHaveAttribute(
       'href',
       '/u/jess',
@@ -136,7 +135,6 @@ describe('the post page', () => {
     expect(card).toHaveAttribute('href', '/d/chili')
     expect(card).toHaveTextContent('Up from 7.9 on version 2')
     expect(card).toHaveTextContent('All versions')
-    // Someone else's dish: no new version for you to add.
     expect(screen.queryByRole('link', { name: 'Cook a new version' })).not.toBeInTheDocument()
   })
 
@@ -156,7 +154,6 @@ describe('the post page', () => {
     })
     const card = await screen.findByRole('link', { name: /Version 2 of 3/ })
     expect(card).not.toHaveTextContent('Best so far')
-    // Only the best version says where the dish ranks.
     expect(screen.queryByText(/#\d+ in mains/)).not.toBeInTheDocument()
     expect(data.dishesOf).not.toHaveBeenCalled()
   })
@@ -179,7 +176,6 @@ describe('the post page', () => {
     })
     const link = await screen.findByRole('link', { name: 'Cook a new version' })
     expect(link).toHaveAttribute('href', '/d/mine/new')
-    // One version so far: nothing to see in the history yet.
     expect(screen.queryByRole('link', { name: /All versions/ })).not.toBeInTheDocument()
     await user.click(link)
     expect(router.state.location.pathname).toBe('/d/mine/new')
@@ -465,14 +461,12 @@ describe('the post page', () => {
         'aria-disabled',
         'true',
       )
-      // Closing now would hide that the page is behind.
       expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-disabled', 'true')
 
       await user.click(screen.getByRole('button', { name: 'Try again' }))
       // Focus moves in an effect that can run a moment after the button appears.
       const toggle = await screen.findByRole('button', { name: 'Change score' })
       await waitFor(() => expect(toggle).toHaveFocus())
-      // The score was saved the first time; only the rankings ran again.
       expect(data.setManualScore).toHaveBeenCalledTimes(1)
       expect(data.rerank).toHaveBeenCalledTimes(2)
     })
@@ -525,7 +519,6 @@ describe('the post page', () => {
       await user.click(raise)
       await user.click(raise)
       expect(raise).toHaveAttribute('aria-disabled', 'true')
-      // Still focused, so the keyboard doesn't lose its place.
       expect(raise).toHaveFocus()
       expect(screen.getByRole('group', { name: 'Score' })).toHaveTextContent('10.0')
     })

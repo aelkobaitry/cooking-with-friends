@@ -6,7 +6,7 @@ let ada: string
 let ben: string
 let cy: string
 
-// Signing up creates a profile (see the sign-up migration); give it a known username.
+// Sign-up already creates the profile (see the sign-up migration), so only rename it.
 async function setUsername(id: string, username: string) {
   await db.client.query(
     'update public.profiles set username = $2, display_name = $2 where id = $1',
@@ -181,7 +181,6 @@ describe('profiles', () => {
     await db.client.query("update public.profiles set updated_at = '2000-01-01' where id = $1", [
       ada,
     ])
-    // The trigger overwrites any value set directly, so the row now shows the current time.
     const { rows } = await db.client.query(
       "select updated_at > now() - interval '1 minute' as fresh from public.profiles where id = $1",
       [ada],

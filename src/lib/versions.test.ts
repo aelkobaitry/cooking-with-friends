@@ -111,11 +111,8 @@ describe('comparing two versions', () => {
   it('starts with the latest against the best of the others', () => {
     const versions = [v(1, 6.8), v(2, 7.9), v(3, 7.1), v(4, null)]
     expect(defaultPair(versions)?.map((x) => x.version)).toEqual([4, 2])
-    // The latest is the best: the runner-up.
     expect(defaultPair([v(1, 6), v(2, 8), v(3, 9)])?.map((x) => x.version)).toEqual([3, 2])
-    // Nothing scored: the one before the latest.
     expect(defaultPair([v(1, null), v(2, null), v(3, null)])?.map((x) => x.version)).toEqual([3, 2])
-    // Only versions with a post.
     expect(
       defaultPair([v(1, 6), unposted(2, 9), v(3, null), unposted(4, null)])?.map((x) => x.version),
     ).toEqual([3, 1])
@@ -128,9 +125,7 @@ describe('comparing two versions', () => {
       /^Pick at least one version/,
     )
     expect(pairProblem(versions[2], versions[0], 'one-scored')).toBeNull()
-    // Once another dish has a score, both need one.
     expect(pairProblem(versions[2], versions[0], 'both-scored')).toMatch(/^Pick two versions/)
-    // With no scores anywhere in the list, any two will do.
     const fresh = [v(1, null), v(2, null)]
     expect(pairProblem(fresh[0], fresh[1], 'any')).toBeNull()
   })

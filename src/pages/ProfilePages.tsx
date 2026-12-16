@@ -46,7 +46,6 @@ export function Avatar({
   )
 }
 
-/** A dish's score in a ring, coloured like the designs: herb for 8+, amber for 7+, tomato below. */
 export function ScoreBadge({ score }: { score: number }) {
   const tone = score >= 8 ? 'score-high' : score >= 7 ? 'score-mid' : 'score-low'
   return (
@@ -82,7 +81,6 @@ export function NoData() {
   )
 }
 
-/** Dishes, followers and following. The last two open their lists. */
 function Stats({ stats, username }: { stats: ProfileStats; username: string }) {
   const items: [number, string, string, string | null][] = [
     [stats.dishes, 'dish', 'dishes', null],
@@ -114,10 +112,6 @@ function Stats({ stats, username }: { stats: ProfileStats; username: string }) {
   )
 }
 
-/**
- * Follow or unfollow someone else. Signed out, it offers to sign in and comes
- * back here afterwards.
- */
 export function FollowButton({
   profile,
   data,
@@ -135,7 +129,7 @@ export function FollowButton({
     [data, userId, profile.id],
   )
   const loaded = useLoad(userId ? load : null)
-  // What you changed it to here, for this person and this signed-in account.
+  // Keyed by account and profile so a local change never carries over to another pair.
   const key = `${userId}:${profile.id}`
   const [changed, setChanged] = useState<{ key: string; following: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -204,7 +198,6 @@ export function FollowButton({
   )
 }
 
-/** Mains, Desserts, Drinks: one tab per category, kept in the address as ?cat=. */
 function CategoryTabs({
   categories,
   selected,
@@ -280,7 +273,6 @@ function DishRow({
   data: DataBackend
 }) {
   const meta = dishMeta(dish, { isMine: isMe })
-  // Your own dish with no score yet gets a way to rank it, beside the row.
   const rankLink = isMe && dish.score === null && dish.postId ? `/p/${dish.postId}/rank` : null
   const content = (
     <>
@@ -346,7 +338,6 @@ function Rankings({ profile, isMe, data }: { profile: Profile; isMe: boolean; da
   const [categories, dishes] = loaded.value
   if (categories.length === 0) return null
 
-  // The category in the address, else the first one with dishes, else the first.
   const wanted = params.get('cat')
   const selected =
     categories.find((c) => c.slug === wanted)?.slug ??
@@ -490,7 +481,6 @@ function SignOut() {
   )
 }
 
-/** Someone's public profile, at /u/:username. */
 export function ProfilePage() {
   const { username = '' } = useParams()
   const data = useData()
@@ -528,7 +518,6 @@ export function ProfilePage() {
   return <ProfileView profile={loaded.value} isMe={loaded.value.id === user?.id} data={data} />
 }
 
-/** Your own profile, at /profile. */
 export function MyProfilePage() {
   const data = useData()
   const { user } = useAuth()
@@ -556,7 +545,7 @@ export function MyProfilePage() {
     )
   }
   if (!loaded.value) {
-    // The sign-up trigger couldn't make one; let them make it now.
+    // The sign-up database trigger failed to create the profile; let them create it here.
     return (
       <Screen title="Your profile">
         <p>Your profile isn’t set up yet.</p>
@@ -584,7 +573,6 @@ const FIELD_NAMES: [EditField, string][] = [
   ['bio', 'bio'],
 ]
 
-/** Editing your own profile, at /profile/edit. */
 export function EditProfilePage() {
   const data = useData()
   const { user } = useAuth()
@@ -633,14 +621,13 @@ function EditProfileForm({
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // Free the preview's memory when it changes or the screen closes.
   useEffect(() => {
     if (!preview) return
     return () => URL.revokeObjectURL(preview)
   }, [preview])
 
   function showErrors(next: EditErrors) {
-    // Update the fields first, so the error is on the field when it gets focus.
+    // flushSync so the error is on the field before it takes focus.
     flushSync(() => setErrors(next))
     const first = FIELD_NAMES.find(([field]) => next[field])
     if (!first) return
@@ -649,8 +636,8 @@ function EditProfileForm({
   }
 
   function pickAvatar(file: File | undefined) {
-    // No file (the picker was cancelled) clears the choice, and any error with it,
-    // so a picture that couldn't be opened never blocks saving the other details.
+    // A cancelled picker clears the choice and its error, so a picture that couldn't be opened
+    // never blocks saving the other details.
     const problem = file ? photoProblem(file) : null
     if (!file) {
       setAvatar(null)
@@ -688,8 +675,7 @@ function EditProfileForm({
     setErrors({})
     setBusy(true)
     try {
-      // Read the picture first, so a picture that can't be opened stops the whole
-      // save rather than leaving the details saved without it.
+      // Read the picture first, so an unreadable one can't leave the details saved without it.
       let photo = null
       if (avatar) {
         try {

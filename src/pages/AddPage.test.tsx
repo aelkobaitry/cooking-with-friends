@@ -13,8 +13,7 @@ vi.mock('../lib/photos', async (importOriginal) => ({
   makePostPhotoVersions,
 }))
 
-// jsdom has no object URLs, so the previews get stand-ins. A subclass keeps the
-// real URL untouched.
+// jsdom has no object URLs; a subclass adds stand-ins without touching the real URL.
 let urls = 0
 const createObjectURL = vi.fn<(file: Blob) => string>(() => `blob:preview-${++urls}`)
 const revokeObjectURL = vi.fn<(url: string) => void>()
@@ -86,7 +85,6 @@ describe('adding a dish', () => {
         },
       },
     ])
-    // With no other dishes there's nothing to compare it with: straight to the ranking.
     expect(
       await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
     ).toBeInTheDocument()
@@ -154,7 +152,6 @@ describe('adding a dish', () => {
     expect(add).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('You can add up to 10 photos.')).toBeInTheDocument()
 
-    // Removing one at the limit keeps focus in the picker, which works again.
     await user.click(screen.getByRole('button', { name: 'Remove photo 10' }))
     expect(add).toHaveFocus()
     expect(add).not.toHaveAttribute('aria-disabled')
@@ -222,7 +219,6 @@ describe('adding a new version of a dish', () => {
   it('starts from the latest recipe, posts what changed, then ranks the new version', async () => {
     const { data, state, user } = setupVersion()
     expect(await screen.findByRole('heading', { name: 'New version', level: 1 })).toBeVisible()
-    // The dish is fixed: no name or category to pick.
     expect(screen.queryByLabelText('Dish name')).not.toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     expect(screen.getByText('Version 2 of Chili')).toBeInTheDocument()
@@ -256,7 +252,6 @@ describe('adding a new version of a dish', () => {
         },
       },
     ])
-    // On to ranking, as for a new dish, starting with the version before.
     expect(
       await screen.findByRole('heading', { name: 'Which was better?', level: 1 }),
     ).toBeInTheDocument()

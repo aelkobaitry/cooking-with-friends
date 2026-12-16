@@ -6,7 +6,6 @@ import type { DataBackend, FeedPage as FeedPageData, FeedPost } from '../lib/dat
 import { timeAgo } from '../lib/time'
 import { Avatar, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 
-/** The feed, at /: new posts from the people you follow, newest first. */
 export function FeedPage() {
   const data = useData()
   const [params] = useSearchParams()
@@ -17,7 +16,7 @@ export function FeedPage() {
       {data ? (
         <>
           <CategoryFilter category={category} data={data} />
-          {/* A new list for each category, so pages from another one never mix in. */}
+          {/* Keyed by category so pages from another category never mix in. */}
           <FeedList key={category ?? ''} category={category} data={data} />
         </>
       ) : (
@@ -27,11 +26,10 @@ export function FeedPage() {
   )
 }
 
-/** "All" and one link per category. The choice lives in the address, as ?category=. */
 function CategoryFilter({ category, data }: { category: string | null; data: DataBackend }) {
   const load = useCallback(() => data.categories(), [data])
   const loaded = useLoad(load)
-  // The filter is a shortcut: while the categories load, or if they can't, show just "All".
+  // The filter is optional, so while categories load or if they fail, show just "All".
   const categories = loaded.status === 'done' ? loaded.value : []
   const options = [{ slug: null, name: 'All' }, ...categories]
   return (
@@ -84,8 +82,7 @@ function FeedList({ category, data }: { category: string | null; data: DataBacke
     }
   }, [data, category, next])
 
-  // Load the next page as the end of the list scrolls into view. The button
-  // below does the same for keyboards and browsers without this.
+  // The Load more button below covers keyboards and browsers without IntersectionObserver.
   useEffect(() => {
     const target = sentinel.current
     if (!target || !next || moreFailed || typeof IntersectionObserver === 'undefined') return
@@ -104,8 +101,7 @@ function FeedList({ category, data }: { category: string | null; data: DataBacke
     return <Retry message="Couldn’t load your feed." retry={first.retry} />
   }
 
-  // A post written while you scroll can't move into a later page (pages go by
-  // position), but keep each post once all the same.
+  // Paging shouldn't repeat a post even if one is written mid-scroll; dedupe anyway.
   const seen = new Set<string>()
   const posts = [first.value, ...more]
     .flatMap((page) => page.posts)

@@ -36,7 +36,7 @@ interface PickedPhoto {
   url: string
 }
 
-/** Each field's control name in the form, in the order errors are checked. */
+// Order matters: the first field with an error gets focus.
 const FIELD_NAMES: [PostField, string][] = [
   ['photos', 'photos'],
   ['name', 'name'],
@@ -52,7 +52,6 @@ function notesHint(left: number) {
   return `Optional. ${-left} ${left === -1 ? 'character' : 'characters'} too many.`
 }
 
-/** Add a dish: /add. */
 export function AddPage() {
   const data = useData()
   const { user } = useAuth()
@@ -85,7 +84,6 @@ export function AddPage() {
   )
 }
 
-/** Add a new version of one of your dishes: /d/:dishId/new. */
 export function NewVersionPage() {
   const { dishId = '' } = useParams()
   const data = useData()
@@ -143,10 +141,8 @@ export function NewVersionPage() {
   )
 }
 
-/** What the form posts: a new dish, or a new version of one of yours. */
 type Target = { kind: 'dish'; categories: Category[] } | { kind: 'version'; history: DishHistory }
 
-/** The newest version with a recipe, to start a new version from. */
 function startingRecipe(history: DishHistory) {
   const withRecipe = history.versions.filter((v) => v.ingredients.length > 0 || v.steps.length > 0)
   return withRecipe.at(-1) ?? null
@@ -162,7 +158,6 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
   const [label, setLabel] = useState('')
-  // A new version starts from the latest recipe, to change what changed.
   const [ingredients, setIngredients] = useState(() =>
     history ? (startingRecipe(history)?.ingredients.join('\n') ?? '') : '',
   )
@@ -174,7 +169,7 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // Free the previews' memory when the screen closes. Removing one frees it then.
+  // Revokes what's left on unmount; removePhoto revokes its own.
   const latest = useRef(photos)
   useEffect(() => {
     latest.current = photos
@@ -182,7 +177,7 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
   useEffect(() => () => latest.current.forEach((photo) => URL.revokeObjectURL(photo.url)), [])
 
   function showErrors(next: PostErrors) {
-    // Update the fields first, so the error is on the field when it gets focus.
+    // flushSync so the error is on the field before it takes focus.
     flushSync(() => setErrors(next))
     const first = FIELD_NAMES.find(([field]) => next[field])
     if (!first) return
@@ -193,7 +188,7 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
 
   function pickPhotos(event: ChangeEvent<HTMLInputElement>) {
     const files = [...(event.target.files ?? [])]
-    // Let the same file be picked again after it's removed.
+    // Otherwise picking the same file again after removing it fires no change event.
     event.target.value = ''
     if (files.length === 0 || photos.length >= MAX_PHOTOS_PER_POST) return
     const room = MAX_PHOTOS_PER_POST - photos.length
@@ -218,7 +213,7 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
     URL.revokeObjectURL(photo.url)
     setPhotos((current) => current.filter((p) => p.key !== photo.key))
     setErrors((current) => ({ ...current, photos: undefined }))
-    // The button is gone; keep focus in the photo picker.
+    // The pressed button is gone, so focus would otherwise drop to the page.
     form.current?.querySelector<HTMLInputElement>('input[name="photos"]')?.focus()
   }
 
@@ -228,7 +223,6 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
     setFormError(null)
     const found = checkPost({
       photos: photos.length,
-      // A new version keeps the dish's name and category.
       name: history ? history.dish.name : name,
       category: history ? history.dish.category : category,
       ingredients,
@@ -246,8 +240,7 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
     setErrors({})
     setBusy(true)
     try {
-      // Open every photo before saving anything, so one that can't be read stops
-      // the post rather than leaving half of it saved.
+      // Read every photo before saving, so an unreadable one can't leave half a post saved.
       const versions = []
       for (const [index, photo] of photos.entries()) {
         try {
@@ -325,8 +318,8 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
                 </button>
               </li>
             ))}
-            {/* Always here, so the photo errors always have a field to focus. At the
-                limit it stays focusable but won't open the picker. */}
+            {/* Always rendered so photo errors have a field to focus; at the limit it
+                stays focusable but won't open the picker. */}
             <li>
               <label className="photo-add">
                 <input
@@ -484,10 +477,6 @@ function PostForm({ userId, target, data }: { userId: string; target: Target; da
   )
 }
 
-/**
- * The dish a new version belongs to, fixed: its name and category, and how the
- * latest version did, like the design's "Yes, take two of Shakshuka".
- */
 function VersionBase({ history }: { history: DishHistory }) {
   const latest = history.versions.at(-1)
   const next = history.versions.length + 1

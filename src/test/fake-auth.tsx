@@ -26,7 +26,6 @@ export function fakeSession(email = 'ada@example.com'): Session {
   }
 }
 
-/** An in-memory stand-in for Supabase Auth. Signing in or up succeeds unless told otherwise. */
 export function fakeAuth(saved: Session | null = null) {
   let session = saved
   const listeners = new Set<(session: Session | null) => void>()
@@ -54,10 +53,6 @@ export function fakeAuth(saved: Session | null = null) {
   return { backend, setSession }
 }
 
-/**
- * Renders the whole app at `path`, with `backend` (or no Supabase at all)
- * behind sign-in, and `data` (or none) as the database. `strict` wraps it in StrictMode.
- */
 export function renderApp(
   path: string,
   backend: AuthBackend | null,
@@ -72,7 +67,7 @@ export function renderApp(
       </DataProvider>
     </AuthProvider>
   )
-  // StrictMode, as in main.tsx, runs effects twice: for checking nothing is done twice.
+  // Like main.tsx: StrictMode runs effects twice, which catches work done twice.
   const result = render(strict ? <StrictMode>{app}</StrictMode> : app)
   return { ...result, router }
 }

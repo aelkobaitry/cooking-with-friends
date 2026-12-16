@@ -5,13 +5,8 @@ import { supabaseData } from './data'
 type Result = { data?: unknown; error?: unknown; count?: number | null }
 type Call = [method: string, args: unknown[]]
 
-/**
- * A stand-in for the Supabase client. Each `from(table)` query records its
- * calls and, when awaited, resolves to the next result queued for that table.
- */
 function fakeClient(results: Record<string, Result[]>) {
   const queries: { table: string; calls: Call[] }[] = []
-  // `table` is the table's name, or rpc:name for a function call.
   function builderFor(table: string) {
     const calls: Call[] = []
     queries.push({ table, calls })
@@ -137,7 +132,7 @@ describe('supabaseData', () => {
       ['b', 8],
       ['c', 8],
     ])
-    // A short page doesn't skip rows: the next page starts after the last row read.
+    // A server cap can return a short page; the next page must start after the last row read.
     expect(queries.map((q) => q.calls.find(([m]) => m === 'range')?.[1])).toEqual([
       [0, 999],
       [2, 1001],

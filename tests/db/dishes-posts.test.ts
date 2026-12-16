@@ -15,10 +15,8 @@ afterAll(async () => {
   await db?.drop()
 })
 
-// Setup helpers write as the superuser so the rows outlive a test's as() block
-// (which always rolls back). What a user may do is tested inside as().
+// Setup writes as the superuser so rows outlive as(), which always rolls back.
 
-/** Adds a dish with its first variation for `owner`. */
 async function addDish(owner: string, name = 'Lasagna', category = 'mains') {
   const dish = await db.client.query(
     'insert into public.dishes (owner_id, category, name) values ($1, $2, $3) returning id',
@@ -41,13 +39,11 @@ function insertPost(q: typeof db.client, variationId: string, extra: Record<stri
   )
 }
 
-/** Adds a post for `author` (setup, as the superuser). Returns its id. */
 async function addPost(author: string, variationId: string, extra: Record<string, unknown> = {}) {
   const res = await insertPost(db.client, variationId, { author_id: author, ...extra })
   return res.rows[0].id as string
 }
 
-/** Tries to post as `user` through the API (rolled back afterwards). */
 function postAs(user: string, variationId: string, extra: Record<string, unknown> = {}) {
   return db.as('authenticated', user, (q) => insertPost(q, variationId, extra))
 }
@@ -102,7 +98,7 @@ describe('dishes and variations', () => {
   it("can't bump the version counter on someone else's dish", async () => {
     const { dishId } = await addDish(ada, 'Risotto')
     const { variationId: bensVariation } = await addDish(ben, 'Paella')
-    // An insert that is skipped by ON CONFLICT must not touch Ada's counter.
+    // An insert skipped by ON CONFLICT must still not touch Ada's counter.
     await expect(
       db.as('authenticated', ben, (q) =>
         q.query(
@@ -134,13 +130,11 @@ describe('dishes and variations', () => {
 
   it("can't get a variation added by someone else", async () => {
     const { dishId } = await addDish(ada, 'Pancakes', 'desserts')
-    // Ben claiming the variation as his own fails the dish/owner match...
     await expect(
       db.as('authenticated', ben, (q) =>
         q.query('insert into public.variations (dish_id) values ($1)', [dishId]),
       ),
     ).rejects.toThrow(/dish not found or not yours/)
-    // ...and writing Ada's id as the owner fails row-level security.
     await expect(
       db.as('authenticated', ben, (q) =>
         q.query('insert into public.variations (dish_id, owner_id) values ($1, $2)', [dishId, ada]),

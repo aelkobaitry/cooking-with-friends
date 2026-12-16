@@ -10,7 +10,6 @@ interface Call {
   body: unknown
 }
 
-/** A Supabase client whose requests go to `respond` instead of the network. */
 function stubClient(respond: (call: Call) => unknown) {
   const calls: Call[] = []
   const fetchStub = async (input: string | URL | Request, init?: RequestInit) => {
@@ -33,7 +32,7 @@ function stubClient(respond: (call: Call) => unknown) {
 describe('readAll', () => {
   it('reads pages until one comes back empty, even if pages are capped lower', async () => {
     const total = 2500
-    const cap = 600 // a server max_rows below the page size
+    const cap = 600 // Supabase max_rows set below our page size
     const ranges: [number, number][] = []
     const rows = await readAll(async (from, to) => {
       ranges.push([from, to])
@@ -97,7 +96,6 @@ describe('supabaseRankingStore', () => {
         ['c', { dishId: 'dish-2', version: 1 }],
       ]),
     })
-    // One page with rows, then an empty page that ends each read.
     expect(calls).toHaveLength(4)
     const variations = calls.find((c) => c.url.pathname.endsWith('/variations'))!
     expect(variations.url.searchParams.get('owner_id')).toBe('eq.user-1')

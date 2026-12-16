@@ -36,7 +36,6 @@ function PersonRow({ person, data }: { person: Profile; data: DataBackend }) {
   )
 }
 
-/** Who follows someone, or who they follow: /u/:username/followers and /following. */
 function FollowListPage({ side }: { side: Side }) {
   const { username = '' } = useParams()
   const data = useData()

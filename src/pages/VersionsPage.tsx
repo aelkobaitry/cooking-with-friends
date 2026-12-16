@@ -16,23 +16,19 @@ import {
 } from '../lib/versions'
 import { Avatar, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 
-/** How many ingredient changes a version shows before "N more". */
 const CHANGES_SHOWN = 4
 
-/** The link state that tells the compare page it was opened from here. */
 export interface CompareOpened {
   fromVersions: boolean
 }
 
-/** Notes the compare page leaves for a dish's history, by dish id (see useComparedNote). */
+// Kept outside history state so going back or reloading never shows a note again.
 const comparedNotes = new Map<string, string>()
 
-/** Leaves "Version 3 beat version 2…" for the dish's history to show next. */
 export function leaveComparedNote(dishId: string, text: string) {
   comparedNotes.set(dishId, text)
 }
 
-/** A dish's version history, at /d/:dishId. Anyone can see it. */
 export function VersionsPage() {
   const { dishId = '' } = useParams()
   const data = useData()
@@ -69,11 +65,6 @@ export function VersionsPage() {
   return <VersionsView history={loaded.value} data={data} />
 }
 
-/**
- * The note the compare page left ("Version 3 beat version 2…"), shown once:
- * it's kept outside the browser history, so coming back to the page later or
- * reloading doesn't show it again.
- */
 function useComparedNote(dishId: string): string | null {
   const [note] = useState(() => comparedNotes.get(dishId) ?? null)
   useEffect(() => {
@@ -87,10 +78,8 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   const { dish, owner, versions } = history
   const isMine = user?.id === owner.id
   const count = versions.length
-  // A version is ranked against the dish's other versions and your other
-  // dishes in the category. A dish with one version that is your only dish
-  // there has nothing to be ranked against, so "Rank it" waits until the count
-  // says there's another dish there; if the count can't be read, it shows.
+  // One version and no other dish in the category leaves nothing to rank against, so
+  // "Rank it" waits for the count; if the count can't be read, it shows anyway.
   const countDishes = useCallback(
     () => data.dishCount(owner.id, dish.category),
     [data, owner.id, dish.category],
@@ -105,8 +94,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
         : 'no'
   const best = bestVersion(versions)
   const scored = versions.filter((version) => version.score !== null).length
-  // Ranked against each other, best first, once two have a score (as in the
-  // design); until then there's no order to show, so newest first.
+  // Until two versions have a score there's no ranking to show, so newest first.
   const byRank = scored > 1
   const shown = byRank ? rankVersions(versions) : [...versions].reverse()
   const note = useComparedNote(dish.id)
@@ -197,10 +185,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   )
 }
 
-/**
- * What happened when you compared two versions, shown when the compare page
- * sends you back. It takes focus, since the button you pressed is gone.
- */
+// Takes focus because the button that led here is gone.
 function ComparedNote({ text }: { text: string }) {
   const note = useRef<HTMLOutputElement>(null)
   useEffect(() => note.current?.focus(), [])
@@ -211,7 +196,6 @@ function ComparedNote({ text }: { text: string }) {
   )
 }
 
-/** Whether "Rank it" shows: yes, no, or not yet known (nothing shows). */
 type RankSlot = 'yes' | 'no' | 'wait'
 
 function VersionItem({
@@ -225,14 +209,11 @@ function VersionItem({
   data,
 }: {
   version: DishVersion
-  /** The version before it (by number), for what changed. */
   previous: DishVersion | null
   count: number
-  /** Its place among the versions, from 1, when they're shown ranked. */
   place: number | null
   isBest: boolean
   dishName: string
-  /** Offer "Rank it" for an unranked version (yours, with something to rank it against). */
   canRank: RankSlot
   data: DataBackend
 }) {
@@ -242,7 +223,6 @@ function VersionItem({
     count > 1 && version.version === 1 && 'The original',
     isBest && 'Best so far',
   ].filter(Boolean)
-  // Ingredient lines added and removed since the version before, when both have a recipe.
   const changes =
     previous && previous.ingredients.length > 0 && version.ingredients.length > 0
       ? ingredientChanges(previous.ingredients, version.ingredients)

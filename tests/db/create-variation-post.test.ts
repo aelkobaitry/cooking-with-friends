@@ -12,7 +12,6 @@ beforeAll(async () => {
   db = await createTestDatabase()
   ada = await db.createUser('ada@example.com', { username: 'ada' })
   ben = await db.createUser('ben@example.com', { username: 'ben' })
-  // Ada's chili, with its first version, set up as the superuser.
   chili = await newDish(ada, 'Chili')
 })
 
@@ -86,7 +85,7 @@ async function count(q: pg.Client, table: string, where: string, id: string) {
   return res.rows[0].n as number
 }
 
-/** Runs `fn`, expecting it to fail, and rolls back to before it so the transaction goes on. */
+// A failed statement aborts the transaction; the savepoint lets it go on.
 async function failing(q: pg.Client, fn: () => Promise<unknown>, error: RegExp) {
   await q.query('savepoint before')
   await expect(fn()).rejects.toThrow(error)
@@ -131,7 +130,6 @@ describe('create_variation_post', () => {
       { owner_id: ada, position: 0, full_path: `${ada}/${d.postId}/p1-full.webp` },
       { owner_id: ada, position: 1, full_path: `${ada}/${d.postId}/p2-full.webp` },
     ])
-    // The dish keeps its name and category.
     expect(saved.dish.rows).toEqual([{ name: 'Chili', category: 'mains' }])
   })
 
@@ -193,7 +191,7 @@ describe('create_variation_post', () => {
     const cases = [
       ['\t Less sugar\n\n', 'Less sugar'],
       ['\r\nBrown butter,\nno nuts \t', 'Brown butter,\nno nuts'],
-      // Exactly 80 characters once trimmed: the padding doesn't count toward the limit.
+      // 80 characters once trimmed: padding doesn't count toward the limit.
       [`\n\t${'x'.repeat(80)}\r\n`, 'x'.repeat(80)],
     ]
     for (const [label, stored] of cases) {
@@ -263,7 +261,6 @@ describe('create_variation_post', () => {
     const d = draft(ada)
     const seen = await db.as('authenticated', ada, async (q) => {
       await createVersion(q, d)
-      // Switch to a signed-out reader in the same transaction.
       await q.query(`select set_config('request.jwt.claims', '{"role":"anon"}', true)`)
       await q.query('set local role anon')
       const res = await q.query(

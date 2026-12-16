@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react'
 
-/** One screen: its page title and heading, then its content. */
 export function Screen({
   title,
   hideTitle = false,
   children,
 }: {
   title: string
-  /** Keep the heading for screen readers only, where the design shows none. */
   hideTitle?: boolean
   children: ReactNode
 }) {

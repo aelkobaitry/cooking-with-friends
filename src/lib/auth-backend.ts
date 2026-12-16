@@ -1,15 +1,13 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 
-/** What the screens need from sign-in, so tests can swap in a fake. */
+// An interface so tests can swap in a fake.
 export interface AuthBackend {
-  /** The saved session, if any. Supabase keeps it in localStorage, so it survives a reload. */
+  // Supabase keeps the session in localStorage, so it survives a reload.
   getSession(): Promise<Session | null>
-  /** Calls `listener` whenever someone signs in or out. Returns a function that stops listening. */
   onChange(listener: (session: Session | null) => void): () => void
   signIn(email: string, password: string): Promise<{ error: string | null }>
   signUp(input: SignUpInput): Promise<SignUpResult>
   signOut(): Promise<{ error: string | null }>
-  /** Whether a profile already uses this username. Errors count as "not taken". */
   isUsernameTaken(username: string): Promise<boolean>
 }
 
@@ -20,14 +18,10 @@ export interface SignUpInput {
   displayName: string
 }
 
-export type SignUpResult =
-  | { error: string }
-  /** `needsConfirmation` is true when Supabase sent a confirmation email instead of signing in. */
-  | { error: null; needsConfirmation: boolean }
+export type SignUpResult = { error: string } | { error: null; needsConfirmation: boolean }
 
 const GENERIC_ERROR = 'Something went wrong. Try again.'
 
-/** Turns a Supabase Auth error into a sentence people can act on. */
 export function friendlyAuthError(error: { code?: string; message?: string; status?: number }) {
   switch (error.code) {
     case 'invalid_credentials':
@@ -51,7 +45,6 @@ export function friendlyAuthError(error: { code?: string; message?: string; stat
   return GENERIC_ERROR
 }
 
-/** The real backend, on top of the shared Supabase client. */
 export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
   return {
     async getSession() {
@@ -80,6 +73,7 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
         },
       })
       if (error) return { error: friendlyAuthError(error) }
+      // No session means Supabase sent a confirmation email instead of signing in.
       return { error: null, needsConfirmation: data.session === null }
     },
 
@@ -94,8 +88,7 @@ export function supabaseAuthBackend(client: SupabaseClient): AuthBackend {
         .select('id')
         .eq('username', username)
         .maybeSingle()
-      // If the check fails, let the sign-up go ahead: the sign-up trigger gives
-      // a taken username a generated one instead of failing.
+      // On error, let sign-up go ahead: the sign-up trigger renames a taken username instead of failing.
       return !error && data !== null
     },
   }

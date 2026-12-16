@@ -1,14 +1,6 @@
-/**
- * The version history of a dish: which version is best, how the score moved
- * and what changed in the ingredients. Kept free of React so it can be tested
- * on its own.
- */
 import type { DishVersion } from './data'
 
-/**
- * The best-scoring version, the newer one on a tie, as on the profile. Null
- * while none has a score. `versions` must be oldest first.
- */
+// `versions` must be oldest first: `>=` then gives a tie to the newer one, as on the profile.
 export function bestVersion<T extends { score: number | null }>(versions: T[]): T | null {
   let best: T | null = null
   for (const version of versions) {
@@ -18,10 +10,7 @@ export function bestVersion<T extends { score: number | null }>(versions: T[]): 
   return best
 }
 
-/**
- * Versions ranked against each other: scored ones best first (the newer on a
- * tie, so the first is `bestVersion`), then the rest newest first.
- */
+// Ties go to the newer version so the first matches bestVersion.
 export function rankVersions<T extends { score: number | null; version: number }>(
   versions: T[],
 ): T[] {
@@ -32,26 +21,16 @@ export function rankVersions<T extends { score: number | null; version: number }
   return [...scored, ...rest]
 }
 
-/** The versions with a post to show, which the compare page can offer. */
 export function comparableVersions<T extends { postId: string | null }>(versions: T[]): T[] {
   return versions.filter((v) => v.postId !== null)
 }
 
-/** Whether "Compare two versions" makes sense: two versions with posts. */
 export function canCompareVersions(versions: { postId: string | null }[]): boolean {
   return comparableVersions(versions).length >= 2
 }
 
-/**
- * Which pairs of versions can be compared. One answer between two versions is
- * all that links them, so:
- * - `both-scored` once another of your dishes in the category has a score: a
- *   version with no score would be placed among those dishes by that one
- *   answer alone, so it's ranked against them first (the rank page);
- * - `one-scored` while only this dish has scores there: an unscored version
- *   needs a scored one to be placed beside;
- * - `any` while nothing in the category has a score (the first answers).
- */
+// One answer is all that links two versions, so an unscored one needs a scored partner, and once
+// other dishes in the category have scores it must be ranked against those first (rank page).
 export type PairRule = 'any' | 'one-scored' | 'both-scored'
 
 export function pairRule(versions: { score: number | null }[], otherDishScored: boolean): PairRule {
@@ -59,18 +38,12 @@ export function pairRule(versions: { score: number | null }[], otherDishScored: 
   return versions.some((v) => v.score !== null) ? 'one-scored' : 'any'
 }
 
-/** The versions the compare page offers under `rule`: with a post, and a score if both need one. */
 export function pickableVersions<T extends DishVersion>(versions: T[], rule: PairRule): T[] {
   const posted = comparableVersions(versions)
   return rule === 'both-scored' ? posted.filter((v) => v.score !== null) : posted
 }
 
-/**
- * The pair the compare page starts with: the newest pickable version, against
- * the best of the others (the one to beat), or the one before it while none
- * of the others has a score. Null with fewer than two to pick from, or when
- * `rule` needs a score and none of them has one. `versions` must be oldest first.
- */
+// `versions` must be oldest first.
 export function defaultPair<T extends DishVersion>(
   versions: T[],
   rule: PairRule = 'any',
@@ -83,7 +56,6 @@ export function defaultPair<T extends DishVersion>(
   return [latest, bestVersion(others) ?? others.at(-1)!]
 }
 
-/** Why two versions can't be compared under `rule` (see PairRule), or null when they can. */
 export function pairProblem(
   first: DishVersion,
   second: DishVersion,
@@ -100,16 +72,11 @@ export function pairProblem(
   return null
 }
 
-/** Rounds away floating-point noise: scores have one decimal place. */
+// Scores have one decimal place; this drops floating-point noise.
 function tenths(n: number) {
   return Math.round(n * 10) / 10
 }
 
-/**
- * How far the best version's score is from the first version's, like the
- * design's "+2.1 points since take one". Null when there's nothing to compare:
- * one version, or the first or best has no score, or the first is the best.
- */
 export function pointsSinceFirst(versions: DishVersion[]): number | null {
   const first = versions[0]
   const best = bestVersion(versions)
@@ -117,22 +84,16 @@ export function pointsSinceFirst(versions: DishVersion[]): number | null {
   return tenths(best.score - first.score)
 }
 
-/** "+2.1 points", "−0.4 points" or "1 point". */
 export function formatPoints(points: number): string {
   const size = Math.abs(points)
   const sign = points > 0 ? '+' : points < 0 ? '−' : ''
   return `${sign}${size.toFixed(1)} ${size === 1 ? 'point' : 'points'}`
 }
 
-/** Compares ingredient lines loosely: case and spacing don't count as a change. */
 function key(line: string) {
   return line.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
-/**
- * Ingredient lines added and removed since the version before, in recipe
- * order. A line that only moved isn't a change; a repeated line counts each time.
- */
 export function ingredientChanges(
   before: string[],
   after: string[],
@@ -156,10 +117,6 @@ export function ingredientChanges(
   return { added, removed }
 }
 
-/**
- * The line under "Version 3 of 3" on a post: how its score compares with the
- * version before, like the design's "Up from 7.9 on take two".
- */
 export function comparedWithPrevious(
   score: number | null,
   previous: { version: number; score: number | null } | null,

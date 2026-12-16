@@ -1,4 +1,4 @@
-/** Form checks that match the database's rules on dishes, recipes and posts. */
+// These checks must match the database's rules on dishes, recipes and posts.
 import { charLength } from './sign-up-rules'
 import { MAX_PHOTOS_PER_POST } from './photos'
 
@@ -7,13 +7,12 @@ export type PostErrors = Partial<Record<PostField, string>>
 
 export const DISH_NAME_MAX = 80
 export const NOTES_MAX = 2000
-/** What changed in a new version: the database's variations_label_length. */
+// The database's variations_label_length check.
 export const LABEL_MAX = 80
 const MAX_LINES = 100
 const INGREDIENT_MAX = 300
 const STEP_MAX = 2000
 
-/** One line per item, trimmed, with blank lines dropped. */
 export function toLines(text: string) {
   return text
     .split(/\r?\n/)
@@ -21,10 +20,7 @@ export function toLines(text: string) {
     .filter(Boolean)
 }
 
-/**
- * Steps are numbered when shown, so "1. Boil water" or "2) Add salt" loses its
- * own number rather than showing two.
- */
+// Steps are numbered when shown, so a typed number would show twice.
 export function toSteps(text: string) {
   return (
     toLines(text)
@@ -54,7 +50,6 @@ function linesProblem(lines: string[], one: string, many: string, maxLength: num
   }
 }
 
-/** Checks the new-dish form the same way the database will. */
 export function checkPost(values: PostValues): PostErrors {
   const errors: PostErrors = {}
   if (values.photos === 0) errors.photos = 'Add at least one photo.'
@@ -82,7 +77,6 @@ export function checkPost(values: PostValues): PostErrors {
   return errors
 }
 
-/** Checks the note on what changed in a new version, the same way the database will. */
 export function checkLabel(label: string): string | undefined {
   const trimmed = label.trim()
   if (!trimmed) return 'Say what you changed, like “less sugar”.'

@@ -24,18 +24,12 @@ import { FocusOnShow, PickButton } from './ComparePick'
 import { Loading, NoData, Retry } from './ProfilePages'
 import { leaveComparedNote, type CompareOpened } from './VersionsPage'
 
-/**
- * Comparing two versions of one of your dishes, at /d/:dishId/compare: pick
- * two, answer "which was better?" side by side, and go back to the history
- * with the versions re-ranked.
- */
 export function CompareVersionsPage() {
   const { dishId = '' } = useParams()
   const data = useData()
   const { user } = useAuth()
   const userId = user?.id ?? null
-  // Your dishes too: whether anything in the category has a score decides
-  // which pairs can be compared (see pairProblem).
+  // dishesOf too: pairProblem needs to know whether anything in the category has a score.
   const load = useCallback(async () => {
     if (!data || !userId) return null
     const [history, dishes] = await Promise.all([data.dishVersions(dishId), data.dishesOf(userId)])
@@ -93,7 +87,6 @@ export function CompareVersionsPage() {
   return <Comparer key={history.dish.id} history={history} start={pair} rule={rule} data={data} />
 }
 
-/** Why there's nothing to compare yet, and what to do first. */
 function CantCompare({
   history,
   rule,
@@ -133,11 +126,7 @@ function CantCompare({
   )
 }
 
-/**
- * Back to the dish's versions: a step back when this page was opened from
- * them, so no second entry is left in the history; else the versions page in
- * this page's place.
- */
+// Step back when opened from the versions page, so history doesn't get a second copy of it.
 function useLeave(dishId: string) {
   const navigate = useNavigate()
   const fromVersions = (useLocation().state as CompareOpened | null)?.fromVersions === true
@@ -151,7 +140,6 @@ function VersionsLink({
   ...rest
 }: {
   dishId: string
-  /** While saving: the answer finishes first. */
   disabled?: boolean
   children: ReactNode
   className?: string
@@ -166,7 +154,7 @@ function VersionsLink({
       replace
       aria-disabled={disabled || undefined}
       onClick={(event) => {
-        // A new tab or window opens the versions page as a link does.
+        // Let modified and middle clicks open a new tab as a normal link would.
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return
         event.preventDefault()
@@ -206,8 +194,8 @@ function Comparer({
   const busy = useRef(false)
   const first = pickable.find((v) => v.variationId === firstId) ?? start[0]
   const second = pickable.find((v) => v.variationId === secondId) ?? start[1]
-  // Left already (browser Back while saving): the answer is saved, but
-  // there's nowhere to go back from and no note to leave.
+  // Browser Back while saving unmounts this: the answer is saved, but there's nothing to go
+  // back from and no note to leave.
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -221,7 +209,7 @@ function Comparer({
     leave()
   }
 
-  // Runs once per answer, from the press (an event), so nothing is saved twice.
+  // Called from the press, not an effect, so an answer can't be saved twice.
   const save = async (choice: Pick) => {
     if (busy.current) return
     busy.current = true
@@ -339,7 +327,7 @@ function PairPicker({
   onFirst: (variationId: string) => void
   onSecond: (variationId: string) => void
   onCompare: () => void
-  /** Back from the question, the button pressed is gone: focus goes to the heading. */
+  /** Coming back from the question removed the pressed button, so focus the heading. */
   focusHeading: boolean
 }) {
   const id = useId()
@@ -348,7 +336,7 @@ function PairPicker({
     if (focusHeading) heading.current?.focus()
   }, [focusHeading])
   const problem = pairProblem(first, second, rule)
-  // Newest first, as you'd look for them.
+  // Newest first, since that's what people look for.
   const options = [...pickable].reverse().map((version) => (
     <option key={version.variationId} value={version.variationId}>
       Version {version.version} · {scoreText(version)}
@@ -414,14 +402,13 @@ function Question({
 }: {
   first: DishVersion
   second: DishVersion
-  /** How many versions the dish has, to mark the latest. */
   count: number
   category: string
   data: DataBackend
   onPick: (choice: Pick | 'tie') => void
   onRepick: () => void
 }) {
-  // The Compare button is gone, so focus moves to the question.
+  // The Compare button is gone, so move focus to the question.
   const question = useRef<HTMLHeadingElement>(null)
   useEffect(() => question.current?.focus(), [])
   const answered = useRef(false)

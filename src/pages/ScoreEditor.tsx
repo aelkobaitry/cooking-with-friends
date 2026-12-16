@@ -2,36 +2,27 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { isManualScore, type DataBackend, type PostDetail } from '../lib/data'
 import { ScoreBadge } from './ProfilePages'
 
-/** Where a new score starts when the dish has none yet. */
 const START = 5
 
-/** To one decimal, the way scores are shown and saved. */
 function tenths(score: number) {
   return Math.round(score * 10) / 10
 }
 
-/** Phone keypads in many regions offer only a decimal comma. */
+// Phone keypads in many regions offer only a decimal comma.
 function parseTyped(text: string) {
   const trimmed = text.trim().replace(',', '.')
   return /^(\d{1,2}(\.\d?)?|\.\d)$/.test(trimmed) ? Number(trimmed) : NaN
 }
 
-/** What a save does: set your own score, or go back to the one from your rankings. */
 type Action = { kind: 'set'; score: number } | { kind: 'clear' }
 
 type Status =
   | { state: 'idle' }
   | { state: 'saving'; action: Action }
-  /** Nothing was saved. */
   | { state: 'failed'; action: Action }
-  /** The score was saved; your rankings or this page didn't update. */
+  /** The score was saved, but the rerank or reload after it failed. */
   | { state: 'saved-only'; action: Action }
 
-/**
- * The score card for your own dish: the score, where it came from, and − / +
- * to set your own. A score you set shows in place of the one from your
- * rankings; "Use my rankings" goes back to that one.
- */
 export function ScoreEditor({
   post,
   data,
@@ -40,22 +31,17 @@ export function ScoreEditor({
 }: {
   post: PostDetail
   data: DataBackend
-  /**
-   * Reloads the post once the score is saved and your rankings are updated.
-   * Gets the line that says what changed, for a page that closes this card.
-   */
   onSaved: (message: string) => Promise<void>
-  /** Lets the page hold back what a save in progress (or half done) would undo. */
+  /** So the page can hold back what a save in progress (or half done) would undo. */
   onSavingChange?: (saving: boolean) => void
 }) {
   const shown = post.score === null ? null : tenths(post.score)
   const [draft, setDraft] = useState(shown ?? START)
   const [typed, setTyped] = useState((shown ?? START).toFixed(1))
-  // The badge reads out the score only while you're changing it.
   const [stepAnnounce, setStepAnnounce] = useState('')
   const [status, setStatus] = useState<Status>({ state: 'idle' })
   const [announce, setAnnounce] = useState('')
-  // A reload brings a new score: start from it.
+  // State adjusted during render: a reload with a new score resets the draft.
   const [seen, setSeen] = useState({ score: post.score, manual: post.manual })
   if (seen.score !== post.score || seen.manual !== post.manual) {
     setSeen({ score: post.score, manual: post.manual })
@@ -102,7 +88,7 @@ export function ScoreEditor({
         if (result.error) throw new Error(result.error)
         saved = true
       }
-      // The others in the category move around a score set by hand.
+      // Rerank so the others in the category move around a score set by hand.
       const ranked = await data.rerank(post.dish.category)
       if (ranked.error) throw new Error(ranked.error)
       const message =
