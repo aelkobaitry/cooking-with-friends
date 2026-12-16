@@ -28,13 +28,22 @@ function fakeClient() {
       data: { session: null, user: {} },
       error: null,
     })),
-    signOut: vi.fn<() => Promise<{ error: unknown }>>(async () => ({ error: null })),
+    signOut: vi.fn<(options?: unknown) => Promise<{ error: unknown }>>(async () => ({
+      error: null,
+    })),
     setSession: vi.fn<(tokens: unknown) => Promise<Result>>(async () => ({
       data: { session: fakeSession() },
       error: null,
     })),
     signInWithOtp: vi.fn<(input: unknown) => Promise<Result>>(async () => ({
       data: {},
+      error: null,
+    })),
+    resetPasswordForEmail: vi.fn<(email: string, options: unknown) => Promise<Result>>(
+      async () => ({ data: {}, error: null }),
+    ),
+    updateUser: vi.fn<(attributes: unknown) => Promise<Result>>(async () => ({
+      data: { user: {} },
       error: null,
     })),
   }
@@ -58,6 +67,19 @@ describe('supabaseAuthBackend', () => {
     const stop = supabaseAuthBackend(client).onChange(listener)
     auth.onAuthStateChange.mock.calls[0][0]('SIGNED_IN', fakeSession())
     expect(listener).toHaveBeenCalledWith(fakeSession())
+    stop()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('tells only about password recovery, and stops listening when asked', () => {
+    const { client, auth, unsubscribe } = fakeClient()
+    const listener = vi.fn<() => void>()
+    const stop = supabaseAuthBackend(client).onPasswordRecovery(listener)
+    const notify = auth.onAuthStateChange.mock.calls[0][0]
+    notify('SIGNED_IN', fakeSession())
+    expect(listener).not.toHaveBeenCalled()
+    notify('PASSWORD_RECOVERY', fakeSession())
+    expect(listener).toHaveBeenCalledOnce()
     stop()
     expect(unsubscribe).toHaveBeenCalledOnce()
   })
@@ -198,6 +220,79 @@ describe('supabaseAuthBackend', () => {
     expect(
       (await supabaseAuthBackend(client).sendSignInLink('ada@example.com', '/')).error,
     ).toMatch(expected)
+  })
+
+  it('emails a password reset link that comes back to the reset screen', async () => {
+    const { client, auth } = fakeClient()
+    expect(await supabaseAuthBackend(client).resetPassword('ada@example.com')).toEqual({
+      error: null,
+    })
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('ada@example.com', {
+      redirectTo: `${window.location.origin}/reset-password`,
+    })
+  })
+
+  it.each([
+    { code: 'user_not_found', message: 'User not found', status: 404 },
+    {
+      code: 'over_email_send_rate_limit',
+      message: 'For security purposes, you can only request this after 60 seconds.',
+      status: 429,
+    },
+  ])('answers a reset the same whether or not there is an account ($code)', async (error) => {
+    const { client, auth } = fakeClient()
+    auth.resetPasswordForEmail.mockResolvedValueOnce({ data: null, error })
+    expect(await supabaseAuthBackend(client).resetPassword('ada@example.com')).toEqual({
+      error: null,
+    })
+  })
+
+  it.each([
+    [{ code: 'over_request_rate_limit', message: 'rate', status: 429 }, /Too many tries/],
+    [{ message: 'Failed to fetch', status: 0 }, /Check your connection/],
+    [{ code: 'email_address_invalid', message: 'invalid', status: 400 }, /Check the email/],
+  ])('explains a reset link that couldn’t be sent (%#)', async (error, expected) => {
+    const { client, auth } = fakeClient()
+    auth.resetPasswordForEmail.mockResolvedValueOnce({ data: null, error })
+    expect((await supabaseAuthBackend(client).resetPassword('ada@example.com')).error).toMatch(
+      expected,
+    )
+  })
+
+  it('saves a new password', async () => {
+    const { client, auth } = fakeClient()
+    expect(await supabaseAuthBackend(client).updatePassword('bakes5ever')).toEqual({
+      error: null,
+    })
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: 'bakes5ever' })
+    expect(auth.signOut).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ code: 'same_password', message: 'same', status: 422 }, /already your password/],
+    [{ code: 'weak_password', message: 'weak', status: 422 }, /stronger password/],
+    [{ code: 'reauthentication_needed', message: 'reauth', status: 400 }, /Sign in again/],
+    [{ message: 'Failed to fetch', status: 0 }, /Check your connection/],
+  ])('explains a new password that wasn’t saved (%#)', async (error, expected) => {
+    const { client, auth } = fakeClient()
+    auth.updateUser.mockResolvedValueOnce({ data: { user: null }, error })
+    const result = await supabaseAuthBackend(client).updatePassword('bakes5ever')
+    expect(result).toEqual({ error: expect.stringMatching(expected), expired: false })
+    expect(auth.signOut).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { name: 'AuthSessionMissingError', message: 'Auth session missing!', status: 400 },
+    { name: 'AuthApiError', code: 'session_not_found', message: 'gone', status: 403 },
+    { name: 'AuthApiError', code: 'refresh_token_not_found', message: 'gone', status: 400 },
+  ])('treats a lost session ($name $code) as an expired link, and drops it', async (error) => {
+    const { client, auth } = fakeClient()
+    auth.updateUser.mockResolvedValueOnce({ data: { user: null }, error })
+    expect(await supabaseAuthBackend(client).updatePassword('bakes5ever')).toEqual({
+      error: 'This reset link has expired. Ask for a new one.',
+      expired: true,
+    })
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
   })
 
   it('sends the username for the profile, and says when email confirmation is needed', async () => {

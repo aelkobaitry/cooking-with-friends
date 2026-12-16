@@ -29,9 +29,15 @@ export function fakeSession(email = 'ada@example.com'): Session {
 export function fakeAuth(saved: Session | null = null) {
   let session = saved
   const listeners = new Set<(session: Session | null) => void>()
+  const recoveryListeners = new Set<() => void>()
   const setSession = (next: Session | null) => {
     session = next
     for (const listener of listeners) listener(next)
+  }
+  // Like opening a password reset link: signed in, then told it was a recovery.
+  const recover = (next: Session = fakeSession()) => {
+    setSession(next)
+    for (const listener of recoveryListeners) listener()
   }
   const backend = {
     getSession: vi.fn<AuthBackend['getSession']>(async () => session),
@@ -39,11 +45,17 @@ export function fakeAuth(saved: Session | null = null) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     }),
+    onPasswordRecovery: vi.fn<AuthBackend['onPasswordRecovery']>((listener) => {
+      recoveryListeners.add(listener)
+      return () => recoveryListeners.delete(listener)
+    }),
     signIn: vi.fn<AuthBackend['signIn']>(async (identifier) => {
       setSession(fakeSession(identifier.includes('@') ? identifier : `${identifier}@example.com`))
       return { error: null }
     }),
     sendSignInLink: vi.fn<AuthBackend['sendSignInLink']>(async () => ({ error: null })),
+    resetPassword: vi.fn<AuthBackend['resetPassword']>(async () => ({ error: null })),
+    updatePassword: vi.fn<AuthBackend['updatePassword']>(async () => ({ error: null })),
     signUp: vi.fn<AuthBackend['signUp']>(async () => ({ error: null, needsConfirmation: true })),
     signOut: vi.fn<AuthBackend['signOut']>(async () => {
       setSession(null)
@@ -51,7 +63,7 @@ export function fakeAuth(saved: Session | null = null) {
     }),
     isUsernameTaken: vi.fn<AuthBackend['isUsernameTaken']>(async () => false),
   } satisfies AuthBackend
-  return { backend, setSession }
+  return { backend, setSession, recover }
 }
 
 export function renderApp(

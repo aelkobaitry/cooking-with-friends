@@ -2292,3 +2292,8 @@ a.versions-card:hover {
   opacity: 0.6;
   cursor: default;
 }
+
+.forgot-password {
+  justify-self: start;
+  margin-top: -12px;
+}

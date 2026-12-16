@@ -1,11 +1,19 @@
 import { useEffect, useRef } from 'react'
-import { Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { Navigate, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { emailLinkFailed, useAuth } from '../lib/auth'
 
 // Stays mounted across tabbed and sign-in screens, which scroll restoration and focus need.
 export function Root() {
   const { pathname } = useLocation()
   const firstPath = useRef(pathname)
+  const { backend } = useAuth()
+  const navigate = useNavigate()
+
+  // A reset link lands on the Site URL instead when /reset-password isn't an allowed Redirect URL.
+  useEffect(
+    () => backend?.onPasswordRecovery(() => navigate('/reset-password', { replace: true })),
+    [backend, navigate],
+  )
 
   // Focus the new screen so screen readers announce it; not on first load, so the page won't jump.
   useEffect(() => {
