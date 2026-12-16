@@ -18,7 +18,9 @@ export function vercelApi(): Plugin {
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith('/api/')) return next()
         handle(server, req, res).catch((error: unknown) => {
-          server.config.logger.error(`/api failed: ${String(error)}`, { error: error as Error })
+          server.config.logger.error(
+            `/api failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+          )
           if (!res.headersSent) res.statusCode = 500
           res.end()
         })
