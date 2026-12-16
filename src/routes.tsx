@@ -1,7 +1,7 @@
 import type { RouteObject } from 'react-router'
 import { Layout } from './components/Layout'
 import { RequireAuth, Root } from './components/Root'
-import { SignInPage, SignUpPage } from './pages/AuthPages'
+import { ResetPasswordPage, SignInPage, SignUpPage } from './pages/AuthPages'
 import { FollowersPage, FollowingPage } from './pages/FollowPages'
 import { AddPage, NewVersionPage } from './pages/AddPage'
 import { CompareVersionsPage } from './pages/CompareVersionsPage'
@@ -18,6 +18,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: 'sign-in', element: <SignInPage /> },
       { path: 'sign-up', element: <SignUpPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
       {
         element: <Layout />,
         children: [

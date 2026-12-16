@@ -5,6 +5,8 @@ import { Field } from '../components/Field'
 import { emailLinkFailed, safeRedirect, useAuth } from '../lib/auth'
 import {
   checkSignUp,
+  PASSWORD_HINT,
+  passwordProblem,
   USERNAME_RULE,
   type SignUpErrors,
   type SignUpField,
@@ -42,29 +44,31 @@ function Unavailable() {
   )
 }
 
-type SignInMode = 'password' | 'link'
+type SignInMode = 'password' | 'link' | 'reset'
 
 export function SignInPage() {
   const auth = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const state = location.state as { from?: unknown; linkError?: unknown } | null
+  const state = location.state as { from?: unknown; linkError?: unknown; reset?: unknown } | null
   // Sign-in links come back here with where to go next in the query.
   const from = safeRedirect(state?.from ?? new URLSearchParams(location.search).get('next'))
   const signInLinkFailed = emailLinkFailed(location)
-  const [mode, setMode] = useState<SignInMode>(signInLinkFailed ? 'link' : 'password')
+  const [mode, setMode] = useState<SignInMode>(
+    state?.reset === true ? 'reset' : signInLinkFailed ? 'link' : 'password',
+  )
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [linkEmail, setLinkEmail] = useState('')
-  const [linkEmailProblem, setLinkEmailProblem] = useState<string>()
+  const [email, setEmail] = useState('')
+  const [emailProblem, setEmailProblem] = useState<string>()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [sent, setSent] = useState<{ to: string; mode: SignInMode } | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
-    if (sentTo) document.getElementById('content')?.focus()
-  }, [sentTo])
+    if (sent) document.getElementById('content')?.focus()
+  }, [sent])
 
   // onSubmit doesn't navigate: a successful sign-in changes status and this redirects.
   if (auth.status === 'signed-in') return <Navigate to={from} replace />
@@ -86,10 +90,10 @@ export function SignInPage() {
     flushSync(() => {
       setMode(next)
       setError(null)
-      setLinkEmailProblem(undefined)
-      if (next === 'link' && identifier.includes('@')) setLinkEmail(identifier.trim())
+      setEmailProblem(undefined)
+      if (next !== 'password' && identifier.includes('@')) setEmail(identifier.trim())
     })
-    focusField(next === 'link' ? 'email' : 'identifier')
+    focusField(next === 'password' ? 'identifier' : 'email')
   }
 
   async function signIn(event: FormEvent) {
@@ -108,38 +112,51 @@ export function SignInPage() {
     if (result.error) setError(result.error)
   }
 
-  async function sendLink(event: FormEvent) {
+  async function sendEmail(event: FormEvent) {
     event.preventDefault()
     if (!auth.backend || busy) return
     setError(null)
-    const email = linkEmail.trim()
-    if (!email.includes('@')) {
+    const to = email.trim()
+    if (!to.includes('@')) {
+      const kind = mode === 'reset' ? 'reset' : 'sign-in'
       // flushSync so the error is on the field before it takes focus.
-      flushSync(() => setLinkEmailProblem('Enter your email address to get a sign-in link.'))
+      flushSync(() => setEmailProblem(`Enter your email address to get a ${kind} link.`))
       focusField('email')
       return
     }
-    setLinkEmailProblem(undefined)
+    setEmailProblem(undefined)
     setBusy(true)
-    const result = await auth.backend.sendSignInLink(email, from)
+    const result =
+      mode === 'reset'
+        ? await auth.backend.resetPassword(to)
+        : await auth.backend.sendSignInLink(to, from)
     setBusy(false)
     if (result.error) {
       setError(result.error)
       return
     }
-    setSentTo(email)
+    setSent({ to, mode })
     if (signInLinkFailed) navigate('/sign-in', { replace: true, state: { from } })
   }
 
-  if (sentTo) {
+  if (sent) {
+    const reset = sent.mode === 'reset'
     return (
       <AuthScreen title="Check your email">
-        <p>
-          If there’s an account for <strong>{sentTo}</strong>, a sign-in link is on its way. Open it
-          on this device.
-        </p>
+        {reset ? (
+          <p>
+            If there’s an account for <strong>{sent.to}</strong>, a reset link is on its way.
+          </p>
+        ) : (
+          <p>
+            If there’s an account for <strong>{sent.to}</strong>, a sign-in link is on its way. Open
+            it on this device.
+          </p>
+        )}
         <p className="muted">
-          If it doesn’t arrive in a few minutes, try again later or sign in with your password.
+          {reset
+            ? 'If it doesn’t arrive in a few minutes, check your spam folder or try again later.'
+            : 'If it doesn’t arrive in a few minutes, try again later or sign in with your password.'}
         </p>
         <p className="auth-switch">
           <button
@@ -147,23 +164,25 @@ export function SignInPage() {
             type="button"
             onClick={() => {
               flushSync(() => {
-                setSentTo(null)
+                setSent(null)
                 setMode('password')
               })
               focusField('identifier')
             }}
           >
-            Sign in with a password instead
+            {reset ? 'Back to sign in' : 'Sign in with a password instead'}
           </button>
         </p>
       </AuthScreen>
     )
   }
 
+  const title = mode === 'reset' ? 'Reset your password' : 'Sign in'
+
   return (
-    <AuthScreen title="Sign in">
+    <AuthScreen title={title}>
       {auth.status === 'unavailable' && <Unavailable />}
-      {signInLinkFailed ? (
+      {mode === 'reset' ? null : signInLinkFailed ? (
         <output className="notice">
           That sign-in link didn’t work. It may have expired or already been used. Ask for a new
           one.
@@ -175,7 +194,12 @@ export function SignInPage() {
           </output>
         )
       )}
-      <form ref={form} className="form" onSubmit={mode === 'link' ? sendLink : signIn} noValidate>
+      <form
+        ref={form}
+        className="form"
+        onSubmit={mode === 'password' ? signIn : sendEmail}
+        noValidate
+      >
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -201,6 +225,14 @@ export function SignInPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
             <button
+              className="link-button forgot-password"
+              type="button"
+              aria-disabled={busy || undefined}
+              onClick={() => switchTo('reset')}
+            >
+              Forgot password?
+            </button>
+            <button
               className="button"
               type="submit"
               disabled={!auth.backend}
@@ -213,13 +245,17 @@ export function SignInPage() {
           <>
             <Field
               label="Email"
-              hint="We’ll email you a link that signs you in."
+              hint={
+                mode === 'reset'
+                  ? 'We’ll email you a link to choose a new password.'
+                  : 'We’ll email you a link that signs you in.'
+              }
               type="email"
               name="email"
               autoComplete="email"
-              value={linkEmail}
-              error={linkEmailProblem}
-              onChange={(e) => setLinkEmail(e.target.value)}
+              value={email}
+              error={emailProblem}
+              onChange={(e) => setEmail(e.target.value)}
             />
             <button
               className="button"
@@ -227,7 +263,7 @@ export function SignInPage() {
               disabled={!auth.backend}
               aria-disabled={busy || undefined}
             >
-              {busy ? 'Sending…' : 'Send link'}
+              {busy ? 'Sending…' : mode === 'reset' ? 'Send reset link' : 'Send link'}
             </button>
           </>
         )}
@@ -237,9 +273,13 @@ export function SignInPage() {
           className="link-button"
           type="button"
           aria-disabled={busy || undefined}
-          onClick={() => switchTo(mode === 'link' ? 'password' : 'link')}
+          onClick={() => switchTo(mode === 'password' ? 'link' : 'password')}
         >
-          {mode === 'link' ? 'Sign in with a password instead' : 'Email me a sign-in link instead'}
+          {mode === 'password'
+            ? 'Email me a sign-in link instead'
+            : mode === 'reset'
+              ? 'Back to sign in'
+              : 'Sign in with a password instead'}
         </button>
       </p>
       <p className="auth-switch">
@@ -373,7 +413,7 @@ export function SignUpPage() {
         />
         <Field
           label="Password"
-          hint="At least 8 characters, with letters and numbers."
+          hint={PASSWORD_HINT}
           type="password"
           name="password"
           autoComplete="new-password"
@@ -393,6 +433,157 @@ export function SignUpPage() {
       <p className="auth-switch">
         Already have an account? <Link to="/sign-in">Sign in</Link>
       </p>
+    </AuthScreen>
+  )
+}
+
+type PasswordField = 'password' | 'confirm'
+
+export function ResetPasswordPage() {
+  const auth = useAuth()
+  const [values, setValues] = useState<Record<PasswordField, string>>({
+    password: '',
+    confirm: '',
+  })
+  const [errors, setErrors] = useState<Partial<Record<PasswordField, string>>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [expired, setExpired] = useState(false)
+  const [done, setDone] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    if (done || expired) document.getElementById('content')?.focus()
+  }, [done, expired])
+
+  if (auth.status === 'loading') {
+    return (
+      <AuthScreen title="Choose a new password">
+        <Loading />
+      </AuthScreen>
+    )
+  }
+
+  if (done) {
+    return (
+      <AuthScreen title="Password changed">
+        <p>Your new password is saved, and you’re signed in.</p>
+        <p className="auth-switch">
+          <Link className="button" to="/" replace>
+            Continue to your feed
+          </Link>
+        </p>
+      </AuthScreen>
+    )
+  }
+
+  if (auth.status === 'unavailable') {
+    return (
+      <AuthScreen title="Choose a new password">
+        <Unavailable />
+      </AuthScreen>
+    )
+  }
+
+  if (expired || auth.status === 'signed-out') {
+    return (
+      <AuthScreen title="Reset link expired">
+        <p>This reset link has expired. Ask for a new one.</p>
+        <p className="auth-switch">
+          <Link className="button" to="/sign-in" state={{ reset: true }}>
+            Ask for a new reset link
+          </Link>
+        </p>
+        <p className="auth-switch">
+          <Link to="/sign-in">Back to sign in</Link>
+        </p>
+      </AuthScreen>
+    )
+  }
+
+  function set(field: PasswordField, value: string) {
+    setValues((current) => ({ ...current, [field]: value }))
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (!auth.backend || busy) return
+    setFormError(null)
+    const found: Partial<Record<PasswordField, string>> = {}
+    const problem = passwordProblem(values.password)
+    if (problem) found.password = problem
+    else if (values.confirm !== values.password) {
+      found.confirm = 'These passwords don’t match. Type the same password in both fields.'
+    }
+    // flushSync so the error is on the field before it takes focus.
+    flushSync(() => setErrors(found))
+    const first = found.password ? 'password' : found.confirm ? 'confirm' : null
+    if (first) {
+      const input = form.current?.elements.namedItem(first)
+      if (input instanceof HTMLInputElement) input.focus()
+      return
+    }
+    setBusy(true)
+    const result = await auth.backend.updatePassword(values.password)
+    setBusy(false)
+    if (result.error === null) setDone(true)
+    else if (result.expired) setExpired(true)
+    else setFormError(result.error)
+  }
+
+  return (
+    <AuthScreen title="Choose a new password">
+      {auth.user?.email && (
+        <p>
+          You’re changing the password for <strong>{auth.user.email}</strong>.
+        </p>
+      )}
+      <form ref={form} className="form" onSubmit={onSubmit} noValidate>
+        {formError && (
+          <p className="form-error" role="alert">
+            {formError}
+          </p>
+        )}
+        {auth.user?.email && (
+          <input
+            className="visually-hidden"
+            type="email"
+            name="username"
+            autoComplete="username"
+            value={auth.user.email}
+            readOnly
+            tabIndex={-1}
+            aria-hidden="true"
+          />
+        )}
+        <Field
+          label="New password"
+          hint={PASSWORD_HINT}
+          type="password"
+          name="password"
+          autoComplete="new-password"
+          value={values.password}
+          error={errors.password}
+          onChange={(e) => set('password', e.target.value)}
+        />
+        <Field
+          label="Confirm new password"
+          type="password"
+          name="confirm"
+          autoComplete="new-password"
+          value={values.confirm}
+          error={errors.confirm}
+          onChange={(e) => set('confirm', e.target.value)}
+        />
+        <button
+          className="button"
+          type="submit"
+          disabled={!auth.backend}
+          aria-disabled={busy || undefined}
+        >
+          {busy ? 'Saving…' : 'Save new password'}
+        </button>
+      </form>
     </AuthScreen>
   )
 }
