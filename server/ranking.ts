@@ -13,8 +13,9 @@
  * 2. Scores: variations the cook scored by hand keep that score and act as
  *    anchors. The rest are spread evenly between their neighbours in the
  *    order: between two anchors, between the top anchor and 10, or between
- *    the bottom anchor and 0. With no anchors, n variations get 10 * k / (n + 1), so one
- *    variation gets 5.0, two get 6.7 and 3.3, nine get 9.0 down to 1.0.
+ *    the bottom anchor and 0. With no anchors, n variations get
+ *    10 * k / (n + 1), so one variation gets 5.0, two get 6.7 and 3.3, nine
+ *    get 9.0 down to 1.0.
  *
  * Manual scores that disagree with the answers (a beat b, but a is scored
  * lower) are kept as set; variations between them are spread from one to the

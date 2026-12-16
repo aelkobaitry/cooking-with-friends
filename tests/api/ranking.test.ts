@@ -443,19 +443,19 @@ describe('rankCategory', () => {
       ).toEqual({ n: 8, m: 5, c: 3.3, d: 1.7 })
     })
 
-    it('stays quick with hundreds of hand-set scores', () => {
-      // 300 variations, all set by hand, in pairs that each answered once, so
+    it('stays quick with a thousand hand-set scores', () => {
+      // 1,000 variations, all set by hand, in pairs that each answered once, so
       // hardly any answer orders one hand-set score against another.
-      const ids = Array.from({ length: 300 }, (_, i) => `v${i}`)
+      const ids = Array.from({ length: 1000 }, (_, i) => `v${i}`)
       const comparisons = beats(
         ...ids.filter((_, i) => i % 2 === 0).map((id, i): [string, string] => [id, ids[2 * i + 1]]),
       )
-      const manual = ids.map((id, i): [string, number] => [id, ((i * 37) % 300) / 30])
+      const manual = ids.map((id, i): [string, number] => [id, ((i * 37) % 1000) / 100])
       const started = performance.now()
       const scores = rankWith(ids, comparisons, manual, manual)
       expect(performance.now() - started).toBeLessThan(1000)
       expect(scores.v0).toBe(0)
-      expect(scores.v1).toBe(1.2)
+      expect(scores.v1).toBe(0.4)
     })
   })
 

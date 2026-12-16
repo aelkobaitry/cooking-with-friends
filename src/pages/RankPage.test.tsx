@@ -172,6 +172,36 @@ describe('ranking a new dish', () => {
     )
   })
 
+  it('keeps the earlier answers when a redo is all too close to call', async () => {
+    const { data, user } = setup()
+    await screen.findByRole('heading', { name: 'Which was better?' })
+    await user.click(pick('Shakshuka'))
+    await user.click(pick('Shakshuka'))
+    await screen.findByRole('heading', { name: '#2 in your mains' })
+
+    // The redo's answers are all "too close", so the first round's answers stay.
+    await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
+    // "Too close" asks about another dish, until there's none left.
+    let tooClose = screen.queryByRole('button', { name: 'Too close to call' })
+    while (tooClose) {
+      await user.click(tooClose)
+      tooClose = screen.queryByRole('button', { name: 'Too close to call' })
+    }
+    await waitFor(() => expect(data.saveComparisons).toHaveBeenCalledTimes(2))
+    expect(data.saveComparisons).toHaveBeenLastCalledWith('v-new', [], [])
+    await screen.findByRole('button', { name: 'Redo comparisons' })
+
+    // A later redo with answers still replaces the first round's.
+    await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
+    await user.click(pick('Mushroom risotto'))
+    await user.click(pick('Shakshuka'))
+    await waitFor(() => expect(data.saveComparisons).toHaveBeenCalledTimes(3))
+    expect(data.saveComparisons).toHaveBeenLastCalledWith('v-new', expect.any(Array), [
+      'v-ris',
+      'v-rib',
+    ])
+  })
+
   it('goes straight to the result when there’s nothing to compare with', async () => {
     const { data, state } = setup('/rank', { dishes: {} })
     // Alone in its category, it scores 5.0.
