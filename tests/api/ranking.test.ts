@@ -117,7 +117,11 @@ describe('rankCategory', () => {
     function dishesOf(ids: string[]): Map<string, VariationDish> {
       return new Map(ids.map((id) => [id, { dishId: id[0], version: Number(id.slice(1)) }]))
     }
-    function rank(ids: string[], current: [string, number | null][] = [], comparisons = []) {
+    function rank(
+      ids: string[],
+      current: [string, number | null][] = [],
+      comparisons: Comparison[] = [],
+    ) {
       return Object.fromEntries(
         rankCategory(ids, comparisons, new Map(), dishesOf(ids), new Map(current)).map((s) => [
           s.variationId,
@@ -180,6 +184,40 @@ describe('rankCategory', () => {
         d1: 3.3,
         d2: 6.7,
         d3: null,
+      })
+    })
+
+    it('hands over to the answers once the placed version is compared with a new one', () => {
+      // Version 1 held the lone dish's 5.0; version 2 was compared with it.
+      expect(rank(['d1', 'd2'], [['d1', 5]], beats(['d2', 'd1']))).toEqual({ d1: 3.3, d2: 6.7 })
+      expect(rank(['d1', 'd2'], [['d1', 5]], beats(['d1', 'd2']))).toEqual({ d1: 6.7, d2: 3.3 })
+      // A third version not compared yet waits for its own answers.
+      expect(rank(['d1', 'd2', 'd3'], [['d1', 5]], beats(['d3', 'd1']))).toEqual({
+        d1: 3.3,
+        d2: null,
+        d3: 6.7,
+      })
+    })
+
+    it('keeps the versions in one order with the dishes they were compared with', () => {
+      // Version 2 placed between two dishes, and against version 1.
+      const comparisons = beats(['a1', 'd2'], ['d2', 'b1'], ['d2', 'd1'], ['b1', 'd1'])
+      expect(rank(['a1', 'b1', 'd1', 'd2'], [], comparisons)).toEqual({
+        a1: 8,
+        d2: 6,
+        b1: 4,
+        d1: 2,
+      })
+    })
+
+    it('drops the stand-in 5.0 once answers leave the placed version out', () => {
+      // Why the app always asks about a placed version when there is one: two
+      // versions compared only with each other take the dish's place, and the
+      // version that held 5.0 has no answers to keep it.
+      expect(rank(['d1', 'd2', 'd3'], [['d1', 5]], beats(['d3', 'd2']))).toEqual({
+        d1: null,
+        d2: 3.3,
+        d3: 6.7,
       })
     })
 

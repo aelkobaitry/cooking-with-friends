@@ -18,6 +18,63 @@ export function bestVersion<T extends { score: number | null }>(versions: T[]): 
   return best
 }
 
+/**
+ * Versions ranked against each other: scored ones best first (the newer on a
+ * tie, so the first is `bestVersion`), then the rest newest first.
+ */
+export function rankVersions<T extends { score: number | null; version: number }>(
+  versions: T[],
+): T[] {
+  const scored = versions
+    .filter((v) => v.score !== null)
+    .sort((a, b) => b.score! - a.score! || b.version - a.version)
+  const rest = versions.filter((v) => v.score === null).sort((a, b) => b.version - a.version)
+  return [...scored, ...rest]
+}
+
+/** The versions you can pick to compare: those with a post to show. */
+export function comparableVersions<T extends { postId: string | null }>(versions: T[]): T[] {
+  return versions.filter((v) => v.postId !== null)
+}
+
+/** Whether "Compare two versions" makes sense: two versions with posts. */
+export function canCompareVersions(versions: { postId: string | null }[]): boolean {
+  return comparableVersions(versions).length >= 2
+}
+
+/**
+ * The pair the compare page starts with: the newest version, against the
+ * best of the others (the one to beat), or the one before it while none of
+ * the others has a score. Null with fewer than two versions to pick from.
+ * `versions` must be oldest first.
+ */
+export function defaultPair<T extends DishVersion>(versions: T[]): [T, T] | null {
+  const pickable = comparableVersions(versions)
+  const latest = pickable.at(-1)
+  if (!latest || pickable.length < 2) return null
+  const others = pickable.filter((v) => v !== latest)
+  return [latest, bestVersion(others) ?? others.at(-1)!]
+}
+
+/**
+ * Why two versions can't be compared, or null when they can. Once any of the
+ * versions has a score, one of the two must have one: two unranked versions
+ * compared only with each other would be placed apart from the rest of your
+ * list (and would take the place of a version that holds the dish's 5.0).
+ */
+export function pairProblem(
+  first: DishVersion,
+  second: DishVersion,
+  versions: DishVersion[],
+): string | null {
+  if (first.variationId === second.variationId) return 'Pick two different versions.'
+  const anyScored = comparableVersions(versions).some((v) => v.score !== null)
+  if (anyScored && first.score === null && second.score === null) {
+    return 'Pick at least one version that has a score, so these stay in order with the rest of your list.'
+  }
+  return null
+}
+
 /** Rounds away floating-point noise: scores have one decimal place. */
 function tenths(n: number) {
   return Math.round(n * 10) / 10

@@ -1,7 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeAuth, fakeSession, renderApp } from '../test/fake-auth'
-import { fakeData, fakeDish, fakePost, fakeProfile, MY_ID } from '../test/fake-data'
+import {
+  fakeData,
+  fakeDish,
+  fakeHistory,
+  fakePost,
+  fakeProfile,
+  fakeVersion,
+  MY_ID,
+} from '../test/fake-data'
 import userEvent from '@testing-library/user-event'
 
 afterEach(() => {
@@ -191,34 +199,6 @@ describe('ranking a new dish', () => {
       screen.getByText('It gets a place once you’ve picked between it and another of your dishes.'),
     ).toBeInTheDocument()
     expect(screen.queryByText('From your rankings')).not.toBeInTheDocument()
-  })
-
-  it('says there’s nothing to compare a new version of your only dish here with', async () => {
-    const version2 = { ...shakshuka, version: 2, versions: 2, previous: { version: 1, score: 5 } }
-    const { data, state } = setup('/rank', {
-      postDetails: [version2],
-      dishes: {
-        [MY_ID]: [
-          fakeDish({ id: 'shak', name: 'Shakshuka', score: 5, variationId: 'v-old', versions: 2 }),
-          fakeDish({ id: 'pie', name: 'Apple pie', category: 'desserts', variationId: 'v-pie' }),
-        ],
-      },
-    })
-    // Version 1 keeps its 5.0; version 2 has nothing to be placed against.
-    data.rerank.mockImplementation(async () => {
-      state.postDetails = [{ ...version2, dishScore: 5 }]
-      return { error: null }
-    })
-    expect(
-      await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'This is your only dish in mains, so there’s nothing to compare it with yet. You’ll be able to compare versions soon.',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('Which was better?')).not.toBeInTheDocument()
-    expect(data.saveComparisons).toHaveBeenCalledWith('v-new', [], [])
   })
 
   it('asks about a dish with no place yet when none of your others here has one', async () => {
@@ -435,5 +415,218 @@ describe('ranking a new dish', () => {
       return { error: null }
     })
     expect(await screen.findByText(/This dish isn’t here any more\./)).toBeInTheDocument()
+  })
+})
+
+describe('ranking a new version of a dish', () => {
+  const shakDish = { id: 'shak', name: 'Shakshuka', category: 'mains', categoryName: 'Mains' }
+
+  /** Version `count` of Shakshuka (the post being ranked), after versions scored `scores`. */
+  function versionSetup(
+    scores: (number | null)[],
+    { others = [] as ReturnType<typeof fakeDish>[] } = {},
+  ) {
+    const count = scores.length + 1
+    const older = scores.map((score, i) =>
+      fakeVersion({ version: i + 1, variationId: `v-${i + 1}`, score }),
+    )
+    const best = older.reduce<(typeof older)[number] | null>(
+      (top, v) => (v.score !== null && (!top || v.score >= top.score!) ? v : top),
+      null,
+    )
+    const post = fakePost({
+      ...shakshuka,
+      version: count,
+      versions: count,
+      previous: { version: count - 1, score: scores.at(-1) ?? null },
+      dishScore: best?.score ?? null,
+      bestVariationId: best?.variationId ?? null,
+    })
+    const history = fakeHistory({
+      dish: shakDish,
+      versions: [
+        ...older,
+        fakeVersion({ version: count, variationId: 'v-new', postId: 'p-new', score: null }),
+      ],
+    })
+    const dish = fakeDish({
+      id: 'shak',
+      name: 'Shakshuka',
+      score: best?.score ?? null,
+      variationId: best?.variationId ?? older.at(-1)!.variationId,
+      versions: count,
+    })
+    const result = setup('/rank', {
+      postDetails: [post],
+      histories: [history],
+      dishes: {
+        [MY_ID]: [dish, ...others, fakeDish({ id: 'pie', category: 'desserts', score: 9 })],
+      },
+    })
+    /** What the ranking does: new scores for every version (the new one last). */
+    const ranks = (after: (number | null)[]) => {
+      result.data.rerank.mockImplementation(async (category) => {
+        result.state.reranked.push(category)
+        const versions = history.versions.map((v, i) => ({ ...v, score: after[i] }))
+        result.state.histories = [{ ...history, versions }]
+        const top = versions.reduce<(typeof versions)[number] | null>(
+          (t, v) => (v.score !== null && (!t || v.score >= t.score!) ? v : t),
+          null,
+        )
+        result.state.dishes[MY_ID] = [
+          { ...dish, score: top?.score ?? null, variationId: top?.variationId ?? null },
+          ...others,
+        ]
+        result.state.postDetails = [
+          {
+            ...post,
+            score: after.at(-1) ?? null,
+            dishScore: top?.score ?? null,
+            bestVariationId: top?.variationId ?? null,
+          },
+        ]
+        return { error: null }
+      })
+    }
+    return { ...result, ranks }
+  }
+
+  const pickNew = () => screen.getByRole('button', { name: /^Shakshuka\s*New/ })
+  const pickVersion = (n: number) =>
+    screen.getByRole('button', { name: new RegExp(`^Shakshuka, version ${n}`) })
+
+  it('compares a new version of your only dish here with the version before', async () => {
+    const { data, state, user, ranks } = versionSetup([5])
+    // Version 1 held the 5.0 a lone dish gets; once compared, the answer places both.
+    ranks([3.3, 6.7])
+
+    expect(await screen.findByText('Comparison 1 of 1')).toBeInTheDocument()
+    expect(pickNew()).toHaveTextContent('New · version 2')
+    expect(pickVersion(1)).toHaveTextContent('Your #1 · 5.0')
+    expect(
+      screen.getByText('Each answer moves your new version up or down your mains list.', {
+        exact: false,
+      }),
+    ).toBeInTheDocument()
+    await user.click(pickNew())
+
+    expect(
+      await screen.findByRole('heading', { name: '#1 in your mains', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('It’s your best version yet, ahead of version 1 at 3.3.'),
+    ).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [{ otherVariationId: 'v-1', newWasBetter: true }],
+      [],
+    )
+    expect(state.reranked).toEqual(['mains'])
+    expect(data.dishVersions).toHaveBeenCalledWith('shak')
+  })
+
+  it('says when a new version scored below your best one', async () => {
+    const { user, ranks } = versionSetup([5])
+    ranks([6.7, 3.3])
+    await screen.findByText('Comparison 1 of 1')
+    await user.click(pickVersion(1))
+
+    const heading = await screen.findByRole('heading', {
+      name: 'Version 2 scored 3.3',
+      level: 1,
+    })
+    expect(heading).toHaveFocus()
+    expect(
+      screen.getByText('Your best is still version 1 at 6.7, #1 in your mains.'),
+    ).toBeInTheDocument()
+    // The score card is this version's.
+    expect(screen.getByText('3.3')).toBeInTheDocument()
+  })
+
+  it('asks about the dish’s other versions first, then your other dishes', async () => {
+    const others = [
+      fakeDish({ id: 'rib', name: 'Short rib ragù', score: 9.4, variationId: 'v-rib' }),
+      fakeDish({ id: 'risotto', name: 'Mushroom risotto', score: 8.1, variationId: 'v-ris' }),
+      fakeDish({ id: 'tacos', name: 'Fish tacos', score: 6, variationId: 'v-taco' }),
+    ]
+    const { data, user, ranks } = versionSetup([7.6, 8.4], { others })
+    ranks([7.6, 8.4, 8.2])
+
+    // Versions 1 and 2 first, then a dish between the two it landed between.
+    expect(await screen.findByText('Comparison 1 of 3')).toBeInTheDocument()
+    expect(pickVersion(1)).toHaveTextContent('Scored 7.6')
+    await user.click(pickNew())
+    expect(screen.getByText('Comparison 2 of 3')).toBeInTheDocument()
+    expect(
+      screen.getByText('Comparison 2 of 3: Shakshuka or Shakshuka, version 2'),
+    ).toHaveAttribute('aria-live', 'polite')
+    // The best version stands for the dish in your list.
+    expect(pickVersion(2)).toHaveTextContent('Your #2 · 8.4')
+    await user.click(pickVersion(2))
+    expect(screen.getByText('Comparison 3 of 3')).toBeInTheDocument()
+    await user.click(pick('Shakshuka'))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Version 3 scored 8.2', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Your best is still version 2 at 8.4, #2 in your mains.'),
+    ).toBeInTheDocument()
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [
+        { otherVariationId: 'v-1', newWasBetter: true },
+        { otherVariationId: 'v-2', newWasBetter: false },
+        { otherVariationId: 'v-ris', newWasBetter: true },
+      ],
+      [],
+    )
+  })
+
+  it('asks about the newest other version when nothing here has a place yet', async () => {
+    const { data, user, ranks } = versionSetup([null, null])
+    ranks([null, 3.3, 6.7])
+    expect(await screen.findByText('Comparison 1 of 1')).toBeInTheDocument()
+    expect(pickVersion(2)).toHaveTextContent('Yours · no place yet')
+    expect(screen.queryByRole('button', { name: /^Shakshuka, version 1/ })).not.toBeInTheDocument()
+    await user.click(pickNew())
+    await screen.findByRole('heading', { name: '#1 in your mains', level: 1 })
+    expect(data.saveComparisons).toHaveBeenCalledWith(
+      'v-new',
+      [{ otherVariationId: 'v-2', newWasBetter: true }],
+      [],
+    )
+  })
+
+  it('says what places a version of your only dish here when it was too close to call', async () => {
+    const { user, ranks } = versionSetup([5])
+    ranks([5, null])
+    await screen.findByText('Comparison 1 of 1')
+    await user.click(screen.getByRole('button', { name: 'Too close to call' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'It gets a place once you’ve picked between it and another version of Shakshuka.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('asks with the new scores on Redo comparisons', async () => {
+    const { data, user, ranks } = versionSetup([5])
+    ranks([3.3, 6.7])
+    await screen.findByText('Comparison 1 of 1')
+    await user.click(pickNew())
+    await screen.findByRole('heading', { name: '#1 in your mains' })
+    await user.click(screen.getByRole('button', { name: 'Redo comparisons' }))
+    expect(pickVersion(1)).toHaveTextContent('Scored 3.3')
+    await user.click(pickVersion(1))
+    await waitFor(() => expect(data.saveComparisons).toHaveBeenCalledTimes(2))
+    expect(data.saveComparisons).toHaveBeenLastCalledWith(
+      'v-new',
+      [{ otherVariationId: 'v-1', newWasBetter: false }],
+      ['v-1'],
+    )
   })
 })

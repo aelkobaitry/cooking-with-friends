@@ -256,11 +256,22 @@ describe('adding a new version of a dish', () => {
         },
       },
     ])
-    // On to ranking, as for a new dish.
+    // On to ranking, as for a new dish, starting with the version before.
     expect(
-      await screen.findByRole('heading', { name: 'Not ranked yet', level: 1 }),
+      await screen.findByRole('heading', { name: 'Which was better?', level: 1 }),
     ).toBeInTheDocument()
-    expect(data.saveComparisons).toHaveBeenCalledWith('variation-post-1', [], [])
+    expect(screen.getByText('Comparison 1 of 1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Chili, version 1/ })).toHaveTextContent(
+      'Scored 7.6',
+    )
+    await user.click(screen.getByRole('button', { name: /^Chili\s*New · version 2/ }))
+    await waitFor(() =>
+      expect(data.saveComparisons).toHaveBeenCalledWith(
+        'variation-post-1',
+        [{ otherVariationId: 'variation-1', newWasBetter: true }],
+        [],
+      ),
+    )
   })
 
   it('needs a note on what changed, and focuses it', async () => {

@@ -1,16 +1,28 @@
-import { useCallback } from 'react'
-import { Link, useParams } from 'react-router'
+import { useCallback, useEffect, useRef } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { BackLink } from '../components/BackLink'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
 import type { DataBackend, DishHistory, DishVersion } from '../lib/data'
 import { useData, useLoad } from '../lib/data-context'
 import { formatDay } from '../lib/rankings'
-import { bestVersion, formatPoints, ingredientChanges, pointsSinceFirst } from '../lib/versions'
+import {
+  bestVersion,
+  canCompareVersions,
+  formatPoints,
+  ingredientChanges,
+  pointsSinceFirst,
+  rankVersions,
+} from '../lib/versions'
 import { Avatar, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 
 /** How many ingredient changes a version shows before "N more". */
 const CHANGES_SHOWN = 4
+
+/** What the compare page leaves for the history when it sends you back. */
+export interface VersionsNote {
+  compared: string
+}
 
 /** A dish's version history, at /d/:dishId. Anyone can see it. */
 export function VersionsPage() {
@@ -53,19 +65,30 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   const { user } = useAuth()
   const { dish, owner, versions } = history
   const isMine = user?.id === owner.id
-  // Your only dish in its category has nothing to be ranked against yet, so
-  // "Rank it" waits until the count says there's another dish there. If the
-  // count can't be read, it shows as usual.
+  const count = versions.length
+  // A version is ranked against the dish's other versions and your other
+  // dishes in the category. A dish with one version that is your only dish
+  // there has nothing to be ranked against, so "Rank it" waits until the count
+  // says there's another dish there; if the count can't be read, it shows.
   const countDishes = useCallback(
     () => data.dishCount(owner.id, dish.category),
     [data, owner.id, dish.category],
   )
-  const counted = useLoad(isMine ? countDishes : null)
-  const canRank =
-    isMine && (counted.status === 'error' || (counted.status === 'done' && counted.value > 1))
-  const count = versions.length
+  const counted = useLoad(isMine && count === 1 ? countDishes : null)
+  const canRank: RankSlot = !isMine
+    ? 'no'
+    : count > 1 || counted.status === 'error' || (counted.status === 'done' && counted.value > 1)
+      ? 'yes'
+      : counted.status === 'loading'
+        ? 'wait'
+        : 'no'
   const best = bestVersion(versions)
   const scored = versions.filter((version) => version.score !== null).length
+  // Ranked against each other, best first, once two have a score (as in the
+  // design); until then there's no order to show, so newest first.
+  const byRank = scored > 1
+  const shown = byRank ? rankVersions(versions) : [...versions].reverse()
+  const note = (useLocation().state as VersionsNote | null)?.compared ?? null
   const since = pointsSinceFirst(versions)
   const latest = versions.at(-1)
   const back = latest?.postId
@@ -87,9 +110,11 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
         <h1 className="versions-title">{dish.name} versions</h1>
         <p className="versions-sub">
           {dish.categoryName} · {count} {count === 1 ? 'version' : 'versions'}
-          {count > 1 && ', newest first'}
+          {count > 1 && (byRank ? ', ranked against each other' : ', newest first')}
         </p>
       </div>
+
+      {note && <ComparedNote key={note} text={note} />}
 
       {best && scored > 1 && (
         <dl className="versions-stats">
@@ -111,26 +136,33 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
       {count === 0 ? (
         <p className="muted">No versions of this dish yet.</p>
       ) : (
-        <ol className="versions-list" aria-label="Versions, newest first">
-          {versions
-            .map((version, i) => (
-              <VersionItem
-                key={version.variationId}
-                version={version}
-                previous={versions[i - 1] ?? null}
-                count={count}
-                isBest={count > 1 && version === best}
-                dishName={dish.name}
-                canRank={canRank}
-                data={data}
-              />
-            ))
-            .reverse()}
+        <ol
+          className="versions-list"
+          aria-label={byRank ? 'Versions, best first' : 'Versions, newest first'}
+        >
+          {shown.map((version, i) => (
+            <VersionItem
+              key={version.variationId}
+              version={version}
+              previous={versions[versions.indexOf(version) - 1] ?? null}
+              count={count}
+              place={byRank && version.score !== null ? i + 1 : null}
+              isBest={count > 1 && version === best}
+              dishName={dish.name}
+              canRank={canRank}
+              data={data}
+            />
+          ))}
         </ol>
       )}
 
       {isMine && (
         <div className="versions-actions">
+          {canCompareVersions(versions) && (
+            <Link className="button button-quiet" to={`/d/${dish.id}/compare`}>
+              Compare two versions
+            </Link>
+          )}
           <Link className="button" to={`/d/${dish.id}/new`}>
             Cook a new version
           </Link>
@@ -140,22 +172,43 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   )
 }
 
+/**
+ * What happened when you compared two versions, shown when the compare page
+ * sends you back. It takes focus, since the button you pressed is gone.
+ */
+function ComparedNote({ text }: { text: string }) {
+  const note = useRef<HTMLOutputElement>(null)
+  useEffect(() => note.current?.focus(), [])
+  return (
+    <output className="versions-note rank-focus" ref={note} tabIndex={-1}>
+      {text}
+    </output>
+  )
+}
+
+/** Whether "Rank it" shows: yes, no, or not yet known (nothing shows). */
+type RankSlot = 'yes' | 'no' | 'wait'
+
 function VersionItem({
   version,
   previous,
   count,
+  place,
   isBest,
   dishName,
   canRank,
   data,
 }: {
   version: DishVersion
+  /** The version before it (by number), for what changed. */
   previous: DishVersion | null
   count: number
+  /** Its place among the versions, from 1, when they're shown ranked. */
+  place: number | null
   isBest: boolean
   dishName: string
-  /** Offer "Rank it" for an unranked version (yours, with another dish in the category to rank against). */
-  canRank: boolean
+  /** Offer "Rank it" for an unranked version (yours, with something to rank it against). */
+  canRank: RankSlot
   data: DataBackend
 }) {
   const meta = [
@@ -177,14 +230,16 @@ function VersionItem({
     : []
   const more = chips.length - CHANGES_SHOWN
   const name = `Version ${version.version}`
-  const unranked = canRank && version.score === null && version.postId
+  const rankable = version.score === null && version.postId !== null
 
   return (
     <li className="versions-item">
       <span
         className={isBest ? 'versions-marker versions-marker-best' : 'versions-marker'}
         aria-hidden="true"
-      />
+      >
+        {place !== null && `#${place}`}
+      </span>
       <article
         className={isBest ? 'versions-card-item versions-best' : 'versions-card-item'}
         aria-label={name}
@@ -215,7 +270,7 @@ function VersionItem({
           </span>
           {version.score !== null ? (
             <ScoreBadge score={version.score} />
-          ) : unranked ? (
+          ) : rankable && canRank === 'wait' ? null : rankable && canRank === 'yes' ? (
             <Link
               className="button button-quiet versions-rank-link"
               to={`/p/${version.postId}/rank`}
@@ -234,7 +289,7 @@ function VersionItem({
           </p>
         )}
         {chips.length > 0 && (
-          <ul className="change-chips" aria-label="Ingredient changes">
+          <ul className="change-chips" aria-label={`Changes since version ${previous?.version}`}>
             {chips.slice(0, CHANGES_SHOWN).map((chip, i) => (
               <li
                 key={i}

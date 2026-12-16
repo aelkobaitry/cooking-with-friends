@@ -24,7 +24,15 @@
  * is the version that already holds the best ranked score, if any (so adding
  * a second version doesn't take the dish's score away), or else the lowest version
  * number. Its other versions stay unplaced until there are answers, and then
- * the usual rule applies.
+ * the usual rule applies: the 5.0 was only a stand-in, so the version that
+ * held it keeps a place only if it has answers too. The app makes sure it
+ * does: ranking a new version always asks about the dish's placed versions
+ * first, and comparing two versions on the versions page needs one of them to
+ * have a score when any does.
+ *
+ * Versions of one dish are ranked like any other variations, in the same
+ * order as the cook's other dishes, so a dish's score (its best version's)
+ * and the order of its versions come from one ranking.
  */
 
 export interface Comparison {

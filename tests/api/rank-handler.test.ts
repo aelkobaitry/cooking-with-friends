@@ -102,6 +102,32 @@ describe('POST /api/rank', () => {
     expect(saved).toEqual([{ userId: 'user-1', scores: [] }])
   })
 
+  it('moves a lone dish from its 5.0 to the answers once two versions are compared', async () => {
+    const { store, saved } = fakeStore({
+      load: async () => ({
+        variationIds: ['v1', 'v2'],
+        comparisons: [{ a: 'v1', b: 'v2', better: 'v2' }],
+        manualScores: new Map(),
+        currentScores: new Map([['v1', 5]]),
+        dishes: new Map([
+          ['v1', { dishId: 'dish', version: 1 }],
+          ['v2', { dishId: 'dish', version: 2 }],
+        ]),
+      }),
+    })
+    await handleRank(request({ category: 'mains' }), store)
+    // Version 2 is the dish's best now, so the dish scores 6.7.
+    expect(saved).toEqual([
+      {
+        userId: 'user-1',
+        scores: [
+          { variationId: 'v1', rankedScore: 3.3 },
+          { variationId: 'v2', rankedScore: 6.7 },
+        ],
+      },
+    ])
+  })
+
   it('turns away requests without a valid sign-in', async () => {
     for (const token of [null, 'bad-token']) {
       const { store, saved } = fakeStore()

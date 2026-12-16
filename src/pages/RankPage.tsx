@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -12,25 +12,34 @@ import {
   type Opponent,
 } from '../lib/compare'
 import { useData, useLoad } from '../lib/data-context'
-import type { DataBackend, PostDetail } from '../lib/data'
+import type { DataBackend, DishVersion, PostDetail } from '../lib/data'
 import { rankDishes, type RankedDish } from '../lib/rankings'
+import { bestVersion } from '../lib/versions'
 import { Loading, NoData, Retry } from './ProfilePages'
+import { FocusOnShow, PickButton } from './ComparePick'
 import { ScoreEditor } from './ScoreEditor'
 
 interface Loaded {
   post: PostDetail
   dishes: RankedDish[]
+  /** The dish's versions, oldest first; empty for a dish with one version. */
+  versions: DishVersion[]
 }
 
 async function loadPostAndDishes(data: DataBackend, postId: string): Promise<Loaded | null> {
   const post = await data.post(postId)
   if (!post) return null
-  return { post, dishes: await data.dishesOf(post.author.id) }
+  const [dishes, history] = await Promise.all([
+    data.dishesOf(post.author.id),
+    post.versions > 1 ? data.dishVersions(post.dish.id) : null,
+  ])
+  return { post, dishes, versions: history?.versions ?? [] }
 }
 
 /**
  * Ranking a dish you posted, at /p/:postId/rank: "which was better?" against
- * your other dishes in the same category, then where it landed.
+ * your other dishes in the same category, and for a new version against the
+ * dish's other versions too, then where it landed.
  */
 export function RankPage() {
   const { postId = '' } = useParams()
@@ -66,7 +75,7 @@ export function RankPage() {
       </Screen>
     )
   }
-  const { post, dishes } = loaded.value
+  const { post, dishes, versions } = loaded.value
   if (post.author.id !== user?.id) {
     return (
       <Screen title="Rank it">
@@ -76,15 +85,32 @@ export function RankPage() {
       </Screen>
     )
   }
-  return <Ranker key={post.id} post={post} dishes={dishes} data={data} />
+  return <Ranker key={post.id} post={post} dishes={dishes} versions={versions} data={data} />
 }
 
 /**
  * Your other ranked dishes in the post's category, best first, numbered as on
- * your profile. If none has a place yet, the unplaced one cooked most recently.
+ * your profile, and the dish's other ranked versions (asked about first, see
+ * compare.ts). If none has a place yet, the dish's newest other version, or
+ * else the unplaced dish cooked most recently.
  */
-function opponentsFor(post: PostDetail, dishes: RankedDish[]): Opponent[] {
+function opponentsFor(post: PostDetail, dishes: RankedDish[], versions: DishVersion[]): Opponent[] {
   const { ranked, unranked } = rankDishes(dishes, post.dish.category)
+  // The dish's best version stands for it in your list, so it shows the dish's place.
+  const place = ranked.findIndex((dish) => dish.id === post.dish.id)
+  const versionOf = (version: DishVersion): Opponent => ({
+    dishId: post.dish.id,
+    variationId: version.variationId,
+    name: `${post.dish.name}, version ${version.version}`,
+    score: version.score,
+    rank:
+      version.score !== null && place >= 0 && ranked[place].variationId === version.variationId
+        ? place + 1
+        : null,
+    thumbPath: version.thumbPath,
+    version: version.version,
+  })
+  const otherVersions = versions.filter((version) => version.variationId !== post.variationId)
   const scored = ranked.flatMap((dish, i) =>
     dish.id !== post.dish.id && dish.variationId !== null
       ? [
@@ -99,10 +125,13 @@ function opponentsFor(post: PostDetail, dishes: RankedDish[]): Opponent[] {
         ]
       : [],
   )
-  if (scored.length > 0) return scored
-  // None of your other dishes here has a place yet: a dish only gets one once
-  // it has been compared. One answer against the one cooked most recently
-  // places both, so ask that one.
+  const scoredVersions = otherVersions.filter((version) => version.score !== null).map(versionOf)
+  if (scored.length + scoredVersions.length > 0) return [...scored, ...scoredVersions]
+  // Nothing else here has a place yet: a dish or version only gets one once
+  // it has been compared. One answer places both, so ask about the dish's
+  // newest other version, or else the dish cooked most recently.
+  const newestVersion = otherVersions.at(-1)
+  if (newestVersion) return [versionOf(newestVersion)]
   const latest = unranked
     .filter((dish) => dish.id !== post.dish.id && dish.variationId !== null)
     .sort((a, b) => (b.lastCookedAt ?? '').localeCompare(a.lastCookedAt ?? ''))[0]
@@ -125,18 +154,20 @@ type Saving =
   | { status: 'saving' }
   | { status: 'error'; answers: Answer[] }
   | { status: 'gone' }
-  | { status: 'done'; post: PostDetail; dishes: RankedDish[] }
+  | { status: 'done'; post: PostDetail; dishes: RankedDish[]; versions: DishVersion[] }
 
 function Ranker({
   post,
   dishes,
+  versions,
   data,
 }: {
   post: PostDetail
   dishes: RankedDish[]
+  versions: DishVersion[]
   data: DataBackend
 }) {
-  const [opponents, setOpponents] = useState(() => opponentsFor(post, dishes))
+  const [opponents, setOpponents] = useState(() => opponentsFor(post, dishes, versions))
   const [saving, setSaving] = useState<Saving>({ status: 'asking' })
   const [scoreSaving, setScoreSaving] = useState(false)
   // A redo starts a fresh round; nothing is saved until it's finished.
@@ -179,9 +210,9 @@ function Ranker({
     void finish([])
   }, [finish, opponents.length])
 
-  const redo = (dishesNow: RankedDish[]) => {
+  const redo = (dishesNow: RankedDish[], versionsNow: DishVersion[]) => {
     // Scores moved when this dish was placed, so ask with the new ones.
-    setOpponents(opponentsFor(post, dishesNow))
+    setOpponents(opponentsFor(post, dishesNow, versionsNow))
     setRound((n) => n + 1)
     setSaving({ status: 'asking' })
   }
@@ -218,8 +249,9 @@ function Ranker({
       <Result
         post={saving.post}
         dishes={saving.dishes}
+        versions={saving.versions}
         data={data}
-        onRedo={opponents.length > 0 ? () => redo(saving.dishes) : null}
+        onRedo={opponents.length > 0 ? () => redo(saving.dishes, saving.versions) : null}
         onScoreSaved={async () => {
           const fresh = await loadPostAndDishes(data, post.id)
           // Only the result moves on; anything else on screen is newer than this save.
@@ -268,17 +300,6 @@ function Ranker({
   )
 }
 
-/** A block that takes focus when it appears, after the button that led to it is gone. */
-function FocusOnShow({ children }: { children: ReactNode }) {
-  const block = useRef<HTMLDivElement>(null)
-  useEffect(() => block.current?.focus(), [])
-  return (
-    <div className="rank-body rank-focus" ref={block} tabIndex={-1}>
-      {children}
-    </div>
-  )
-}
-
 function Questions({
   post,
   opponents,
@@ -312,6 +333,8 @@ function Questions({
   const total = state.asked + questionsLeft(state)
   const category = post.dish.categoryName.toLowerCase()
   const cover = post.photos[0]?.thumbPath ?? null
+  const isVersion = post.versions > 1
+  const thing = isVersion ? 'version' : 'dish'
 
   return (
     <div className="rank-body">
@@ -336,7 +359,7 @@ function Questions({
       <div className="rank-picks">
         <PickButton
           name={post.dish.name}
-          meta="New"
+          meta={isVersion ? `New · version ${post.version}` : 'New'}
           isNew
           thumbPath={cover}
           data={data}
@@ -345,9 +368,11 @@ function Questions({
         <PickButton
           name={opponent.name}
           meta={
-            opponent.rank === null || opponent.score === null
+            opponent.score === null
               ? 'Yours · no place yet'
-              : `Your #${opponent.rank} · ${opponent.score.toFixed(1)}`
+              : opponent.rank !== null
+                ? `Your #${opponent.rank} · ${opponent.score.toFixed(1)}`
+                : `Scored ${opponent.score.toFixed(1)}`
           }
           thumbPath={opponent.thumbPath}
           data={data}
@@ -358,47 +383,16 @@ function Questions({
         Too close to call
       </button>
       <p className="rank-footnote">
-        Each answer moves your new dish up or down your {category} list. Tap a dish to pick it.
+        Each answer moves your new {thing} up or down your {category} list. Tap a dish to pick it.
       </p>
     </div>
-  )
-}
-
-function PickButton({
-  name,
-  meta,
-  isNew = false,
-  thumbPath,
-  data,
-  onPick,
-}: {
-  name: string
-  meta: string
-  isNew?: boolean
-  thumbPath: string | null
-  data: DataBackend
-  onPick: (event: MouseEvent) => void
-}) {
-  return (
-    <button className="rank-pick" type="button" onClick={onPick}>
-      <span className="rank-pick-photo">
-        {thumbPath ? (
-          <img src={data.photoUrl(thumbPath)} alt="" />
-        ) : (
-          <span className="rank-pick-initial" aria-hidden="true">
-            {name.trim().charAt(0).toUpperCase()}
-          </span>
-        )}
-      </span>
-      <span className="rank-pick-name">{name}</span>
-      <span className={isNew ? 'rank-pick-meta rank-pick-new' : 'rank-pick-meta'}>{meta}</span>
-    </button>
   )
 }
 
 function Result({
   post,
   dishes,
+  versions,
   data,
   onRedo,
   onScoreSaved,
@@ -407,6 +401,8 @@ function Result({
 }: {
   post: PostDetail
   dishes: RankedDish[]
+  /** The dish's versions, oldest first; empty for a dish with one version. */
+  versions: DishVersion[]
   data: DataBackend
   onRedo: (() => void) | null
   /** Reloads the dish and your list after you set the score yourself. */
@@ -417,33 +413,57 @@ function Result({
 }) {
   const category = post.dish.categoryName.toLowerCase()
   const { ranked } = rankDishes(dishes, post.dish.category)
-  // TODO(T-27): this describes the dish. A new version that scored below the
-  // dish's best version needs its own wording.
+  // The dish's place in your list: where its best version landed.
   const index = ranked.findIndex((dish) => dish.id === post.dish.id)
   const placed = post.score !== null && index >= 0
+  // A version that scored below the dish's best version: the dish's place
+  // isn't this version's, so say how it did against the best one.
+  const best =
+    post.bestVariationId !== null && post.bestVariationId !== post.variationId
+      ? (versions.find((version) => version.variationId === post.bestVariationId) ?? null)
+      : null
+  // The new best version: the one it beat, if another version has a score.
+  const runnerUp =
+    post.bestVariationId === post.variationId
+      ? bestVersion(
+          versions.filter(
+            (version) => version.variationId !== post.variationId && version.score !== null,
+          ),
+        )
+      : null
   const cover = post.photos[0]?.thumbPath ?? null
 
   // The questions are gone, so move focus to the result for keyboard and screen reader users.
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
 
-  // A new version of your only dish here has nothing to be compared with yet:
-  // comparing versions of one dish comes later (T-27).
+  // A version of your only dish here is ranked against its other versions alone.
   const onlyDish =
     post.versions > 1 &&
     dishes.every((dish) => dish.category !== post.dish.category || dish.id === post.dish.id)
 
+  let title: string
   let line: string
-  if (!placed && onlyDish) {
-    line = `This is your only dish in ${category}, so there’s nothing to compare it with yet. You’ll be able to compare versions soon.`
-  } else if (!placed) {
-    line = 'It gets a place once you’ve picked between it and another of your dishes.'
-  } else if (ranked.length === 1) {
-    line = `It’s the first dish in your ${category}.`
-  } else if (index === 0) {
-    line = `It’s now at the top of your ${category}.`
+  if (post.score !== null && best !== null && best.score !== null) {
+    title = `Version ${post.version} scored ${post.score.toFixed(1)}`
+    line =
+      `Your best is still version ${best.version} at ${best.score.toFixed(1)}` +
+      (index >= 0 ? `, #${index + 1} in your ${category}.` : '.')
   } else {
-    line = `It’s just below ${ranked[index - 1].name}.`
+    title = placed ? `#${index + 1} in your ${category}` : 'Not ranked yet'
+    if (!placed && onlyDish) {
+      line = `It gets a place once you’ve picked between it and another version of ${post.dish.name}.`
+    } else if (!placed) {
+      line = 'It gets a place once you’ve picked between it and another of your dishes.'
+    } else if (ranked.length === 1 && runnerUp !== null && runnerUp.score !== null) {
+      line = `It’s your best version yet, ahead of version ${runnerUp.version} at ${runnerUp.score.toFixed(1)}.`
+    } else if (ranked.length === 1) {
+      line = `It’s the first dish in your ${category}.`
+    } else if (index === 0) {
+      line = `It’s now at the top of your ${category}.`
+    } else {
+      line = `It’s just below ${ranked[index - 1].name}.`
+    }
   }
 
   return (
@@ -459,7 +479,7 @@ function Result({
           )}
         </span>
         <h1 className="rank-result-title" ref={heading} tabIndex={-1}>
-          {placed ? `#${index + 1} in your ${category}` : 'Not ranked yet'}
+          {title}
         </h1>
         <p className="rank-result-line">{line}</p>
       </div>
