@@ -53,7 +53,8 @@ describe('unused_photo_files', () => {
     await addFile('post-photos', `${dir}/used-thumb.webp`)
     await addFile('post-photos', `${dir}/gone-full.webp`)
     await addFile('post-photos', `${dir}/gone-thumb.webp`)
-    await addFile('post-photos', `${dir}/uploading-full.webp`, '1 hour')
+    await addFile('post-photos', `${dir}/uploading-full.webp`, '2 hours')
+    await addFile('post-photos', `${dir}/just-now-full.webp`, '10 minutes')
     await addFile('avatars', `${ada}/me.webp`)
     await addFile('avatars', `${ada}/old.webp`)
     await addFile('other', `${ada}/gone-full.webp`)
@@ -71,9 +72,9 @@ describe('unused_photo_files', () => {
       `post-photos:${dir}/gone-full.webp`,
       `post-photos:${dir}/gone-thumb.webp`,
     ])
-    expect(
-      await unused('select * from public.unused_photo_files(older_than => $1)', ['30 minutes']),
-    ).toContain(`post-photos:${dir}/uploading-full.webp`)
+    const sooner = await unused('select * from public.unused_photo_files(older_than => $1)', ['0'])
+    expect(sooner).toContain(`post-photos:${dir}/uploading-full.webp`)
+    expect(sooner).not.toContain(`post-photos:${dir}/just-now-full.webp`)
   })
 
   it('matches a file only against its own bucket', async () => {

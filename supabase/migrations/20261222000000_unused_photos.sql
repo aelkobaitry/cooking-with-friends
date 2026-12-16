@@ -11,13 +11,13 @@ create function public.unused_photo_files(
 ) returns table (bucket_id text, name text)
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select o.bucket_id, o.name
   from storage.objects o
   where o.bucket_id in ('post-photos', 'avatars')
-    and o.created_at < now() - older_than
+    and o.created_at < now() - greatest(older_than, interval '1 hour')
     and (
       (
         o.bucket_id = 'post-photos'
