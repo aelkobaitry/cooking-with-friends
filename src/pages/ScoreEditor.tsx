@@ -10,6 +10,12 @@ function tenths(score: number) {
   return Math.round(score * 10) / 10
 }
 
+/** Takes a decimal comma too, as phone keypads in many regions only offer one. */
+function parseTyped(text: string) {
+  const trimmed = text.trim().replace(',', '.')
+  return /^(\d{1,2}(\.\d?)?|\.\d)$/.test(trimmed) ? Number(trimmed) : NaN
+}
+
 /** What a save does: set your own score, or go back to the one from your rankings. */
 type Action = { kind: 'set'; score: number } | { kind: 'clear' }
 
@@ -22,8 +28,8 @@ type Status =
   | { state: 'saved-only'; action: Action }
 
 /**
- * The score card for your own dish: the score, where it came from, and a
- * slider, a box and − / + to set your own. A score you set shows in place of the one from your
+ * The score card for your own dish: the score, where it came from, and − / +
+ * to set your own. A score you set shows in place of the one from your
  * rankings; "Use my rankings" goes back to that one.
  */
 export function ScoreEditor({
@@ -132,12 +138,11 @@ export function ScoreEditor({
   }
   const step = (by: number) => choose(draft + by, true)
 
-  const typedScore = typed.trim() === '' ? NaN : Number(typed)
-  const typedValid = isManualScore(typedScore)
+  const typedValid = isManualScore(parseTyped(typed))
   const type = (text: string) => {
     if (busy || status.state === 'saved-only') return
     setTyped(text)
-    const score = text.trim() === '' ? NaN : Number(text)
+    const score = parseTyped(text)
     if (!isManualScore(score) || tenths(score) === draft) return
     setDraft(tenths(score))
     setStepAnnounce('')
@@ -191,39 +196,43 @@ export function ScoreEditor({
           </button>
         </div>
       </div>
-      <div className="score-quick">
-        <input
-          className="score-slider"
-          type="range"
-          min={0}
-          max={10}
-          step={0.1}
-          value={draft}
-          aria-label="Score slider"
-          aria-valuetext={draft.toFixed(1)}
-          aria-disabled={locked || undefined}
-          onChange={(event) => choose(Number(event.target.value), false)}
-        />
-        <input
-          className="score-typed"
-          type="text"
-          inputMode="decimal"
-          value={typed}
-          aria-label="Type a score"
-          aria-invalid={!typedValid || undefined}
-          aria-describedby={typedValid ? undefined : typedHint}
-          readOnly={locked}
-          onChange={(event) => type(event.target.value)}
-          onBlur={() => {
-            if (typedValid) setTyped(draft.toFixed(1))
-          }}
-        />
-      </div>
-      {!typedValid && (
-        <p className="score-typed-hint" id={typedHint}>
-          Type a number from 0 to 10, with at most one decimal.
+      <div>
+        <div className="score-quick">
+          <input
+            className="score-slider"
+            type="range"
+            min={0}
+            max={10}
+            step={0.1}
+            value={draft}
+            aria-label="Set score"
+            aria-valuetext={draft.toFixed(1)}
+            aria-disabled={locked || undefined}
+            onChange={(event) => choose(Number(event.target.value), false)}
+          />
+          <input
+            className="score-typed"
+            type="text"
+            inputMode="decimal"
+            value={typed}
+            aria-label="Type a score"
+            aria-invalid={!typedValid || undefined}
+            aria-describedby={typedValid ? undefined : typedHint}
+            readOnly={locked}
+            onChange={(event) => type(event.target.value)}
+            onBlur={() => {
+              if (typedValid) setTyped(draft.toFixed(1))
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && typedValid && changed && !locked)
+                void save({ kind: 'set', score: draft }, 'start')
+            }}
+          />
+        </div>
+        <p className="score-typed-hint" id={typedHint} aria-live="polite">
+          {typedValid ? '' : 'Type a number from 0 to 10, with at most one decimal.'}
         </p>
-      )}
+      </div>
       <p className="rank-score-note">{note}</p>
       {(status.state === 'failed' || status.state === 'saved-only') && (
         <div className="score-error">
@@ -250,6 +259,7 @@ export function ScoreEditor({
               className="button"
               type="button"
               aria-disabled={busy || !typedValid || undefined}
+              aria-describedby={typedValid ? undefined : typedHint}
               onClick={() => {
                 if (typedValid) void save({ kind: 'set', score: draft }, 'start')
               }}
