@@ -845,7 +845,7 @@ export function supabaseData(client: SupabaseClient): DataBackend {
           const comment = toComment(row)
           if (comment) found.push(comment)
         }
-        if (rows.length < PAGE_SIZE) return found
+        if (rows.length === 0) return found
         last = rows.at(-1)
       }
     },

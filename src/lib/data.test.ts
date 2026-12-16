@@ -531,7 +531,11 @@ describe('supabaseData', () => {
       )
       const last = { ...full[999], created_at: '2026-12-14T09:00:00.123456+00:00' }
       const { client, queries } = fakeClient({
-        comments: [{ data: [...full.slice(0, 999), last] }, { data: [commentRow('c', [row])] }],
+        comments: [
+          { data: [...full.slice(0, 999), last] },
+          { data: [commentRow('c', [row])] },
+          { data: [] },
+        ],
       })
       const comments = await supabaseData(client).comments(POST_ID)
       expect(comments).toHaveLength(1000)
@@ -555,7 +559,7 @@ describe('supabaseData', () => {
           ['order', ['id']],
         ])
       }
-      expect(queries).toHaveLength(2)
+      expect(queries).toHaveLength(3)
       expect(queries[0].calls.find(([m]) => m === 'or')).toBeUndefined()
       expect(queries[1].calls).toContainEqual([
         'or',

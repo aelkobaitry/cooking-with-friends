@@ -41,7 +41,10 @@ export function Comments({ post, data }: { post: PostDetail; data: DataBackend }
   }
   const count = shown ? shown.length : post.commentCount + added.length
 
-  const reload = loaded.status === 'done' ? loaded.reload : undefined
+  const reload = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => {
+    reload.current = loaded.status === 'done' ? loaded.reload : undefined
+  })
 
   const posted = (comment: PostComment) => {
     flushSync(() => {
@@ -97,7 +100,7 @@ export function Comments({ post, data }: { post: PostDetail; data: DataBackend }
           data={data}
           onPosted={posted}
           onStart={() => setAnnounce('')}
-          onUnsure={() => reload?.()}
+          onUnsure={() => reload.current?.()}
         />
       </div>
     </section>
