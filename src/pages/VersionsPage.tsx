@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { BackLink } from '../components/BackLink'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -19,9 +19,17 @@ import { Avatar, Loading, NoData, Retry, ScoreBadge } from './ProfilePages'
 /** How many ingredient changes a version shows before "N more". */
 const CHANGES_SHOWN = 4
 
-/** What the compare page leaves for the history when it sends you back. */
-export interface VersionsNote {
-  compared: string
+/** The link state that tells the compare page it was opened from here. */
+export interface CompareOpened {
+  fromVersions: boolean
+}
+
+/** Notes the compare page leaves for a dish's history, by dish id (see useComparedNote). */
+const comparedNotes = new Map<string, string>()
+
+/** Leaves "Version 3 beat version 2…" for the dish's history to show next. */
+export function leaveComparedNote(dishId: string, text: string) {
+  comparedNotes.set(dishId, text)
 }
 
 /** A dish's version history, at /d/:dishId. Anyone can see it. */
@@ -62,18 +70,15 @@ export function VersionsPage() {
 }
 
 /**
- * The note the compare page leaves ("Version 3 beat version 2…"), shown once:
- * it's taken out of the page's history entry, so going back or reloading
- * doesn't show it again.
+ * The note the compare page left ("Version 3 beat version 2…"), shown once:
+ * it's kept outside the browser history, so coming back to the page later or
+ * reloading doesn't show it again.
  */
-function useComparedNote(): string | null {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [note] = useState(() => (location.state as VersionsNote | null)?.compared ?? null)
-  const { pathname, search, hash, state } = location
+function useComparedNote(dishId: string): string | null {
+  const [note] = useState(() => comparedNotes.get(dishId) ?? null)
   useEffect(() => {
-    if (state) void navigate({ pathname, search, hash }, { replace: true, state: null })
-  }, [navigate, pathname, search, hash, state])
+    comparedNotes.delete(dishId)
+  }, [dishId])
   return note
 }
 
@@ -104,7 +109,7 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
   // design); until then there's no order to show, so newest first.
   const byRank = scored > 1
   const shown = byRank ? rankVersions(versions) : [...versions].reverse()
-  const note = useComparedNote()
+  const note = useComparedNote(dish.id)
   const since = pointsSinceFirst(versions)
   const latest = versions.at(-1)
   const back = latest?.postId
@@ -175,7 +180,11 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
       {isMine && (
         <div className="versions-actions">
           {canCompareVersions(versions) && (
-            <Link className="button button-quiet" to={`/d/${dish.id}/compare`}>
+            <Link
+              className="button button-quiet"
+              to={`/d/${dish.id}/compare`}
+              state={{ fromVersions: true } satisfies CompareOpened}
+            >
               Compare two versions
             </Link>
           )}

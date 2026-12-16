@@ -366,7 +366,7 @@ function Questions({
                 ? `New · version ${post.version}`
                 : `Version ${post.version}`
           }
-          isNew
+          isNew={!isVersion || post.version === post.versions}
           thumbPath={cover}
           data={data}
           onPick={choose('new')}

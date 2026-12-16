@@ -40,8 +40,12 @@
  * soon as answers place a group, the 5.0 was only a stand-in: the version
  * that held it keeps a place only if it has answers in a placed group. The
  * app makes sure it does: ranking a new version always asks about the dish's
- * placed versions first, and comparing two versions on the versions page
- * needs one of them to have a score when anything in the category has one.
+ * placed versions first, and the versions page compares only versions that
+ * have a score once another dish in the category has one. Until answers place
+ * a group, a variation that holds a ranked score with no answers behind it
+ * (the stand-in, once a second dish joins the category, or after "too close
+ * to call") keeps its place, ordered by that score, so it never loses its
+ * score to answers that wait.
  *
  * Versions of one dish are ranked like any other variations, in the same
  * order as the cook's other dishes, so a dish's score (its best version's)
@@ -292,7 +296,11 @@ function placedVariations(
   // answers would replace a stand-in that holds no score yet.
   const lone = loneDishVersion(ids, dishes, currentScores)
   if (lone !== null && (groups.length === 0 || holdsScore(lone))) return [lone]
-  // A manual score elsewhere keeps its place, so the groups wait to be linked to it.
+  // A ranked score with no answers behind it (a lone dish's stand-in once a
+  // second dish joins) keeps its place, so the groups wait to be linked to it.
+  const kept = ids.filter((id) => !manualScores.has(id) && holdsScore(id))
+  if (kept.length > 0) return kept
+  // A manual score elsewhere shows as set, and the groups wait to be linked to it.
   if (ids.some((id) => manualScores.has(id))) return []
   // Nothing will hold a score otherwise: these are the first answers.
   return groups.flat()
@@ -300,10 +308,14 @@ function placedVariations(
 
 /**
  * Orderings between scores, where no answer decides: a variation scored by
- * hand against every placed variation that has a score (manual, or the ranked
- * one saved now), the higher score first. Each is added only if nothing
- * already orders the pair the other way, so it never overrides an answer and
- * never makes a new circle.
+ * hand (or a placed one with no answers) against every placed variation that
+ * has a score (manual, or the ranked one saved now), the higher score first.
+ * Each is added only if nothing already orders the pair the other way, so it
+ * never overrides an answer and never makes a new circle. This is meant to
+ * hold an order still: once a manual score and a ranked one have an order,
+ * it stays until an answer says otherwise, so unrelated answers don't swap
+ * them. Two placed groups with no answers between them and no manual score
+ * are ordered by strength.
  */
 function scoreOrderings(
   placed: string[],
@@ -314,7 +326,13 @@ function scoreOrderings(
   const valueOf = (id: string) => manualScores.get(id) ?? currentScores?.get(id) ?? null
   const byValue = (x: string, y: string) =>
     valueOf(y)! - valueOf(x)! || (x < y ? -1 : x > y ? 1 : 0)
-  const anchors = placed.filter((id) => manualScores.has(id)).sort(byValue)
+  // A placed variation with no answers (a kept stand-in) is ordered by its
+  // score like a manual one.
+  const unanswered = (id: string) =>
+    beat.get(id)!.size === 0 && ![...beat.values()].some((losers) => losers.has(id))
+  const anchors = placed
+    .filter((id) => manualScores.has(id) || (valueOf(id) !== null && unanswered(id)))
+    .sort(byValue)
   if (anchors.length === 0) return []
   const valued = placed.filter((id) => valueOf(id) !== null).sort(byValue)
 

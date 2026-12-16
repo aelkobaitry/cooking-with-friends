@@ -172,8 +172,9 @@ describe('rankCategory', () => {
       expect(rank(['d1', 'd2'], [['d1', null]])).toEqual({ d1: 5, d2: null })
     })
 
-    it('still places nothing for two dishes with no answers', () => {
-      expect(rank(['a1', 'b1'], [['a1', 5]])).toEqual({ a1: null, b1: null })
+    it('places nothing new for two dishes with no answers', () => {
+      // a1's stand-in stays until answers place something.
+      expect(rank(['a1', 'b1'], [['a1', 5]])).toEqual({ a1: 5, b1: null })
       expect(rank(['a1', 'a2', 'b1'])).toEqual({ a1: null, a2: null, b1: null })
     })
 
@@ -297,6 +298,83 @@ describe('rankCategory', () => {
         x: null,
         y: null,
       })
+    })
+  })
+
+  describe('a ranked score with no answers behind it', () => {
+    function rankWith(ids: string[], comparisons: Comparison[], current: [string, number][]) {
+      return Object.fromEntries(
+        rankCategory(ids, comparisons, new Map(), undefined, new Map(current)).map((s) => [
+          s.variationId,
+          s.rankedScore,
+        ]),
+      )
+    }
+
+    it('keeps its place while another dish’s two versions were compared only with each other', () => {
+      // x1 held the lone dish's 5.0; dish y joined, and y2 beat y1.
+      expect(rankWith(['x1', 'y1', 'y2'], beats(['y2', 'y1']), [['x1', 5]])).toEqual({
+        x1: 5,
+        y1: null,
+        y2: null,
+      })
+    })
+
+    it('keeps its place when a new dish’s only answer was too close to call', () => {
+      expect(rankWith(['x1', 'y1'], [], [['x1', 5]])).toEqual({ x1: 5, y1: null })
+    })
+
+    it('hands over to the answers once a group reaches it', () => {
+      expect(rankWith(['x1', 'y1', 'y2'], beats(['y2', 'y1'], ['y1', 'x1']), [['x1', 5]])).toEqual({
+        y2: 7.5,
+        y1: 5,
+        x1: 2.5,
+      })
+    })
+  })
+
+  describe('scores where no answer decides', () => {
+    function rankWith(
+      ids: string[],
+      comparisons: Comparison[],
+      manual: [string, number][],
+      current: [string, number][],
+    ) {
+      return Object.fromEntries(
+        rankCategory(ids, comparisons, new Map(manual), undefined, new Map(current)).map((s) => [
+          s.variationId,
+          s.rankedScore,
+        ]),
+      )
+    }
+
+    it('puts a ranked score above a lower hand-set one', () => {
+      // x beat both; nothing decides between r (ranked 7) and m (set to 4).
+      expect(
+        rankWith(['x', 'r', 'm'], beats(['x', 'r'], ['x', 'm']), [['m', 4]], [['r', 7]]),
+      ).toEqual({ x: 8, r: 6, m: 4 })
+    })
+
+    it('lets an answer overrule a stale ranked score', () => {
+      // r was ranked 9, but m beat c and c beat r since.
+      expect(
+        rankWith(['m', 'c', 'r'], beats(['m', 'c'], ['c', 'r']), [['m', 6]], [['r', 9]]),
+      ).toEqual({ m: 6, c: 4, r: 2 })
+    })
+
+    it('orders two groups with no answers between them by their scores', () => {
+      // a > b in one group, ranked 8 and 6; m (set to 5) beat c in another.
+      expect(
+        rankWith(
+          ['a', 'b', 'm', 'c'],
+          beats(['a', 'b'], ['m', 'c']),
+          [['m', 5]],
+          [
+            ['a', 8],
+            ['b', 6],
+          ],
+        ),
+      ).toEqual({ a: 8.3, b: 6.7, m: 5, c: 2.5 })
     })
   })
 

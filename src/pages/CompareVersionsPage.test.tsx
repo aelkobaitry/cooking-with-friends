@@ -93,15 +93,40 @@ describe('comparing two versions of a dish', () => {
     expect(note.tagName).toBe('OUTPUT')
     expect(note).toHaveFocus()
     expect(router.state.location.pathname).toBe('/d/chili')
-    // Shown once: going back or reloading doesn't bring the note back.
-    await waitFor(() => expect(router.state.location.state).toBeNull())
-    expect(note).toBeInTheDocument()
     expect(data.saveComparisons).toHaveBeenCalledWith('variation-3', [
       { otherVariationId: 'variation-2', newWasBetter: true },
     ])
     expect(state.reranked).toEqual(['mains'])
     const list = screen.getByRole('list', { name: 'Versions, best first' })
     expect(within(list).getAllByRole('article')[0]).toHaveAccessibleName('Version 3')
+  })
+
+  it('goes back to the same versions page, so Back then leaves it', async () => {
+    const { user, router } = setup('/u/ada')
+    await router.navigate('/d/chili')
+    await user.click(await screen.findByRole('link', { name: 'Compare two versions' }))
+    await user.click(await screen.findByRole('button', { name: 'Compare' }))
+    await user.click(pick('Version 3'))
+    expect(
+      await screen.findByText('Version 3 beat version 2. Your scores are updated.'),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/d/chili')
+    await router.navigate(-1)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/u/ada'))
+    // Coming forward again doesn't show the note a second time.
+    await router.navigate(1)
+    expect(await screen.findByRole('heading', { name: 'Chili versions' })).toBeVisible()
+    expect(screen.queryByText(/beat version/)).not.toBeInTheDocument()
+  })
+
+  it('goes back to the versions page from the header too', async () => {
+    const { user, router } = setup('/u/ada')
+    await router.navigate('/d/chili')
+    await user.click(await screen.findByRole('link', { name: 'Compare two versions' }))
+    await user.click(await screen.findByRole('link', { name: 'Back to the versions' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/d/chili'))
+    await router.navigate(-1)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/u/ada'))
   })
 
   it('records the second version winning', async () => {
@@ -195,7 +220,45 @@ describe('comparing two versions of a dish', () => {
       ],
     })
     setup('/d/dish-1/compare', [history])
-    expect(await screen.findByText(/^Rank this dish against your other mains first/)).toBeVisible()
+    expect(
+      await screen.findByText(/^Rank version 3 first so it has a score, then you can compare it/),
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Rank version 3' })).toHaveAttribute(
+      'href',
+      '/p/post-3/rank',
+    )
+  })
+
+  it('compares only scored versions once another dish here has a score', async () => {
+    const ragu = fakeDish({ category: 'mains', score: 7.5 })
+    const { user } = setup('/d/chili/compare', [chili], {
+      dishes: { [fakeProfile().id]: [ragu] },
+    })
+    const first = await screen.findByRole('combobox', { name: 'First version' })
+    // Version 3 has no score, so one answer would place it among your other mains.
+    expect(first).toHaveDisplayValue('Version 2 · 7.9')
+    expect(screen.getByRole('combobox', { name: 'Second version' })).toHaveDisplayValue(
+      'Version 1 · 6.8',
+    )
+    expect(
+      within(first)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Version 2 · 7.9', 'Version 1 · 6.8'])
+    await user.click(screen.getByRole('button', { name: 'Compare' }))
+    expect(pick('Version 2')).toBeInTheDocument()
+  })
+
+  it('asks to rank a version first when another dish here has a score', async () => {
+    const two = fakeHistory({
+      ...chili,
+      versions: [fakeVersion({ version: 1, score: 6.8 }), fakeVersion({ version: 2 })],
+    })
+    setup('/d/chili/compare', [two], {
+      dishes: { [fakeProfile().id]: [fakeDish({ category: 'mains', score: 7.5 })] },
+    })
+    expect(await screen.findByText(/^Rank version 2 first so it has a score/)).toBeVisible()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 
   it('compares two unranked versions while none has a score', async () => {

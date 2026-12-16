@@ -8,6 +8,7 @@ import {
   formatPoints,
   ingredientChanges,
   pairProblem,
+  pairRule,
   pointsSinceFirst,
   rankVersions,
 } from './versions'
@@ -122,11 +123,28 @@ describe('comparing two versions', () => {
 
   it('says why a pair can’t be compared', () => {
     const versions = [v(1, 5), v(2, null), v(3, null)]
-    expect(pairProblem(versions[1], versions[1], true)).toBe('Pick two different versions.')
-    expect(pairProblem(versions[1], versions[2], true)).toMatch(/^Pick at least one version/)
-    expect(pairProblem(versions[2], versions[0], true)).toBeNull()
+    expect(pairProblem(versions[1], versions[1], 'one-scored')).toBe('Pick two different versions.')
+    expect(pairProblem(versions[1], versions[2], 'one-scored')).toMatch(
+      /^Pick at least one version/,
+    )
+    expect(pairProblem(versions[2], versions[0], 'one-scored')).toBeNull()
+    // Once another dish has a score, both need one.
+    expect(pairProblem(versions[2], versions[0], 'both-scored')).toMatch(/^Pick two versions/)
     // With no scores anywhere in the list, any two will do.
     const fresh = [v(1, null), v(2, null)]
-    expect(pairProblem(fresh[0], fresh[1], false)).toBeNull()
+    expect(pairProblem(fresh[0], fresh[1], 'any')).toBeNull()
+  })
+
+  it('picks the rule from the scores', () => {
+    expect(pairRule([v(1, null)], true)).toBe('both-scored')
+    expect(pairRule([v(1, null), v(2, 5)], false)).toBe('one-scored')
+    expect(pairRule([v(1, null), v(2, null)], false)).toBe('any')
+  })
+
+  it('starts with scored versions when both need a score', () => {
+    const pair = defaultPair([v(1, 6), v(2, 8), v(3, null)], 'both-scored')
+    expect(pair?.map((x) => x.version)).toEqual([2, 1])
+    expect(defaultPair([v(1, 6), v(2, null)], 'both-scored')).toBeNull()
+    expect(defaultPair([v(1, null), v(2, null)], 'one-scored')).toBeNull()
   })
 })

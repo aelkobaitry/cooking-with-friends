@@ -1,13 +1,28 @@
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
 import type { DataBackend, DishHistory, DishVersion } from '../lib/data'
 import { useData, useLoad } from '../lib/data-context'
-import { comparableVersions, defaultPair, pairProblem } from '../lib/versions'
+import {
+  comparableVersions,
+  defaultPair,
+  pairProblem,
+  pairRule,
+  pickableVersions,
+  type PairRule,
+} from '../lib/versions'
 import { FocusOnShow, PickButton } from './ComparePick'
 import { Loading, NoData, Retry } from './ProfilePages'
-import type { VersionsNote } from './VersionsPage'
+import { leaveComparedNote, type CompareOpened } from './VersionsPage'
 
 /**
  * Comparing two versions of one of your dishes, at /d/:dishId/compare: pick
@@ -61,39 +76,56 @@ export function CompareVersionsPage() {
       </Screen>
     )
   }
-  const pair = defaultPair(history.versions)
-  if (!pair) {
-    return (
-      <Screen title="Compare versions">
-        <p className="muted">You need two versions with a post to compare them. {back}</p>
-      </Screen>
-    )
-  }
-  const listHasScores =
-    history.versions.some((version) => version.score !== null) ||
-    dishes.some((other) => other.category === history.dish.category && other.score !== null)
-  const pickable = comparableVersions(history.versions)
-  if (listHasScores && pickable.every((version) => version.score === null)) {
-    // Compared only with each other, they'd have nothing to place them in your list.
-    const newest = pickable.at(-1)!
-    return (
-      <Screen title="Compare versions">
-        <p className="muted">
-          Rank this dish against your other {history.dish.categoryName.toLowerCase()} first, then
-          you can compare its versions.{' '}
-          <Link to={`/p/${newest.postId}/rank`}>Rank version {newest.version}</Link>
-        </p>
-      </Screen>
+  const rule = pairRule(
+    history.versions,
+    dishes.some(
+      (other) =>
+        other.id !== history.dish.id &&
+        other.category === history.dish.category &&
+        other.score !== null,
+    ),
+  )
+  const pair = defaultPair(history.versions, rule)
+  if (!pair) return <CantCompare history={history} rule={rule} back={back} />
+  return <Comparer key={history.dish.id} history={history} start={pair} rule={rule} data={data} />
+}
+
+/** Why there's nothing to compare yet, and what to do first. */
+function CantCompare({
+  history,
+  rule,
+  back,
+}: {
+  history: DishHistory
+  rule: PairRule
+  back: ReactNode
+}) {
+  const { dish, versions } = history
+  const unranked = comparableVersions(versions).filter((v) => v.score === null)
+  const next = unranked.at(-1)
+  let text: ReactNode = (
+    <>
+      You need two versions with a post{rule === 'both-scored' ? ' and a score' : ''} to compare
+      them. {back}
+    </>
+  )
+  if (rule !== 'any' && next) {
+    const rank = <Link to={`/p/${next.postId}/rank`}>Rank version {next.version}</Link>
+    text = versions.every((v) => v.score === null) ? (
+      <>
+        Rank this dish against your other {dish.categoryName.toLowerCase()} first, then you can
+        compare its versions. {rank}
+      </>
+    ) : (
+      <>
+        Rank version {next.version} first so it has a score, then you can compare it. {rank}
+      </>
     )
   }
   return (
-    <Comparer
-      key={history.dish.id}
-      history={history}
-      start={pair}
-      listHasScores={listHasScores}
-      data={data}
-    />
+    <Screen title="Compare versions">
+      <p className="muted">{text}</p>
+    </Screen>
   )
 }
 
@@ -108,18 +140,19 @@ type Step =
 function Comparer({
   history,
   start,
-  listHasScores,
+  rule,
   data,
 }: {
   history: DishHistory
   start: [DishVersion, DishVersion]
-  /** Whether anything in the dish's category has a score. */
-  listHasScores: boolean
+  rule: PairRule
   data: DataBackend
 }) {
   const { dish, versions } = history
   const navigate = useNavigate()
-  const pickable = comparableVersions(versions)
+  // Opened from the versions page: going back returns to that same page.
+  const fromVersions = (useLocation().state as CompareOpened | null)?.fromVersions === true
+  const pickable = pickableVersions(versions, rule)
   const [firstId, setFirstId] = useState(start[0].variationId)
   const [secondId, setSecondId] = useState(start[1].variationId)
   const [step, setStep] = useState<Step>({ step: 'pick', returned: false })
@@ -128,8 +161,11 @@ function Comparer({
   const second = pickable.find((v) => v.variationId === secondId) ?? start[1]
   const historyPath = `/d/${dish.id}`
 
-  const goBack = (compared: string) =>
-    navigate(historyPath, { replace: true, state: { compared } satisfies VersionsNote })
+  const leave = () => (fromVersions ? navigate(-1) : navigate(historyPath, { replace: true }))
+  const goBack = (compared: string) => {
+    leaveComparedNote(dish.id, compared)
+    void leave()
+  }
 
   // Runs once per answer, from the press (an event), so nothing is saved twice.
   const save = async (choice: Pick) => {
@@ -144,9 +180,7 @@ function Comparer({
       if (saved.error) throw new Error(saved.error)
       const ranked = await data.rerank(dish.category)
       if (ranked.error) throw new Error(ranked.error)
-      void goBack(
-        `Version ${winner.version} beat version ${loser.version}. Your scores are updated.`,
-      )
+      goBack(`Version ${winner.version} beat version ${loser.version}. Your scores are updated.`)
     } catch (error) {
       console.error(error)
       setStep({ step: 'error', choice })
@@ -159,8 +193,8 @@ function Comparer({
   if (step.step === 'pick') {
     body = (
       <PairPicker
-        versions={versions}
-        listHasScores={listHasScores}
+        pickable={pickable}
+        rule={rule}
         first={first}
         second={second}
         onFirst={setFirstId}
@@ -178,7 +212,7 @@ function Comparer({
         category={dish.categoryName.toLowerCase()}
         data={data}
         onPick={(choice) => {
-          if (choice === 'tie') void goBack('Too close to call, so nothing changed.')
+          if (choice === 'tie') goBack('Too close to call, so nothing changed.')
           else void save(choice)
         }}
         onRepick={() => setStep({ step: 'pick', returned: true })}
@@ -207,6 +241,11 @@ function Comparer({
           className="icon-button"
           to={historyPath}
           replace
+          onClick={(event) => {
+            if (!fromVersions) return
+            event.preventDefault()
+            void leave()
+          }}
           aria-label="Back to the versions"
           title="Back to the versions"
         >
@@ -235,8 +274,8 @@ function scoreText(version: DishVersion) {
 }
 
 function PairPicker({
-  versions,
-  listHasScores,
+  pickable,
+  rule,
   first,
   second,
   onFirst,
@@ -244,8 +283,8 @@ function PairPicker({
   onCompare,
   focusHeading,
 }: {
-  versions: DishVersion[]
-  listHasScores: boolean
+  pickable: DishVersion[]
+  rule: PairRule
   first: DishVersion
   second: DishVersion
   onFirst: (variationId: string) => void
@@ -259,9 +298,9 @@ function PairPicker({
   useEffect(() => {
     if (focusHeading) heading.current?.focus()
   }, [focusHeading])
-  const problem = pairProblem(first, second, listHasScores)
+  const problem = pairProblem(first, second, rule)
   // Newest first, as you'd look for them.
-  const options = [...comparableVersions(versions)].reverse().map((version) => (
+  const options = [...pickable].reverse().map((version) => (
     <option key={version.variationId} value={version.variationId}>
       Version {version.version} · {scoreText(version)}
     </option>
