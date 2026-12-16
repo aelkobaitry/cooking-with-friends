@@ -82,7 +82,7 @@ function FeedList({ category, data }: { category: string | null; data: DataBacke
     }
   }, [data, category, next])
 
-  // The Load more button below covers keyboards and browsers without IntersectionObserver.
+  // The Show more button below covers keyboards and browsers without IntersectionObserver.
   useEffect(() => {
     const target = sentinel.current
     if (!target || !next || moreFailed || typeof IntersectionObserver === 'undefined') return

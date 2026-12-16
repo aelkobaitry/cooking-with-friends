@@ -148,7 +148,7 @@ describe("someone's profile", () => {
     const user = userEvent.setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { data } = setup('/u/jess')
-    // Rankings load after the profile, so this first dishesOf call is the rankings one.
+    // Rankings load only after the profile, so this mock, set after render, still catches their first call.
     data.dishesOf.mockRejectedValueOnce(new Error('offline'))
     expect(await screen.findByText('Couldn’t load the rankings.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))

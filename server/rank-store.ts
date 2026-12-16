@@ -45,7 +45,7 @@ function toNumber(value: number | string | null): number | null {
   return value === null ? null : Number(value)
 }
 
-// The secret key bypasses RLS, so every query here must filter by the user's id.
+// The secret key bypasses RLS, so every query of user rows must filter by the user's id.
 // It is server only: never give it a VITE_ or NEXT_PUBLIC_ name.
 export function supabaseRankingStore(
   env: NodeJS.ProcessEnv = process.env,

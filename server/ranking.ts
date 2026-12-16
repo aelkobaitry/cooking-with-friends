@@ -254,7 +254,7 @@ function scoreOrderings(
 
   const implied: [string, string][] = []
   anchors.forEach((higher, index) => {
-    // Links added below only leave higher, never to anything above it, so above stays valid.
+    // Links added here only leave higher, never to anything above it, so above stays valid.
     const below = new Set<string>()
     spread(higher, edges, below)
     const above = new Set<string>()

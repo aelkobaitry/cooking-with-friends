@@ -50,7 +50,7 @@ export function useLoad<T>(load: (() => Promise<T>) | null): Loaded<T> {
     }
   }, [load, attempt])
 
-  // Stops a late result for an older `load` (say, another profile) from showing.
+  // State may still hold the previous load's result (say, another profile) until the new one arrives.
   if (!result || result.load !== load) return { status: 'loading' }
   if (result.failed)
     return result.attempt === attempt ? { status: 'error', retry: again } : { status: 'loading' }

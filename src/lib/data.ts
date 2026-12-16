@@ -292,7 +292,6 @@ function toPostDetail(row: PostDetailRow): PostDetail | null {
       categoryName: one(dish.categories)?.name ?? dish.category,
     },
     variationId: variation.id,
-    // Version numbers aren't reused after a delete, so count this one's place among those left.
     version: versions.filter((other) => other.version <= variation.version).length || 1,
     versions: Math.max(versions.length, 1),
     photos: photos.map((photo) => ({
