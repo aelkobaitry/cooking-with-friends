@@ -22,8 +22,8 @@ type Status =
   | { state: 'saved-only'; action: Action }
 
 /**
- * The score card for your own dish: the score, where it came from, and − / +
- * to set your own. A score you set shows in place of the one from your
+ * The score card for your own dish: the score, where it came from, and a
+ * slider, a box and − / + to set your own. A score you set shows in place of the one from your
  * rankings; "Use my rankings" goes back to that one.
  */
 export function ScoreEditor({
@@ -44,6 +44,7 @@ export function ScoreEditor({
 }) {
   const shown = post.score === null ? null : tenths(post.score)
   const [draft, setDraft] = useState(shown ?? START)
+  const [typed, setTyped] = useState((shown ?? START).toFixed(1))
   // The badge reads out the score only while you're changing it.
   const [stepAnnounce, setStepAnnounce] = useState('')
   const [status, setStatus] = useState<Status>({ state: 'idle' })
@@ -53,10 +54,12 @@ export function ScoreEditor({
   if (seen.score !== post.score || seen.manual !== post.manual) {
     setSeen({ score: post.score, manual: post.manual })
     setDraft(shown ?? START)
+    setTyped((shown ?? START).toFixed(1))
     setStepAnnounce('')
   }
   const card = useRef<HTMLFieldSetElement>(null)
   const label = useId()
+  const typedHint = useId()
   const busy = status.state === 'saving'
   // Two quick presses both see busy as false, so the ref keeps it to one save.
   const inFlight = useRef(false)
@@ -117,13 +120,27 @@ export function ScoreEditor({
     }
   }
 
-  const step = (by: number) => {
+  const choose = (score: number, readOut: boolean) => {
     if (busy || status.state === 'saved-only') return
-    const next = tenths(Math.min(10, Math.max(0, draft + by)))
+    const next = tenths(Math.min(10, Math.max(0, score)))
     if (next === draft || !isManualScore(next)) return
     setDraft(next)
-    setStepAnnounce(`Score ${next.toFixed(1)}`)
+    setTyped(next.toFixed(1))
+    setStepAnnounce(readOut ? `Score ${next.toFixed(1)}` : '')
     // A changed number is a new save, not a retry of the one that failed.
+    if (status.state === 'failed') setStatus({ state: 'idle' })
+  }
+  const step = (by: number) => choose(draft + by, true)
+
+  const typedScore = typed.trim() === '' ? NaN : Number(typed)
+  const typedValid = isManualScore(typedScore)
+  const type = (text: string) => {
+    if (busy || status.state === 'saved-only') return
+    setTyped(text)
+    const score = text.trim() === '' ? NaN : Number(text)
+    if (!isManualScore(score) || tenths(score) === draft) return
+    setDraft(tenths(score))
+    setStepAnnounce('')
     if (status.state === 'failed') setStatus({ state: 'idle' })
   }
 
@@ -174,6 +191,39 @@ export function ScoreEditor({
           </button>
         </div>
       </div>
+      <div className="score-quick">
+        <input
+          className="score-slider"
+          type="range"
+          min={0}
+          max={10}
+          step={0.1}
+          value={draft}
+          aria-label="Score slider"
+          aria-valuetext={draft.toFixed(1)}
+          aria-disabled={locked || undefined}
+          onChange={(event) => choose(Number(event.target.value), false)}
+        />
+        <input
+          className="score-typed"
+          type="text"
+          inputMode="decimal"
+          value={typed}
+          aria-label="Type a score"
+          aria-invalid={!typedValid || undefined}
+          aria-describedby={typedValid ? undefined : typedHint}
+          readOnly={locked}
+          onChange={(event) => type(event.target.value)}
+          onBlur={() => {
+            if (typedValid) setTyped(draft.toFixed(1))
+          }}
+        />
+      </div>
+      {!typedValid && (
+        <p className="score-typed-hint" id={typedHint}>
+          Type a number from 0 to 10, with at most one decimal.
+        </p>
+      )}
       <p className="rank-score-note">{note}</p>
       {(status.state === 'failed' || status.state === 'saved-only') && (
         <div className="score-error">
@@ -199,8 +249,10 @@ export function ScoreEditor({
             <button
               className="button"
               type="button"
-              aria-disabled={busy || undefined}
-              onClick={() => void save({ kind: 'set', score: draft }, 'start')}
+              aria-disabled={busy || !typedValid || undefined}
+              onClick={() => {
+                if (typedValid) void save({ kind: 'set', score: draft }, 'start')
+              }}
             >
               {status.state === 'saving' && status.action.kind === 'set' ? 'Saving…' : 'Save score'}
             </button>
