@@ -1,0 +1,758 @@
+/* Supper club: an editorial food-magazine look. */
+
+:root[data-theme='supper-club'] {
+  --paper: #f6f1e7;
+  --paper-deep: #ebe3d3;
+  --card: #fbf8f2;
+  --ink: #1f1a16;
+  --ink-soft: #463d36;
+  --muted: #6b6157;
+  --line: #dbd1c0;
+  --on-color: #fbf8f2;
+  --tomato: #b4532f;
+  --tomato-strong: #a5492a;
+  --tomato-press: #8c3c21;
+  --tomato-ink: #9a4425;
+  --cherry: #a3301f;
+  --butter: #e6d6b0;
+  --butter-soft: #efe6d2;
+  --mint: #b9bb8c;
+  --mint-soft: #e7e6d2;
+  --herb-ink: #4b5526;
+  --blush: #e8d3c4;
+  --blush-soft: #f2e6dc;
+  --olive: #5b6330;
+
+  --outline-width: 1px;
+  --outline: 1px solid var(--line);
+  --shadow-sm: 0 1px 2px rgb(31 26 22 / 6%);
+  --shadow: 0 1px 2px rgb(31 26 22 / 6%), 0 10px 24px -14px rgb(31 26 22 / 24%);
+  --shadow-lg: 0 2px 4px rgb(31 26 22 / 6%), 0 24px 48px -22px rgb(31 26 22 / 34%);
+  --shadow-pressed: var(--shadow-sm);
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+
+  --font-display: 'Instrument Serif', 'Times New Roman', serif;
+  --font-body: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
+  --tab-bar-height: 64px;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .12 0 0 0 0 .1 0 0 0 0 .08 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+
+  font-synthesis: none;
+  background: var(--grain) 0 0 / 200px 200px repeat var(--paper);
+}
+
+:root[data-theme='supper-club'] .post-meta,
+:root[data-theme='supper-club'] .feed-foot .category-chip,
+:root[data-theme='supper-club'] .post-section-title,
+:root[data-theme='supper-club'] .field label,
+:root[data-theme='supper-club'] .field-label,
+:root[data-theme='supper-club'] .tab {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+:root[data-theme='supper-club'] .app-header {
+  position: relative;
+  min-height: 64px;
+  padding-bottom: 12px;
+}
+
+:root[data-theme='supper-club'] .app-header::after {
+  content: '';
+  position: absolute;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: 0;
+  height: 4px;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+
+:root[data-theme='supper-club'] .auth .app-header {
+  justify-content: center;
+}
+
+:root[data-theme='supper-club'] .app-name {
+  font-size: 30px;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+:root[data-theme='supper-club'] .icon-button {
+  border: 1px solid var(--line);
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .icon-button:hover {
+  background: var(--paper-deep);
+}
+
+:root[data-theme='supper-club'] .screen-title {
+  font-size: 40px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+:root[data-theme='supper-club'] .button {
+  min-height: 50px;
+  padding: 0 24px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .button:hover {
+  background: #3b3029;
+  color: var(--paper);
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .button-quiet {
+  background: transparent;
+  color: var(--ink);
+}
+
+:root[data-theme='supper-club'] .button-quiet:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+:root[data-theme='supper-club'] .button-danger {
+  border-color: var(--cherry);
+  background: var(--cherry);
+}
+
+:root[data-theme='supper-club']
+  :is(.button-small, .post-header .button, .comment-post, .rank-row-action) {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 11px;
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .link-button {
+  font-weight: 500;
+}
+
+:root[data-theme='supper-club'] .input {
+  min-height: 48px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  border-radius: 0;
+  background-color: transparent;
+}
+
+:root[data-theme='supper-club'] .input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--tomato);
+  box-shadow: inset 0 -1px 0 var(--tomato);
+}
+
+:root[data-theme='supper-club'] .input[aria-invalid='true'] {
+  border-bottom-color: var(--cherry);
+  background-color: transparent;
+}
+
+:root[data-theme='supper-club'] .textarea {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--card);
+}
+
+:root[data-theme='supper-club'] .field label,
+:root[data-theme='supper-club'] .field-label {
+  color: var(--ink-soft);
+}
+
+:root[data-theme='supper-club'] .notice {
+  border-radius: var(--radius-sm);
+  background: var(--paper-deep);
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .auth-main {
+  padding-top: 36px;
+}
+
+:root[data-theme='supper-club'] .auth-title {
+  margin: 0 0 32px;
+  font-size: 60px;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+:root[data-theme='supper-club'] .auth-title::before {
+  content: 'A journal of home cooking' / '';
+  display: block;
+  margin-bottom: 16px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='supper-club'] .auth-card {
+  padding: 28px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .auth .form {
+  gap: 22px;
+}
+
+:root[data-theme='supper-club'] .filter-chips {
+  gap: 26px;
+  margin: 6px var(--space-4) 28px;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-theme='supper-club'] .filter-chip {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+:root[data-theme='supper-club'] .filter-chip:hover {
+  background: none;
+  color: var(--ink);
+}
+
+:root[data-theme='supper-club'] .filter-chip[aria-current='page'] {
+  border-bottom-color: var(--ink);
+  background: none;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .feed-list {
+  gap: 0;
+}
+
+:root[data-theme='supper-club'] .feed-list > li + li {
+  margin-top: 36px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+
+:root[data-theme='supper-club'] .feed-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .feed-card:has(.feed-post-link:focus-visible) {
+  outline-offset: 8px;
+}
+
+:root[data-theme='supper-club'] .feed-main,
+:root[data-theme='supper-club'] .feed-foot {
+  display: contents;
+}
+
+:root[data-theme='supper-club'] .feed-photo {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin: 0 0 18px;
+}
+
+:root[data-theme='supper-club'] .feed-photo img {
+  aspect-ratio: 4 / 3;
+  border: 0;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 2px rgb(31 26 22 / 8%),
+    0 14px 30px -16px rgb(31 26 22 / 40%);
+}
+
+:root[data-theme='supper-club'] .feed-version {
+  top: 12px;
+  left: 12px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 2px;
+  background: rgb(31 26 22 / 78%);
+  color: var(--paper);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .feed-foot .category-chip {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='supper-club'] .feed-text {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: start;
+}
+
+:root[data-theme='supper-club'] .feed-title {
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.012em;
+}
+
+:root[data-theme='supper-club'] .feed-notes {
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+:root[data-theme='supper-club'] .feed-main .score-ring {
+  grid-column: 2 / 4;
+  grid-row: 2 / 4;
+  justify-self: end;
+  align-self: start;
+  margin: 0 0 0 18px;
+}
+
+:root[data-theme='supper-club'] .feed-author {
+  grid-column: 1;
+  grid-row: 4;
+  justify-self: start;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 0;
+  border-radius: 0;
+}
+
+:root[data-theme='supper-club'] .feed-author-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root[data-theme='supper-club'] .feed-foot .like-button {
+  grid-column: 2;
+  grid-row: 4;
+  margin: 18px 0 0;
+}
+
+:root[data-theme='supper-club'] .feed-comments {
+  grid-column: 3;
+  grid-row: 4;
+  margin: 18px -10px 0 0;
+}
+
+:root[data-theme='supper-club'] .feed-foot .like-error {
+  grid-column: 1 / -1;
+  grid-row: 5;
+}
+
+:root[data-theme='supper-club'] .feed-end {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-style: italic;
+  font-weight: 400;
+}
+
+:root[data-theme='supper-club'] :is(.like-button, .feed-comments) {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+:root[data-theme='supper-club'] :is(.like-button, .feed-comments):hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+:root[data-theme='supper-club'] .like-button[aria-pressed='true'] {
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='supper-club'] .avatar {
+  border-color: var(--line);
+}
+
+:root[data-theme='supper-club'] .avatar-initials {
+  background: var(--paper-deep);
+  color: var(--ink);
+  font-style: italic;
+  font-weight: 400;
+}
+
+:root[data-theme='supper-club'] .score-ring {
+  --seal: var(--tomato-ink);
+  width: 54px;
+  height: 54px;
+  color: var(--ink);
+  font-size: 23px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums;
+}
+
+:root[data-theme='supper-club'] .score-mid {
+  --seal: var(--olive);
+}
+
+:root[data-theme='supper-club'] .score-low {
+  --seal: var(--muted);
+}
+
+:root[data-theme='supper-club'] .score-ring::before {
+  inset: 0;
+  border: 1px solid var(--seal);
+  background: var(--card);
+  box-shadow:
+    0 1px 2px rgb(31 26 22 / 6%),
+    0 8px 16px -10px rgb(31 26 22 / 35%);
+}
+
+:root[data-theme='supper-club'] .score-ring::after {
+  inset: 4px;
+  border: 1px solid var(--seal);
+  background: none;
+}
+
+:root[data-theme='supper-club'] .post-score .score-ring {
+  width: 76px;
+  height: 76px;
+  font-size: 32px;
+}
+
+:root[data-theme='supper-club'] .post-score .score-ring::after {
+  inset: 5px;
+}
+
+:root[data-theme='supper-club'] .post-header {
+  padding: 2px 0 14px;
+}
+
+:root[data-theme='supper-club'] .post-author {
+  font-weight: 600;
+}
+
+:root[data-theme='supper-club'] .post-photos {
+  margin: 0 calc(-1 * var(--space-4));
+  border: 0;
+  border-radius: 0;
+  background: var(--paper-deep);
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .post-photo-strip {
+  border-radius: 0;
+}
+
+:root[data-theme='supper-club'] .post-photo img {
+  aspect-ratio: 1 / 1;
+}
+
+:root[data-theme='supper-club'] .photo-dots {
+  border: 0;
+  border-radius: 2px;
+  background: rgb(31 26 22 / 70%);
+}
+
+:root[data-theme='supper-club'] .dot-on {
+  background: var(--paper);
+}
+
+:root[data-theme='supper-club'] .post-body {
+  gap: 24px;
+  padding-top: 28px;
+}
+
+:root[data-theme='supper-club'] .post-heading {
+  gap: 18px;
+}
+
+:root[data-theme='supper-club'] .post-heading-text {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+:root[data-theme='supper-club'] .post-title {
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.018em;
+}
+
+:root[data-theme='supper-club'] .post-meta {
+  margin: 0 0 12px;
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='supper-club'] .post-rank {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+:root[data-theme='supper-club'] .post-notes {
+  padding: 2px 0 2px 18px;
+  border: 0;
+  border-left: 2px solid var(--tomato);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-style: italic;
+  line-height: 1.22;
+  color: var(--ink);
+}
+
+:root[data-theme='supper-club'] .post-actions .like-button {
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .post-actions .like-button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--tomato) 45%, transparent);
+  background: var(--blush-soft);
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='supper-club'] .like-button[aria-pressed='true'] svg {
+  color: var(--tomato);
+}
+
+:root[data-theme='supper-club'] .post-section-title {
+  gap: 14px;
+  margin: 10px 0 6px;
+  color: var(--ink);
+}
+
+:root[data-theme='supper-club'] .post-section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+:root[data-theme='supper-club'] .comments-count {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='supper-club'] .ingredients {
+  gap: 0;
+  font-size: 16px;
+}
+
+:root[data-theme='supper-club'] .ingredients li {
+  padding: 11px 0 11px 22px;
+}
+
+:root[data-theme='supper-club'] .ingredients li:not(:last-child) {
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-theme='supper-club'] .ingredients li::before {
+  top: calc(11px + 0.7em);
+  left: 0;
+  width: 9px;
+  height: 1px;
+  border: 0;
+  border-radius: 0;
+  background: var(--tomato);
+}
+
+:root[data-theme='supper-club'] .steps {
+  gap: 18px;
+  padding-top: 8px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+:root[data-theme='supper-club'] .steps li {
+  gap: 14px;
+}
+
+:root[data-theme='supper-club'] .steps .step-number {
+  display: block;
+  width: 28px;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 30px;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 0.95;
+  color: var(--tomato);
+}
+
+:root[data-theme='supper-club'] .comment-list {
+  gap: 0;
+  padding-top: 6px;
+}
+
+:root[data-theme='supper-club'] .comment {
+  gap: 12px;
+  padding: 14px 0;
+}
+
+:root[data-theme='supper-club'] .comment + .comment {
+  border-top: 1px solid var(--line);
+}
+
+:root[data-theme='supper-club'] .comment-text {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 15px;
+}
+
+:root[data-theme='supper-club'] .comment-author {
+  font-weight: 600;
+}
+
+:root[data-theme='supper-club'] .comment-when {
+  margin-left: 4px;
+  font-weight: 400;
+}
+
+:root[data-theme='supper-club'] .comment-bar {
+  left: 0;
+  right: 0;
+  max-width: var(--column);
+  padding: 10px var(--space-4);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme='supper-club'] .comment-input {
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+:root[data-theme='supper-club'] .tab-bar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: var(--column);
+  height: calc(var(--tab-bar-height) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border: 0;
+  border-top: 1px solid var(--ink);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--paper) 96%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme='supper-club'] .tab {
+  position: relative;
+  align-self: stretch;
+  gap: 4px;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+:root[data-theme='supper-club'] .tab[aria-current='page'] {
+  background: none;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+:root[data-theme='supper-club'] .tab[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 28px;
+  height: 3px;
+  background: var(--ink);
+  translate: -50% 0;
+}
+
+:root[data-theme='supper-club'] .tab-add {
+  width: 46px;
+  height: 46px;
+  margin-top: 0;
+  border: 0;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 8px 18px -8px rgb(31 26 22 / 60%);
+}
+
+:root[data-theme='supper-club'] .tab-add svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.8;
+}
+
+:root[data-theme='supper-club'] .tab-add:hover,
+:root[data-theme='supper-club'] .tab-add[aria-current='page'] {
+  background: var(--tomato-strong);
+  color: var(--paper);
+}
+
+:root[data-theme='supper-club'] .tab-add:active {
+  box-shadow: var(--shadow-sm);
+  scale: 0.95;
+}

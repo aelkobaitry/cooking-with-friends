@@ -1,0 +1,626 @@
+/* Market fresh: clean, bright and modern, like a polished App Store app. */
+
+:root[data-theme='market-fresh'] {
+  word-spacing: 0.08em;
+  --paper: #f3f6f1;
+  --paper-deep: #e8eee5;
+  --card: #ffffff;
+  --chip: #ebf0e8;
+  --ink: #102017;
+  --ink-soft: #3b4a40;
+  --muted: #5e6c63;
+  --line: #e1e8de;
+  --on-color: #ffffff;
+  --tomato: #1d6b45;
+  --tomato-strong: #1d6b45;
+  --tomato-press: #155234;
+  --tomato-ink: #1a6640;
+  --cherry: #c23a2e;
+  --lime: #c9f26b;
+  --butter: #d8f58a;
+  --butter-soft: #f0f9dc;
+  --mint: #cdeed8;
+  --mint-soft: #e6f4ea;
+  --herb-ink: #1a6640;
+  --blush: #ffe1da;
+  --blush-soft: #fff2ee;
+  --heart: #e5484d;
+  --green-shadow: 0 8px 20px -8px rgb(22 82 55 / 55%);
+
+  --outline-width: 1px;
+  --outline: 1px solid var(--line);
+  --shadow-sm: 0 1px 2px rgb(16 32 23 / 6%), 0 2px 8px rgb(16 32 23 / 4%);
+  --shadow:
+    0 1px 2px rgb(16 32 23 / 5%), 0 6px 16px rgb(16 32 23 / 6%),
+    0 24px 44px -20px rgb(16 32 23 / 16%);
+  --shadow-lg:
+    0 2px 4px rgb(16 32 23 / 5%), 0 12px 28px rgb(16 32 23 / 8%),
+    0 40px 70px -28px rgb(16 32 23 / 24%);
+  --shadow-pressed: var(--shadow-sm);
+  --radius-sm: 14px;
+  --radius: 20px;
+  --radius-lg: 24px;
+
+  --font-display: 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Helvetica Neue', Arial, sans-serif;
+  --tab-bar-height: 86px;
+  --icon-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235e6c63' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L20 20'/%3E%3C/svg%3E");
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235e6c63' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+
+  background:
+    radial-gradient(130% 38% at 50% 0%, #e2f0da, transparent 70%) fixed,
+    var(--paper);
+}
+
+:root[data-theme='market-fresh']
+  :is(
+    .app-name,
+    .screen-title,
+    .section-title,
+    .post-title,
+    .post-section-title,
+    .feed-title,
+    .profile-name,
+    .auth-title,
+    .rank-question,
+    .rank-result-title,
+    .versions-title
+  ) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  word-spacing: 0.06em;
+}
+
+:root[data-theme='market-fresh'] .app-name {
+  gap: 10px;
+  font-size: 19px;
+}
+
+:root[data-theme='market-fresh'] .app-name::before {
+  content: '';
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 68% 32%, var(--lime) 0 4.5px, transparent 5px),
+    linear-gradient(160deg, #2b8a5a, #155234);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 4px 10px -3px rgb(22 82 55 / 50%);
+}
+
+:root[data-theme='market-fresh'] .auth .app-header {
+  justify-content: center;
+}
+
+:root[data-theme='market-fresh'] .icon-button {
+  border: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .icon-button:hover {
+  background: var(--paper-deep);
+}
+
+:root[data-theme='market-fresh'] .card,
+:root[data-theme='market-fresh'] .stat,
+:root[data-theme='market-fresh'] .person-row,
+:root[data-theme='market-fresh'] .rank-row,
+:root[data-theme='market-fresh'] .versions-card,
+:root[data-theme='market-fresh'] .versions-card-item {
+  border-color: transparent;
+}
+
+:root[data-theme='market-fresh'] .button {
+  border: 0;
+  background: var(--tomato);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 16%),
+    var(--green-shadow);
+}
+
+:root[data-theme='market-fresh'] .button:hover {
+  background: #1f774c;
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 16%),
+    var(--green-shadow);
+}
+
+:root[data-theme='market-fresh'] .button-quiet {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .button-quiet:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root[data-theme='market-fresh'] .button-danger {
+  background: var(--cherry);
+}
+
+:root[data-theme='market-fresh']
+  :is(.button-small, .post-header .button, .comment-post, .rank-row-action) {
+  font-size: var(--text-sm);
+}
+
+:root[data-theme='market-fresh'] .link-button {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+:root[data-theme='market-fresh'] .link-button:hover {
+  text-decoration: underline;
+}
+
+:root[data-theme='market-fresh'] .input {
+  border: 1px solid #d8e1d4;
+  border-radius: 14px;
+  background-color: var(--card);
+}
+
+:root[data-theme='market-fresh'] .input:focus-visible {
+  outline: none;
+  border-color: var(--tomato);
+  box-shadow: 0 0 0 4px rgb(29 107 69 / 16%);
+}
+
+:root[data-theme='market-fresh'] .field label,
+:root[data-theme='market-fresh'] .field-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] .notice {
+  border: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .auth-main {
+  padding-top: 28px;
+}
+
+:root[data-theme='market-fresh'] .auth-title {
+  margin: 0 0 22px;
+  font-size: 36px;
+  line-height: 1.1;
+}
+
+:root[data-theme='market-fresh'] .auth-title::before {
+  content: 'Cook · Rate · Share' / '';
+  display: block;
+  width: fit-content;
+  margin: 0 auto 14px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+:root[data-theme='market-fresh'] .auth-card {
+  padding: 26px 20px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-theme='market-fresh'] .filter-chip {
+  padding: 0 18px;
+  border: 0;
+  background: var(--chip);
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] .filter-chip:hover {
+  background: #e0e8dc;
+  color: var(--ink);
+}
+
+:root[data-theme='market-fresh'] .filter-chip[aria-current='page'] {
+  background: var(--tomato);
+  color: #fff;
+  box-shadow: var(--green-shadow);
+}
+
+:root[data-theme='market-fresh'] .feed-list {
+  gap: 18px;
+}
+
+:root[data-theme='market-fresh'] .feed-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+:root[data-theme='market-fresh'] .feed-photo {
+  order: -1;
+  margin: 0;
+}
+
+:root[data-theme='market-fresh'] .feed-photo img {
+  aspect-ratio: 4 / 3;
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-theme='market-fresh'] .feed-version {
+  top: 14px;
+  left: 14px;
+  border: 0;
+  background: rgb(255 255 255 / 90%);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(6px);
+}
+
+:root[data-theme='market-fresh'] .feed-author {
+  gap: 10px;
+  padding: 14px 16px 0;
+  border-radius: 0;
+}
+
+:root[data-theme='market-fresh'] .feed-author-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] .feed-main {
+  padding: 10px 16px 0;
+}
+
+:root[data-theme='market-fresh'] .feed-title {
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+:root[data-theme='market-fresh'] .feed-notes {
+  margin-top: 4px;
+  font-size: 14.5px;
+  color: var(--ink-soft);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+:root[data-theme='market-fresh'] .feed-main .score-ring {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  right: 14px;
+  margin: 0;
+}
+
+:root[data-theme='market-fresh'] .feed-foot {
+  padding: 12px 12px 14px 16px;
+}
+
+:root[data-theme='market-fresh'] .category-chip {
+  padding: 5px 11px;
+  border: 0;
+  background: var(--chip);
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] :is(.like-button, .feed-comments) {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] :is(.like-button, .feed-comments):hover {
+  background: var(--chip);
+  color: var(--ink);
+}
+
+:root[data-theme='market-fresh'] .like-button[aria-pressed='true'] {
+  color: #b4232a;
+}
+
+:root[data-theme='market-fresh'] .like-button[aria-pressed='true'] svg {
+  color: var(--heart);
+}
+
+:root[data-theme='market-fresh'] .avatar {
+  border: 2px solid #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .avatar-initials {
+  background: var(--mint);
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='market-fresh'] .comment:nth-child(3n + 2) .avatar-initials {
+  background: var(--butter);
+  color: var(--ink);
+}
+
+:root[data-theme='market-fresh'] .comment:nth-child(3n) .avatar-initials {
+  background: var(--blush);
+  color: #8a2f22;
+}
+
+:root[data-theme='market-fresh'] .score-ring {
+  width: 50px;
+  height: 50px;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme='market-fresh'] .score-ring::before {
+  inset: 0;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #23794f, var(--tomato));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 20%),
+    var(--green-shadow);
+}
+
+:root[data-theme='market-fresh'] .score-ring::after {
+  content: none;
+}
+
+:root[data-theme='market-fresh'] .score-mid {
+  color: var(--ink);
+}
+
+:root[data-theme='market-fresh'] .score-mid::before {
+  background: var(--lime);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 40%),
+    0 8px 20px -8px rgb(110 150 30 / 55%);
+}
+
+:root[data-theme='market-fresh'] .score-low {
+  color: var(--ink);
+}
+
+:root[data-theme='market-fresh'] .score-low::before {
+  background: var(--card);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .post-score .score-ring {
+  width: 66px;
+  height: 66px;
+  font-size: 24px;
+}
+
+:root[data-theme='market-fresh'] .post-score .score-ring::before {
+  border-radius: 20px;
+}
+
+:root[data-theme='market-fresh'] .post-header {
+  padding: 4px 0 14px;
+}
+
+:root[data-theme='market-fresh'] .post-author {
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] .post-photos {
+  margin: 0;
+  border: 0;
+  border-radius: 28px;
+  background: var(--paper-deep);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-theme='market-fresh'] .post-photo-strip {
+  border-radius: 28px;
+}
+
+:root[data-theme='market-fresh'] .photo-dots {
+  border: 0;
+  background: rgb(255 255 255 / 90%);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .dot-on {
+  background: var(--tomato);
+}
+
+:root[data-theme='market-fresh'] .post-body {
+  gap: 20px;
+  padding: 24px 2px 8px;
+}
+
+:root[data-theme='market-fresh'] .post-title {
+  font-size: 31px;
+  line-height: 1.1;
+}
+
+:root[data-theme='market-fresh'] .post-meta {
+  font-weight: 600;
+}
+
+:root[data-theme='market-fresh'] .post-rank {
+  font-weight: 700;
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='market-fresh'] .post-notes {
+  padding: 16px 18px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  line-height: 1.6;
+}
+
+:root[data-theme='market-fresh'] .post-actions .like-button {
+  padding: 0 18px;
+  border: 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .post-actions .like-button[aria-pressed='true'] {
+  background: #fff0f0;
+  color: #b4232a;
+}
+
+:root[data-theme='market-fresh'] .post-section-title {
+  font-size: 19px;
+}
+
+:root[data-theme='market-fresh'] .comments-count {
+  border: 0;
+  background: var(--chip);
+  color: var(--ink-soft);
+}
+
+:root[data-theme='market-fresh'] .ingredients {
+  gap: 0;
+  padding: 4px 16px;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .ingredients li {
+  padding: 12px 0 12px 30px;
+}
+
+:root[data-theme='market-fresh'] .ingredients li:not(:last-child) {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-theme='market-fresh'] .ingredients li::before {
+  top: calc(12px + 0.7em - 9px);
+  left: 0;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  background: radial-gradient(circle, var(--tomato) 0 3px, transparent 3.5px), var(--mint);
+}
+
+:root[data-theme='market-fresh'] .steps {
+  gap: 16px;
+}
+
+:root[data-theme='market-fresh'] .steps li {
+  gap: 14px;
+}
+
+:root[data-theme='market-fresh'] .steps .step-number {
+  border: 0;
+  background: var(--tomato);
+  color: #fff;
+  box-shadow: var(--green-shadow);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+:root[data-theme='market-fresh'] .comment-text {
+  border: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='market-fresh'] .comment-author {
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] :is(.comment-bar, .tab-bar) {
+  left: 20px;
+  right: 20px;
+  max-width: calc(var(--column) - 40px);
+  border: 0;
+  background: rgb(255 255 255 / 92%);
+  box-shadow:
+    0 1px 2px rgb(16 32 23 / 6%),
+    0 14px 34px -10px rgb(16 32 23 / 24%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+
+:root[data-theme='market-fresh'] .comment-bar {
+  padding: 6px;
+  border-radius: 28px;
+}
+
+:root[data-theme='market-fresh'] .comment-input {
+  border: 0;
+  background: var(--paper);
+}
+
+:root[data-theme='market-fresh'] .comment-input:focus-visible {
+  background: var(--paper-deep);
+}
+
+:root[data-theme='market-fresh'] .tab-bar {
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  height: 64px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+}
+
+:root[data-theme='market-fresh'] .tab {
+  min-height: 50px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+:root[data-theme='market-fresh'] .tab:hover {
+  color: var(--ink);
+}
+
+:root[data-theme='market-fresh'] .tab[aria-current='page'] {
+  background: var(--mint-soft);
+  color: var(--tomato-ink);
+  box-shadow: none;
+}
+
+:root[data-theme='market-fresh'] .tab-add {
+  width: 52px;
+  height: 52px;
+  margin-top: 0;
+  border: 0;
+  background: linear-gradient(160deg, #23794f, var(--tomato));
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 20%),
+    var(--green-shadow);
+}
+
+:root[data-theme='market-fresh'] .tab-add svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
+}
+
+:root[data-theme='market-fresh'] .tab-add:hover,
+:root[data-theme='market-fresh'] .tab-add[aria-current='page'] {
+  background: #1f774c;
+  color: #fff;
+}
