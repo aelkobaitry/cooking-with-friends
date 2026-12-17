@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { SparklesDoodle, WhiskDoodle } from '../components/Doodles'
+import { EmptyState } from '../components/EmptyState'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
 import {
@@ -64,9 +66,11 @@ export function RankPage() {
   if (!loaded.value) {
     return (
       <Screen title="Dish not found">
-        <p className="muted">
-          This dish isn’t here. It may have been deleted. <Link to="/">Go to your feed</Link>
-        </p>
+        <EmptyState>
+          <p className="muted">
+            This dish isn’t here. It may have been deleted. <Link to="/">Go to your feed</Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }
@@ -74,9 +78,11 @@ export function RankPage() {
   if (post.author.id !== user?.id) {
     return (
       <Screen title="Rank it">
-        <p className="muted">
-          Only the cook can rank this dish. <Link to={`/p/${post.id}`}>Back to the dish</Link>
-        </p>
+        <EmptyState doodle="whisk">
+          <p className="muted">
+            Only the cook can rank this dish. <Link to={`/p/${post.id}`}>Back to the dish</Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }
@@ -228,10 +234,12 @@ function Ranker({
   } else if (saving.status === 'gone') {
     body = (
       <FocusOnShow>
-        <p className="muted">
-          This dish isn’t here any more. It may have been deleted.{' '}
-          <Link to="/profile">Go to your profile</Link>
-        </p>
+        <EmptyState>
+          <p className="muted">
+            This dish isn’t here any more. It may have been deleted.{' '}
+            <Link to="/profile">Go to your profile</Link>
+          </p>
+        </EmptyState>
       </FocusOnShow>
     )
   } else if (saving.status === 'done') {
@@ -256,7 +264,10 @@ function Ranker({
   } else {
     body = (
       <FocusOnShow>
-        <output className="muted rank-saving">Updating your rankings…</output>
+        <output className="muted rank-saving">
+          <WhiskDoodle className="loading-doodle" size={44} />
+          Updating your rankings…
+        </output>
       </FocusOnShow>
     )
   }
@@ -461,15 +472,19 @@ function Result({
   return (
     <div className="rank-body rank-done">
       <div className="rank-result">
-        <span className="rank-result-photo">
-          {cover ? (
-            <img src={data.photoUrl(cover)} alt="" />
-          ) : (
-            <span className="rank-pick-initial" aria-hidden="true">
-              {post.dish.name.trim().charAt(0).toUpperCase()}
-            </span>
-          )}
-        </span>
+        <div className="rank-result-art">
+          <SparklesDoodle className="rank-result-sparkle rank-result-sparkle-left" size={40} />
+          <span className="rank-result-photo">
+            {cover ? (
+              <img src={data.photoUrl(cover)} alt="" />
+            ) : (
+              <span className="rank-pick-initial" aria-hidden="true">
+                {post.dish.name.trim().charAt(0).toUpperCase()}
+              </span>
+            )}
+          </span>
+          <SparklesDoodle className="rank-result-sparkle rank-result-sparkle-right" size={34} />
+        </div>
         <h1 className="rank-result-title" ref={heading} tabIndex={-1}>
           {title}
         </h1>

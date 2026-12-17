@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router'
+import { EmptyState } from '../components/EmptyState'
 import { Field, TextAreaField } from '../components/Field'
 import { VersionsIcon } from '../components/Icons'
 import { Screen } from '../components/Screen'
@@ -115,19 +116,23 @@ export function NewVersionPage() {
   if (!history) {
     return (
       <Screen title="Dish not found">
-        <p className="muted">
-          This dish isn’t here. It may have been deleted. <Link to="/add">Add a new dish</Link>
-        </p>
+        <EmptyState>
+          <p className="muted">
+            This dish isn’t here. It may have been deleted. <Link to="/add">Add a new dish</Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }
   if (history.owner.id !== user.id) {
     return (
       <Screen title="New version">
-        <p className="muted">
-          Only the cook can add a version of this dish.{' '}
-          <Link to={`/d/${history.dish.id}`}>See its versions</Link>
-        </p>
+        <EmptyState doodle="whisk">
+          <p className="muted">
+            Only the cook can add a version of this dish.{' '}
+            <Link to={`/d/${history.dish.id}`}>See its versions</Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }

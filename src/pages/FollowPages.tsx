@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { Link, useParams } from 'react-router'
+import { EmptyState } from '../components/EmptyState'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
 import type { DataBackend, Profile } from '../lib/data'
@@ -68,9 +69,11 @@ function FollowListPage({ side }: { side: Side }) {
   if (!loaded.value) {
     return (
       <Screen title="Profile not found">
-        <p className="muted">
-          No one here goes by {username}. <Link to="/">Go to your feed</Link>
-        </p>
+        <EmptyState doodle="sparkles">
+          <p className="muted">
+            No one here goes by {username}. <Link to="/">Go to your feed</Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }
@@ -85,7 +88,9 @@ function FollowListPage({ side }: { side: Side }) {
         </Link>
       </p>
       {people.length === 0 ? (
-        <p className="muted empty">{emptyText(side, profile, isMe)}</p>
+        <EmptyState doodle="sparkles">
+          <p className="muted">{emptyText(side, profile, isMe)}</p>
+        </EmptyState>
       ) : (
         <ul className="people-list">
           {people.map((person) => (

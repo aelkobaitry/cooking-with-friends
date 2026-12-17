@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { WhiskDoodle } from '../components/Doodles'
+import { EmptyState } from '../components/EmptyState'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
 import type { DataBackend, DishHistory, DishVersion } from '../lib/data'
@@ -55,12 +57,14 @@ export function CompareVersionsPage() {
   if (!loaded.value) {
     return (
       <Screen title="Dish not found">
-        <p className="muted">
-          This dish isn’t here. It may have been deleted.{' '}
-          <Link to="/" replace>
-            Go to your feed
-          </Link>
-        </p>
+        <EmptyState>
+          <p className="muted">
+            This dish isn’t here. It may have been deleted.{' '}
+            <Link to="/" replace>
+              Go to your feed
+            </Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }
@@ -69,7 +73,9 @@ export function CompareVersionsPage() {
   if (history.owner.id !== user?.id) {
     return (
       <Screen title="Compare versions">
-        <p className="muted">Only the cook can compare these versions. {back}</p>
+        <EmptyState doodle="whisk">
+          <p className="muted">Only the cook can compare these versions. {back}</p>
+        </EmptyState>
       </Screen>
     )
   }
@@ -121,7 +127,9 @@ function CantCompare({
   }
   return (
     <Screen title="Compare versions">
-      <p className="muted">{text}</p>
+      <EmptyState doodle="whisk">
+        <p className="muted">{text}</p>
+      </EmptyState>
     </Screen>
   )
 }
@@ -270,7 +278,10 @@ function Comparer({
   } else {
     body = (
       <FocusOnShow>
-        <output className="muted rank-saving">Updating your rankings…</output>
+        <output className="muted rank-saving">
+          <WhiskDoodle className="loading-doodle" size={44} />
+          Updating your rankings…
+        </output>
       </FocusOnShow>
     )
   }
@@ -351,27 +362,32 @@ function PairPicker({
       <p className="rank-footnote compare-intro">
         See two versions side by side and pick the better one. Your answer re-ranks them.
       </p>
-      <div className="field">
-        <label htmlFor={`${id}-first`}>First version</label>
-        <select
-          id={`${id}-first`}
-          className="input"
-          value={first.variationId}
-          onChange={(event) => onFirst(event.target.value)}
-        >
-          {options}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-second`}>Second version</label>
-        <select
-          id={`${id}-second`}
-          className="input"
-          value={second.variationId}
-          onChange={(event) => onSecond(event.target.value)}
-        >
-          {options}
-        </select>
+      <div className="compare-fields card">
+        <div className="field">
+          <label htmlFor={`${id}-first`}>First version</label>
+          <select
+            id={`${id}-first`}
+            className="input"
+            value={first.variationId}
+            onChange={(event) => onFirst(event.target.value)}
+          >
+            {options}
+          </select>
+        </div>
+        <span className="compare-and" aria-hidden="true">
+          and
+        </span>
+        <div className="field">
+          <label htmlFor={`${id}-second`}>Second version</label>
+          <select
+            id={`${id}-second`}
+            className="input"
+            value={second.variationId}
+            onChange={(event) => onSecond(event.target.value)}
+          >
+            {options}
+          </select>
+        </div>
       </div>
       <p id={`${id}-problem`} className="field-error" aria-live="polite">
         {problem}
