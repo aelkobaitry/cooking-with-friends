@@ -117,8 +117,7 @@ jobs:
           for f in test-results/tour/*.png; do
             [ -e "$f" ] || continue
             echo "BEGIN_SCREENSHOT $(basename "$f")"
-            base64 -w 0 "$f"
-            echo
+            base64 -w 76 "$f"
             echo "END_SCREENSHOT"
           done
 
