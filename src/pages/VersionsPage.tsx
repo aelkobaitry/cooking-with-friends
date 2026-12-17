@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { BackLink } from '../components/BackLink'
+import { EmptyState } from '../components/EmptyState'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
 import type { DataBackend, DishHistory, DishVersion } from '../lib/data'
@@ -56,9 +57,11 @@ export function VersionsPage() {
   if (!loaded.value) {
     return (
       <Screen title="Dish not found">
-        <p className="muted">
-          This dish isn’t here. It may have been deleted. <Link to="/">Go to your feed</Link>
-        </p>
+        <EmptyState>
+          <p className="muted">
+            This dish isn’t here. It may have been deleted. <Link to="/">Go to your feed</Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }
@@ -143,7 +146,9 @@ function VersionsView({ history, data }: { history: DishHistory; data: DataBacke
       )}
 
       {count === 0 ? (
-        <p className="muted">No versions of this dish yet.</p>
+        <EmptyState doodle="spoon">
+          <p className="muted">No versions of this dish yet.</p>
+        </EmptyState>
       ) : (
         <ol
           className="versions-list"

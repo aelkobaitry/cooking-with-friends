@@ -42,7 +42,12 @@ function AuthScreen({ title, children }: { title: string; children: ReactNode })
 }
 
 function Loading() {
-  return <output className="loading">Loading…</output>
+  return (
+    <output className="loading">
+      <WhiskDoodle className="loading-doodle" size={44} />
+      Loading…
+    </output>
+  )
 }
 
 function Unavailable() {

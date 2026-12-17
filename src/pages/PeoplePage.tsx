@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
+import { EmptyState } from '../components/EmptyState'
 import { Field } from '../components/Field'
 import { Screen } from '../components/Screen'
 import { PEOPLE_SEARCH_LIMIT, usernameQuery, type DataBackend, type Profile } from '../lib/data'
@@ -100,9 +101,11 @@ function PeopleSearch({ data }: { data: DataBackend }) {
         </form>
       </search>
       {!query && (
-        <p className="muted people-search-prompt">
-          Search for friends by their username, then follow them from their profile.
-        </p>
+        <EmptyState doodle="sparkles">
+          <p className="muted people-search-prompt">
+            Search for friends by their username, then follow them from their profile.
+          </p>
+        </EmptyState>
       )}
       {error && (
         <Retry message="Couldn’t search right now." retry={() => setAttempt((n) => n + 1)} />

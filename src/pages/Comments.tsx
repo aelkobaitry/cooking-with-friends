@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router'
+import { EmptyState } from '../components/EmptyState'
 import { useAuth } from '../lib/auth'
 import type { DataBackend, PostComment, PostDetail } from '../lib/data'
 import { useLoad } from '../lib/data-context'
@@ -72,7 +73,11 @@ export function Comments({ post, data }: { post: PostDetail; data: DataBackend }
       {loaded.status === 'error' && (
         <Retry message="Couldn’t load the comments." retry={loaded.retry} />
       )}
-      {shown && shown.length === 0 && <p className="muted comments-empty">No comments yet.</p>}
+      {shown && shown.length === 0 && (
+        <EmptyState doodle="spoon" small>
+          <p className="muted comments-empty">No comments yet.</p>
+        </EmptyState>
+      )}
       {shown && shown.length > 0 && (
         <ul
           className="comment-list"

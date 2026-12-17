@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { WhiskDoodle } from '../components/Doodles'
+import { EmptyState } from '../components/EmptyState'
 import { Field, TextAreaField } from '../components/Field'
 import { Screen } from '../components/Screen'
 import { useAuth } from '../lib/auth'
@@ -56,7 +58,7 @@ export function ScoreBadge({ score }: { score: number }) {
 
 export function Retry({ message, retry }: { message: string; retry: () => void }) {
   return (
-    <div className="notice">
+    <div className="notice notice-retry">
       <p className="notice-text" role="alert">
         {message}
       </p>
@@ -68,7 +70,12 @@ export function Retry({ message, retry }: { message: string; retry: () => void }
 }
 
 export function Loading() {
-  return <output className="loading muted">Loading…</output>
+  return (
+    <output className="loading muted">
+      <WhiskDoodle className="loading-doodle" size={44} />
+      Loading…
+    </output>
+  )
 }
 
 export function NoData() {
@@ -364,15 +371,17 @@ function Rankings({ profile, isMe, data }: { profile: Profile; isMe: boolean; da
       />
       <div id={panelId} role="tabpanel" aria-labelledby={`tab-${selected}`} tabIndex={0}>
         {ranked.length === 0 && unranked.length === 0 ? (
-          <p className="muted empty">
-            No {category.name.toLowerCase()} yet.
-            {isMe && (
-              <>
-                {' '}
-                <Link to="/add">Add a dish</Link>
-              </>
-            )}
-          </p>
+          <EmptyState doodle="spoon" small>
+            <p className="muted empty">
+              No {category.name.toLowerCase()} yet.
+              {isMe && (
+                <>
+                  {' '}
+                  <Link to="/add">Add a dish</Link>
+                </>
+              )}
+            </p>
+          </EmptyState>
         ) : (
           <>
             {ranked.length > 0 && (
@@ -504,9 +513,11 @@ export function ProfilePage() {
   if (!loaded.value) {
     return (
       <Screen title="Profile not found">
-        <p className="muted">
-          No one here goes by {username}. <Link to="/">Go to your feed</Link>
-        </p>
+        <EmptyState doodle="sparkles">
+          <p className="muted">
+            No one here goes by {username}. <Link to="/">Go to your feed</Link>
+          </p>
+        </EmptyState>
       </Screen>
     )
   }
