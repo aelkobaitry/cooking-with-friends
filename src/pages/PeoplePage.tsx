@@ -102,7 +102,7 @@ function PeopleSearch({ data }: { data: DataBackend }) {
       </search>
       {!query && (
         <EmptyState doodle="sparkles">
-          <p className="muted people-search-prompt">
+          <p className="muted">
             Search for friends by their username, then follow them from their profile.
           </p>
         </EmptyState>

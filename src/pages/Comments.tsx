@@ -75,7 +75,7 @@ export function Comments({ post, data }: { post: PostDetail; data: DataBackend }
       )}
       {shown && shown.length === 0 && (
         <EmptyState doodle="spoon" small>
-          <p className="muted comments-empty">No comments yet.</p>
+          <p className="muted">No comments yet.</p>
         </EmptyState>
       )}
       {shown && shown.length > 0 && (

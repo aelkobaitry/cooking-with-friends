@@ -372,7 +372,7 @@ function Rankings({ profile, isMe, data }: { profile: Profile; isMe: boolean; da
       <div id={panelId} role="tabpanel" aria-labelledby={`tab-${selected}`} tabIndex={0}>
         {ranked.length === 0 && unranked.length === 0 ? (
           <EmptyState doodle="spoon" small>
-            <p className="muted empty">
+            <p className="muted">
               No {category.name.toLowerCase()} yet.
               {isMe && (
                 <>

@@ -47,15 +47,21 @@ async function shoot(page: Page, name: string, scrollTo?: Locator) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 }
 
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 async function answerAllWithNew(page: Page, dishName: string) {
   const question = page.getByRole('heading', { name: 'Which was better?' })
   const done = page.getByRole('link', { name: 'See your dish' })
   const progress = page.getByText(/^Comparison \d+ of \d+$/)
   await expect(question.or(done)).toBeVisible()
+  const newPick = new RegExp(`^${escapeRegExp(dishName)}, New`)
   for (let i = 0; i < 6 && (await question.isVisible()); i++) {
-    const asked = await progress.textContent()
-    await page.getByRole('button', { name: new RegExp(`^${dishName}, New`) }).click()
-    await expect(page.getByText(asked ?? '', { exact: true })).toBeHidden()
+    const asked = (await progress.textContent()) ?? ''
+    expect(asked).toMatch(/^Comparison \d+ of \d+$/)
+    await page.getByRole('button', { name: newPick }).click()
+    await expect(page.getByText(asked, { exact: true })).toBeHidden()
     await expect(question.or(done)).toBeVisible()
   }
   await expect(done).toBeVisible()

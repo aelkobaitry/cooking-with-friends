@@ -89,7 +89,7 @@ function FollowListPage({ side }: { side: Side }) {
       </p>
       {people.length === 0 ? (
         <EmptyState doodle="sparkles">
-          <p className="muted empty">{emptyText(side, profile, isMe)}</p>
+          <p className="muted">{emptyText(side, profile, isMe)}</p>
         </EmptyState>
       ) : (
         <ul className="people-list">
