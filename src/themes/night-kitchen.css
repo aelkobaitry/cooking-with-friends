@@ -1,0 +1,574 @@
+/* Night kitchen: moody and rich, lit like a kitchen after service. */
+
+:root[data-theme='night-kitchen'] {
+  color-scheme: dark;
+
+  --paper: #15110e;
+  --paper-deep: #0f0c0a;
+  --card: #201914;
+  --card-top: #2a211a;
+  --ink: #f4ebdf;
+  --ink-soft: #d3c5b4;
+  --muted: #a49684;
+  --line: rgb(255 222 186 / 11%);
+  --line-strong: rgb(255 222 186 / 19%);
+  --on-color: #24150a;
+  --tomato: #f28a3e;
+  --tomato-strong: #f59a4c;
+  --tomato-press: #e47a31;
+  --tomato-ink: #ffb877;
+  --cherry: #ff8f7f;
+  --butter: #4a3421;
+  --butter-soft: #2a2019;
+  --mint: #2c4535;
+  --mint-soft: #1e2a22;
+  --herb-ink: #a6dcb6;
+  --blush: #4a2b27;
+  --blush-soft: #2e1e1b;
+  --amber: #ffbf69;
+  --ember: #ec6a2e;
+  --flame: linear-gradient(135deg, #ffc56e 0%, #f58b3f 55%, #e45a2b 100%);
+  --button-fill: linear-gradient(180deg, #ffbd68, #f2893c);
+  --glass: rgb(32 25 20 / 70%);
+
+  --outline-width: 1px;
+  --outline: 1px solid var(--line);
+  --highlight: inset 0 1px 0 rgb(255 236 214 / 7%);
+  --shadow-sm: var(--highlight), 0 2px 8px rgb(0 0 0 / 35%);
+  --shadow: var(--highlight), 0 2px 6px rgb(0 0 0 / 35%), 0 20px 44px -18px rgb(0 0 0 / 80%);
+  --shadow-lg: var(--highlight), 0 4px 10px rgb(0 0 0 / 40%), 0 32px 64px -22px rgb(0 0 0 / 90%);
+  --shadow-pressed: var(--shadow-sm);
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 24px;
+
+  --font-display: 'Bricolage Grotesque', 'Helvetica Neue', Arial, sans-serif;
+  --font-body: 'Geist', 'Helvetica Neue', Arial, sans-serif;
+  --icon-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d3c5b4' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L20 20'/%3E%3C/svg%3E");
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d3c5b4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .9 0 0 0 0 .8 0 0 0 .4 -.14'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+
+  background:
+    var(--grain) 0 0 / 180px 180px repeat,
+    radial-gradient(90% 45% at 50% -6%, rgb(242 138 62 / 17%), transparent 70%) fixed,
+    radial-gradient(150% 110% at 50% 35%, transparent 55%, rgb(0 0 0 / 65%)) fixed,
+    var(--paper);
+}
+
+:root[data-theme='night-kitchen']
+  :is(.screen-title, .post-title, .feed-title, .profile-name, .auth-title, .rank-question) {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+:root[data-theme='night-kitchen'] .app-name {
+  gap: 10px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+:root[data-theme='night-kitchen'] .app-name::before {
+  content: '';
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--flame);
+  box-shadow:
+    0 0 0 4px rgb(242 138 62 / 14%),
+    0 0 18px 3px rgb(242 138 62 / 55%);
+}
+
+:root[data-theme='night-kitchen'] .auth .app-header {
+  justify-content: center;
+}
+
+:root[data-theme='night-kitchen'] .icon-button {
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 4%);
+  box-shadow: var(--highlight);
+}
+
+:root[data-theme='night-kitchen'] .icon-button:hover {
+  background: rgb(255 255 255 / 9%);
+}
+
+:root[data-theme='night-kitchen'] .card,
+:root[data-theme='night-kitchen'] .stat,
+:root[data-theme='night-kitchen'] .person-row,
+:root[data-theme='night-kitchen'] .rank-row,
+:root[data-theme='night-kitchen'] .versions-card,
+:root[data-theme='night-kitchen'] .versions-card-item {
+  background: linear-gradient(180deg, var(--card-top), var(--card) 60%);
+}
+
+:root[data-theme='night-kitchen'] .button {
+  border: 0;
+  background: var(--button-fill);
+  color: var(--on-color);
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 10px 24px -12px rgb(236 106 46 / 80%);
+}
+
+:root[data-theme='night-kitchen'] .button:hover {
+  background: linear-gradient(180deg, #ffc97f, #f5954b);
+  color: var(--on-color);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 12px 28px -12px rgb(236 106 46 / 90%);
+}
+
+:root[data-theme='night-kitchen'] .button-quiet {
+  border: 1px solid var(--line-strong);
+  background: rgb(255 255 255 / 5%);
+  color: var(--ink);
+  box-shadow: var(--highlight);
+}
+
+:root[data-theme='night-kitchen'] .button-quiet:hover {
+  background: rgb(255 255 255 / 10%);
+  color: var(--ink);
+  box-shadow: var(--highlight);
+}
+
+:root[data-theme='night-kitchen'] .button-danger {
+  background: #c8432f;
+  color: #fff;
+}
+
+:root[data-theme='night-kitchen']
+  :is(.button-small, .post-header .button, .comment-post, .rank-row-action) {
+  font-size: var(--text-sm);
+}
+
+:root[data-theme='night-kitchen'] .link-button {
+  font-weight: 600;
+}
+
+:root[data-theme='night-kitchen'] .input {
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background-color: rgb(0 0 0 / 24%);
+  color: var(--ink);
+}
+
+:root[data-theme='night-kitchen'] .input[aria-invalid='true'] {
+  border-color: var(--cherry);
+  background-color: rgb(255 143 127 / 8%);
+}
+
+:root[data-theme='night-kitchen'] .field label,
+:root[data-theme='night-kitchen'] .field-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+:root[data-theme='night-kitchen'] .auth-main {
+  position: relative;
+  padding-top: 40px;
+}
+
+:root[data-theme='night-kitchen'] .auth-title {
+  margin: 0 0 28px;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+:root[data-theme='night-kitchen'] .auth-title::before {
+  content: 'Rate what you cook' / '';
+  display: block;
+  margin-bottom: 14px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+:root[data-theme='night-kitchen'] .auth-card {
+  padding: 26px 20px;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: linear-gradient(180deg, var(--card-top), var(--card) 50%);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-theme='night-kitchen'] .filter-chip {
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 3%);
+  color: var(--ink-soft);
+  font-weight: 600;
+  box-shadow: var(--highlight);
+}
+
+:root[data-theme='night-kitchen'] .filter-chip:hover {
+  background: rgb(255 255 255 / 8%);
+  color: var(--ink);
+}
+
+:root[data-theme='night-kitchen'] .filter-chip[aria-current='page'] {
+  border-color: transparent;
+  background: var(--button-fill);
+  color: var(--on-color);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 8px 20px -10px rgb(236 106 46 / 80%);
+}
+
+:root[data-theme='night-kitchen'] .feed-list {
+  gap: 20px;
+}
+
+:root[data-theme='night-kitchen'] .feed-card {
+  padding-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: linear-gradient(180deg, var(--card-top), var(--card) 45%);
+  box-shadow: var(--shadow);
+}
+
+:root[data-theme='night-kitchen'] .feed-author {
+  padding: 14px 16px 12px;
+}
+
+:root[data-theme='night-kitchen'] .feed-author-name {
+  font-weight: 600;
+}
+
+:root[data-theme='night-kitchen'] .feed-photo {
+  margin: 0 10px;
+}
+
+:root[data-theme='night-kitchen'] .feed-photo img {
+  aspect-ratio: 5 / 4;
+  border: 0;
+  border-radius: 18px;
+}
+
+:root[data-theme='night-kitchen'] .feed-photo::before,
+:root[data-theme='night-kitchen'] .post-photos::after {
+  content: '';
+  inset: 0;
+  z-index: 0;
+  width: auto;
+  height: auto;
+  border-radius: inherit;
+  background:
+    linear-gradient(180deg, rgb(21 17 14 / 0%) 50%, rgb(21 17 14 / 60%)),
+    radial-gradient(120% 90% at 50% 40%, transparent 60%, rgb(21 17 14 / 35%));
+  box-shadow: inset 0 0 0 1px rgb(255 236 214 / 9%);
+  clip-path: none;
+  opacity: 1;
+  translate: none;
+}
+
+:root[data-theme='night-kitchen'] .feed-photo::before {
+  border-radius: 18px;
+}
+
+:root[data-theme='night-kitchen'] .feed-version {
+  border: 1px solid rgb(255 255 255 / 18%);
+  background: rgb(21 17 14 / 55%);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme='night-kitchen'] .feed-main {
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px 4px;
+}
+
+:root[data-theme='night-kitchen'] .feed-title {
+  font-size: 25px;
+  line-height: 1.08;
+}
+
+:root[data-theme='night-kitchen'] .feed-notes {
+  margin-top: 6px;
+  color: var(--ink-soft);
+}
+
+:root[data-theme='night-kitchen'] .feed-foot {
+  padding: 12px 14px 12px 18px;
+}
+
+:root[data-theme='night-kitchen'] .category-chip {
+  padding: 4px 11px;
+  border: 1px solid rgb(255 191 105 / 24%);
+  background: rgb(255 191 105 / 8%);
+  color: var(--amber);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme='night-kitchen'] :is(.like-button, .feed-comments) {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+:root[data-theme='night-kitchen'] :is(.like-button, .feed-comments):hover {
+  background: rgb(255 255 255 / 7%);
+  color: var(--ink);
+}
+
+:root[data-theme='night-kitchen'] .like-button[aria-pressed='true'] {
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='night-kitchen'] .like-button[aria-pressed='true'] svg {
+  color: var(--ember);
+  filter: drop-shadow(0 0 6px rgb(236 106 46 / 60%));
+}
+
+:root[data-theme='night-kitchen'] .avatar {
+  border: 1px solid var(--line-strong);
+}
+
+:root[data-theme='night-kitchen'] .avatar-initials {
+  background: linear-gradient(135deg, #3d2e23, #261d17);
+  color: var(--amber);
+}
+
+:root[data-theme='night-kitchen'] .score-ring {
+  --ring: 4px;
+  width: 58px;
+  height: 58px;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 0 12px rgb(236 106 46 / 32%));
+}
+
+:root[data-theme='night-kitchen'] .score-ring::before {
+  inset: 0;
+  background: conic-gradient(
+    var(--amber),
+    var(--ember) calc(var(--score, 0) * 36deg),
+    rgb(255 236 214 / 10%) 0
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--ring) - 0.5px),
+    #000 calc(100% - var(--ring))
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--ring) - 0.5px),
+    #000 calc(100% - var(--ring))
+  );
+}
+
+:root[data-theme='night-kitchen'] .score-ring::after {
+  inset: calc(var(--ring) + 2px);
+  background: radial-gradient(circle at 50% 25%, #33281f, #1a1411 75%);
+  box-shadow: inset 0 1px 0 rgb(255 236 214 / 9%);
+}
+
+:root[data-theme='night-kitchen'] .post-score .score-ring {
+  --ring: 5px;
+  width: 80px;
+  height: 80px;
+  font-size: 26px;
+}
+
+:root[data-theme='night-kitchen'] .post-header {
+  padding: 4px 0 14px;
+}
+
+:root[data-theme='night-kitchen'] .post-author {
+  font-weight: 600;
+}
+
+:root[data-theme='night-kitchen'] .post-photos {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+}
+
+:root[data-theme='night-kitchen'] .post-photos::after {
+  border-radius: 27px;
+}
+
+:root[data-theme='night-kitchen'] .post-photo-strip {
+  border-radius: 27px;
+}
+
+:root[data-theme='night-kitchen'] .post-photo img {
+  aspect-ratio: 1 / 1;
+}
+
+:root[data-theme='night-kitchen'] .photo-dots {
+  z-index: 2;
+  border: 0;
+  background: rgb(21 17 14 / 60%);
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme='night-kitchen'] .post-body {
+  gap: 22px;
+  padding: 24px 4px 8px;
+}
+
+:root[data-theme='night-kitchen'] .post-title {
+  font-size: 38px;
+  line-height: 1.02;
+}
+
+:root[data-theme='night-kitchen'] .post-meta {
+  font-weight: 500;
+}
+
+:root[data-theme='night-kitchen'] .post-rank {
+  font-weight: 600;
+  color: var(--amber);
+}
+
+:root[data-theme='night-kitchen'] .post-notes {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgb(255 255 255 / 3%);
+  box-shadow:
+    var(--highlight),
+    inset 3px 0 0 var(--ember);
+  color: var(--ink-soft);
+}
+
+:root[data-theme='night-kitchen'] .post-actions .like-button {
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  background: rgb(255 255 255 / 4%);
+  color: var(--ink);
+  box-shadow: var(--highlight);
+}
+
+:root[data-theme='night-kitchen'] .post-actions .like-button[aria-pressed='true'] {
+  border-color: rgb(236 106 46 / 45%);
+  background: rgb(236 106 46 / 14%);
+  color: var(--tomato-ink);
+}
+
+:root[data-theme='night-kitchen'] .post-section-title {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+:root[data-theme='night-kitchen'] .comments-count {
+  border: 0;
+  background: rgb(255 191 105 / 14%);
+  color: var(--amber);
+}
+
+:root[data-theme='night-kitchen'] .ingredients {
+  gap: 0;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--card-top), var(--card) 60%);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme='night-kitchen'] .ingredients li {
+  padding: 11px 0 11px 22px;
+}
+
+:root[data-theme='night-kitchen'] .ingredients li:not(:last-child) {
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--line);
+}
+
+:root[data-theme='night-kitchen'] .ingredients li::before {
+  top: calc(11px + 0.7em - 3px);
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border: 0;
+  background: var(--amber);
+  box-shadow: 0 0 8px 1px rgb(255 191 105 / 65%);
+}
+
+:root[data-theme='night-kitchen'] .steps .step-number {
+  border: 0;
+  background: var(--flame);
+  color: var(--on-color);
+  box-shadow: 0 6px 16px -6px rgb(236 106 46 / 70%);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:root[data-theme='night-kitchen'] .comment-text {
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--highlight);
+}
+
+:root[data-theme='night-kitchen'] .comment-author {
+  font-weight: 600;
+}
+
+:root[data-theme='night-kitchen'] :is(.comment-bar, .tab-bar) {
+  border: 1px solid var(--line-strong);
+  background: var(--glass);
+  box-shadow:
+    var(--highlight),
+    0 18px 40px -12px rgb(0 0 0 / 80%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+}
+
+:root[data-theme='night-kitchen'] .comment-input {
+  border: 1px solid var(--line);
+  background: rgb(0 0 0 / 28%);
+}
+
+:root[data-theme='night-kitchen'] .comment-input:focus-visible {
+  background: rgb(0 0 0 / 40%);
+}
+
+:root[data-theme='night-kitchen'] .tab {
+  border: 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+:root[data-theme='night-kitchen'] .tab:hover {
+  color: var(--ink);
+}
+
+:root[data-theme='night-kitchen'] .tab[aria-current='page'] {
+  background: rgb(255 191 105 / 11%);
+  color: var(--amber);
+  box-shadow: none;
+}
+
+:root[data-theme='night-kitchen'] .tab-add {
+  border: 0;
+  background: var(--flame);
+  color: var(--on-color);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 0 0 6px rgb(21 17 14 / 70%),
+    0 12px 28px -6px rgb(236 106 46 / 70%);
+}
+
+:root[data-theme='night-kitchen'] .tab-add:hover,
+:root[data-theme='night-kitchen'] .tab-add[aria-current='page'] {
+  background: var(--flame);
+  color: var(--on-color);
+}

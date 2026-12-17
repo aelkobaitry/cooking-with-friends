@@ -5,10 +5,32 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#FFF6E6" />
+    <script>
+      // Design preview: ?theme=<name> picks a look and remembers it; ?theme=sticker goes back.
+      ;(() => {
+        const colors = {
+          'supper-club': '#F6F1E7',
+          'night-kitchen': '#14100D',
+          'market-fresh': '#F4F7F2',
+        }
+        try {
+          const asked = new URLSearchParams(location.search).get('theme')
+          if (asked === 'sticker') localStorage.removeItem('theme')
+          else if (Object.hasOwn(colors, asked)) localStorage.setItem('theme', asked)
+          const theme = localStorage.getItem('theme')
+          if (Object.hasOwn(colors, theme)) {
+            document.documentElement.dataset.theme = theme
+            document.querySelector('meta[name="theme-color"]').content = colors[theme]
+          }
+        } catch {
+          // Private browsing can refuse storage; the default look still works.
+        }
+      })()
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,600..900,0..100,0..1&family=Nunito:wght@400..900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:opsz,wght,SOFT,WONK@9..144,600..900,0..100,0..1&family=Geist:wght@400..700&family=Instrument+Serif:ital@0;1&family=Nunito:wght@400..900&family=Plus+Jakarta+Sans:wght@400..800&display=swap"
       rel="stylesheet"
     />
     <title>Cooking with Friends</title>

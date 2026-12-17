@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { WhiskDoodle } from '../components/Doodles'
@@ -49,7 +57,7 @@ export function Avatar({
 export function ScoreBadge({ score }: { score: number }) {
   const tone = score >= 8 ? 'score-high' : score >= 7 ? 'score-mid' : 'score-low'
   return (
-    <span className={`score-ring ${tone}`}>
+    <span className={`score-ring ${tone}`} style={{ '--score': score } as CSSProperties}>
       <span className="visually-hidden">Score </span>
       {score.toFixed(1)}
     </span>
