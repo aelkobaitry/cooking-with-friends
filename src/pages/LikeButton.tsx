@@ -20,13 +20,16 @@ export function LikeButton({
   const { pathname, search } = useLocation()
   const [shown, setShown] = useState({ liked: post.likedByMe, count: post.likeCount })
   const [busy, setBusy] = useState(false)
+  const [popped, setPopped] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Two quick taps can both land before busy shows.
   const pending = useRef(false)
 
   const content = (
     <>
-      <HeartIcon filled={shown.liked} />
+      <span className="like-heart">
+        <HeartIcon filled={shown.liked} />
+      </span>
       {shown.count}
     </>
   )
@@ -52,6 +55,7 @@ export function LikeButton({
     // Clear first so screen readers announce the same message again.
     flushSync(() => setError(null))
     setShown({ liked: !before.liked, count: Math.max(0, before.count + (before.liked ? -1 : 1)) })
+    setPopped(!before.liked)
     const result = before.liked ? await data.unlike(post.id) : await data.like(post.id)
     pending.current = false
     setBusy(false)
@@ -64,7 +68,7 @@ export function LikeButton({
   return (
     <>
       <button
-        className="like-button"
+        className={popped && shown.liked ? 'like-button like-popped' : 'like-button'}
         type="button"
         aria-pressed={shown.liked}
         aria-label={`Like, ${likes(shown.count)}`}

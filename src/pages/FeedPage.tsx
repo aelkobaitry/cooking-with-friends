@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { PotDoodle } from '../components/Doodles'
 import { CommentIcon } from '../components/Icons'
 import { Screen } from '../components/Screen'
 import { useData, useLoad } from '../lib/data-context'
@@ -112,6 +113,7 @@ function FeedList({ category, data }: { category: string | null; data: DataBacke
   if (posts.length === 0) {
     return (
       <div className="feed-empty">
+        <PotDoodle className="empty-doodle" size={96} />
         <p className="muted">
           {category
             ? 'Nothing in this category from the people you follow yet.'

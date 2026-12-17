@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
+import { PotDoodle } from './Doodles'
 import { HomeIcon, PersonIcon, PlusIcon, SearchIcon } from './Icons'
 
 export function Layout() {
@@ -10,6 +11,7 @@ export function Layout() {
       </a>
       <header className="app-header">
         <Link to="/" className="app-name">
+          <PotDoodle className="app-mark" size={34} />
           Cooking with Friends
         </Link>
         {onFeed && (

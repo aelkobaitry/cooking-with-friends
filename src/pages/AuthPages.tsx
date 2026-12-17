@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { flushSync } from 'react-dom'
+import { PotDoodle, SparklesDoodle, SpoonDoodle, WhiskDoodle } from '../components/Doodles'
 import { Field } from '../components/Field'
 import { emailLinkFailed, safeRedirect, useAuth } from '../lib/auth'
 import type { AuthBackend } from '../lib/auth-backend'
@@ -22,13 +23,19 @@ function AuthScreen({ title, children }: { title: string; children: ReactNode })
       </a>
       <header className="app-header">
         <Link to="/" className="app-name">
+          <PotDoodle className="app-mark" size={34} />
           Cooking with Friends
         </Link>
       </header>
       <main id="content" className="auth-main" tabIndex={-1}>
         <title>{`${title} · Cooking with Friends`}</title>
-        <h1 className="screen-title">{title}</h1>
-        {children}
+        <div className="auth-doodles" aria-hidden="true">
+          <WhiskDoodle className="auth-doodle auth-doodle-whisk" size={64} />
+          <SparklesDoodle className="auth-doodle auth-doodle-sparkles" size={44} />
+          <SpoonDoodle className="auth-doodle auth-doodle-spoon" size={56} />
+        </div>
+        <h1 className="screen-title auth-title">{title}</h1>
+        <div className="auth-card">{children}</div>
       </main>
     </div>
   )

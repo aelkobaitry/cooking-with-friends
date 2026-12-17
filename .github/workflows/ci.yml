@@ -102,6 +102,25 @@ jobs:
       - name: Run end-to-end tests
         run: npm run test:e2e
 
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: test-results/tour
+          retention-days: 14
+
+      # The review agent can't reach artifact storage, only job logs.
+      - name: Print screenshots for review
+        if: always()
+        run: |
+          for f in test-results/tour/*.png; do
+            [ -e "$f" ] || continue
+            echo "BEGIN_SCREENSHOT $(basename "$f")"
+            base64 -w 76 "$f"
+            echo "END_SCREENSHOT"
+          done
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
