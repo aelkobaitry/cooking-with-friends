@@ -102,6 +102,14 @@ jobs:
       - name: Run end-to-end tests
         run: npm run test:e2e
 
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: test-results/tour
+          retention-days: 14
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
