@@ -1,6 +1,7 @@
 /* Market fresh: clean, bright and modern, like a polished App Store app. */
 
 :root[data-theme='market-fresh'] {
+  word-spacing: 0.08em;
   --paper: #f3f6f1;
   --paper-deep: #e8eee5;
   --card: #ffffff;
@@ -66,7 +67,8 @@
     .versions-title
   ) {
   font-weight: 800;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
+  word-spacing: 0.06em;
 }
 
 :root[data-theme='market-fresh'] .app-name {
