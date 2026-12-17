@@ -110,6 +110,18 @@ jobs:
           path: test-results/tour
           retention-days: 14
 
+      # The review agent can't reach artifact storage, only job logs.
+      - name: Print screenshots for review
+        if: always()
+        run: |
+          for f in test-results/tour/*.png; do
+            [ -e "$f" ] || continue
+            echo "BEGIN_SCREENSHOT $(basename "$f")"
+            base64 -w 0 "$f"
+            echo
+            echo "END_SCREENSHOT"
+          done
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

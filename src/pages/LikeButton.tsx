@@ -20,7 +20,6 @@ export function LikeButton({
   const { pathname, search } = useLocation()
   const [shown, setShown] = useState({ liked: post.likedByMe, count: post.likeCount })
   const [busy, setBusy] = useState(false)
-  // Only a like made here pops, not one that was already there when the page loaded.
   const [popped, setPopped] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Two quick taps can both land before busy shows.
