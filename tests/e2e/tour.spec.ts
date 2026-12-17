@@ -44,6 +44,9 @@ async function shoot(page: Page, name: string, scrollTo?: Locator) {
     window.scrollTo(0, 0)
   })
   if (scrollTo) await scrollTo.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0)
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 }
 
